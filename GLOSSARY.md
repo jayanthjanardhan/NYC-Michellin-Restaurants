@@ -25,19 +25,23 @@ The rolling 90 days ahead of today, inside which **Open Slots** are watched.
 _Avoid_: Horizon, range
 
 **New Slot**:
-An **Open Slot** that exists now but did not at the previous check, whether from a cancellation or newly added seatings.
+An **Open Slot** that exists now but did not at the previous successful check, whether from a cancellation or newly added seatings. A slot back after being gone for less than an hour, or one recorded in a **Baseline**, is not a New Slot.
 _Avoid_: Drop, reopening, new availability
+
+**Baseline**:
+A **Tracked Restaurant**'s first successful read, or its first good read after more than an hour of failed or missed checks; it is recorded without comparison, so it produces no **New Slots**.
+_Avoid_: Initial sync, reset
 
 ### Alerts
 
 **Alert Window**:
-The next 14 days, the only dates for which a **New Slot** triggers an **Alert**.
+Today and the next 13 days, in New York time: the only dates for which a **New Slot** triggers an **Alert**.
 _Avoid_: Lookback, notice period
 
 **Preferred Seating**:
-The seating times that matter for **Alerts**: 5 pm to 8 pm every day, plus 12 noon to 3 pm on Saturdays and Sundays.
+The seating times that matter for **Alerts**: 5 pm to 8 pm every day, plus 12 noon to 3 pm on Saturdays and Sundays, both ends included.
 _Avoid_: Time filter, dinner window
 
 **Alert**:
-One email listing every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**.
+One email listing every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**, starting at least an hour after the check.
 _Avoid_: Notification, ping
