@@ -1,0 +1,43 @@
+# NYC Michelin Availability
+
+A personal tool that watches reservation availability at New York City's Michelin-starred restaurants and emails its one user when a slot worth acting on opens up.
+
+## Language
+
+### Restaurants
+
+**Tracked Restaurant**:
+A New York City restaurant that holds one, two or three Michelin stars in the current Michelin Guide, taken from a hand-maintained list.
+_Avoid_: Top 100, venue, listing
+
+**Offline Restaurant**:
+A **Tracked Restaurant** whose availability can't be read online, such as one that books only by phone; it is shown with how to book it, but has no **Open Slots**.
+_Avoid_: Untracked restaurant, phone-only
+
+### Availability
+
+**Open Slot**:
+One bookable reservation at a **Tracked Restaurant**: a specific date, seating time and party size of 2 or 3.
+_Avoid_: Availability, opening, table
+
+**Tracking Window**:
+The rolling 90 days ahead of today, inside which **Open Slots** are watched.
+_Avoid_: Horizon, range
+
+**New Slot**:
+An **Open Slot** that exists now but did not at the previous check, whether from a cancellation or newly added seatings.
+_Avoid_: Drop, reopening, new availability
+
+### Alerts
+
+**Alert Window**:
+The next 14 days, the only dates for which a **New Slot** triggers an **Alert**.
+_Avoid_: Lookback, notice period
+
+**Preferred Seating**:
+The seating times that matter for **Alerts**: 5 pm to 8 pm every day, plus 12 noon to 3 pm on Saturdays and Sundays.
+_Avoid_: Time filter, dinner window
+
+**Alert**:
+One email listing every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**.
+_Avoid_: Notification, ping
