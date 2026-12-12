@@ -59,7 +59,7 @@ All three platforms **forbid automated reading in their terms of service** and n
 | Bot protection | PerimeterX loaded on site; open-source readers work with 1–2 s spacing | Cloudflare challenge; needs a real or disguised browser | Akamai; plain requests blocked; working tools drive a real Chrome |
 | Terms of service | Forbids crawling; bans accounts using bots | Bans any automated system and reverse engineering | Bans automated "monitoring"; robots.txt names the availability endpoints |
 | Booking link | `resy.com/link?venue_id=…&date=…&seats=…` (date + size; user taps the time) | `exploretock.com/{venue}/experience/{id}/{slug}?date=…&size=…&time=…` | `opentable.com/r/{slug}?covers=…&dateTime=…` |
-| Not verified | Live API call never made; needs one smoke test | Calendar endpoint not called live | Multi-day endpoint completeness |
+| Not verified | Verified live 2026-12-12 from the Droplet and from home ([#21](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/21)) | Calendar endpoint not called live | Multi-day endpoint completeness |
 
 Platform-specific notes:
 
@@ -75,7 +75,7 @@ Source: [docs/research/hosting-and-email.md](docs/research/hosting-and-email.md)
 - **Proposed host:** one small always-on server running its own scheduler, with **SQLite** on local disk. DigitalOcean Droplet ($4–6/mo) or Fly.io's smallest machine (~$2–4/mo plus a small volume).
 - **Rejected:** GitHub Actions and Railway cron (5-minute minimum, runs can be late or dropped; GitHub Actions would cost ~$52/mo in a private repo), Fly scheduled machines (hourly at most), Cloudflare Workers free (too few requests per run), Render free (sleeps).
 - **Proposed email:** Gmail SMTP with an app password (500/day, no domain needed). Resend (3,000/mo free) is the alternative if you own a domain.
-- **Biggest unknown:** whether the platforms block cloud-server IP addresses. Needs a live test from the chosen host against a home connection. Fallback: run the checker on an always-on machine at home.
+- **Cloud IP blocking (Resy): tested, not blocked.** On 2026-12-12 the DigitalOcean Droplet (nyc3) and a home connection got identical responses from Resy ([#21](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/21)). Blocking under sustained polling is still possible; §7.6 detects it, and the fallback is an always-on machine at home.
 
 ## 6. Out of scope for v1
 
