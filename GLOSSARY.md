@@ -1,6 +1,6 @@
 # NYC Michelin Availability
 
-A personal tool that watches reservation availability at New York City's Michelin-starred restaurants and emails its one user when a slot worth acting on opens up.
+A personal tool that watches reservation availability at New York City's Michelin-starred restaurants and shows its one user, on a web page, when a slot worth acting on opens up.
 
 ## Language
 
@@ -43,5 +43,5 @@ The seating times that matter for **Alerts**: 5 pm to 8 pm every day, plus 12 no
 _Avoid_: Time filter, dinner window
 
 **Alert**:
-One email listing every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**, starting at least an hour after the check.
-_Avoid_: Notification, ping
+One entry in the web page's Alert list, grouping every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**, starting at least an hour after the check. Shown on the page only; nothing is sent.
+_Avoid_: Notification, ping, email

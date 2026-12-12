@@ -9,7 +9,7 @@ A personal tool for one user (the repo owner) that:
 
 1. Tracks every **Open Slot** for party sizes **2 and 3** at every **Tracked Restaurant** across the 90-day **Tracking Window**.
 2. Shows them all on a simple, read-only web page.
-3. Emails an **Alert** within about **10 minutes** when a **New Slot** appears inside the **Alert Window** (next 14 days) during **Preferred Seating**.
+3. Shows an **Alert** on that page within about **10 minutes** when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
 
 The tool only tracks. The user books every reservation themselves through the links it provides.
 
@@ -24,12 +24,13 @@ The tool only tracks. The user books every reservation themselves through the li
 | New Slot | An Open Slot that exists now but did not exist at the previous successful check (cancellation or newly added seating). Exceptions in 7.2. |
 | Alert Window | New Slots on dates from today through the next 13 days (New York time) trigger Alerts. New Slots further out appear only on the web page. |
 | Preferred Seating | 5–8 pm every day, plus 12 noon–3 pm on Saturday and Sunday. Friday counts as a weekday. Applies to Alerts only. |
-| Alert delivery | Email. One email per check, listing every New Slot that check found. |
-| Alert latency | About 10 minutes from a slot appearing to the email. |
+| Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
+| Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
+| Alert latency | A New Slot appears in the Alert list within about 10 minutes. Seeing it is up to the user. |
 | Web page | Read-only list of every current Open Slot at every time, filterable by restaurant, date and party size, with a booking link per slot. |
 | Offline Restaurants | Shown on the web page with their booking link or phone number, but not checked. |
 | Booking | Not automated. Links only. |
-| Hosting budget | About $10/month all-in. |
+| Hosting budget | About $10/month all-in. Current: $6/mo DigitalOcean Droplet. |
 
 ## 3. Restaurant list
 
@@ -68,13 +69,14 @@ Platform-specific notes:
 
 Details: [Resy](docs/research/resy-availability.md) · [Tock](docs/research/tock-availability.md) · [OpenTable](docs/research/opentable-availability.md).
 
-## 5. Hosting and email
+## 5. Hosting
 
 Source: [docs/research/hosting-and-email.md](docs/research/hosting-and-email.md).
 
 - **Proposed host:** one small always-on server running its own scheduler, with **SQLite** on local disk. DigitalOcean Droplet ($4–6/mo) or Fly.io's smallest machine (~$2–4/mo plus a small volume).
 - **Rejected:** GitHub Actions and Railway cron (5-minute minimum, runs can be late or dropped; GitHub Actions would cost ~$52/mo in a private repo), Fly scheduled machines (hourly at most), Cloudflare Workers free (too few requests per run), Render free (sleeps).
-- **Proposed email:** Gmail SMTP with an app password (500/day, no domain needed). Resend (3,000/mo free) is the alternative if you own a domain. **Blocked on the Droplet:** DigitalOcean blocks outgoing SMTP (ports 587 and 465 time out, tested 2026-12-12), so the sending route is reopened in [#22](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/22).
+- **Chosen host:** DigitalOcean Droplet, $6/mo, nyc3 ([#19](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/19)).
+- **No email in v1.** Alerts are page-only. For a later version: DigitalOcean blocks outgoing SMTP (ports 587 and 465), so email would go through the Gmail API over HTTPS; see the research on branch [`research/droplet-email`](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/blob/research/droplet-email/docs/research/droplet-email.md) ([#22](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/22)).
 - **Cloud IP blocking (Resy): tested, not blocked.** On 2026-12-12 the DigitalOcean Droplet (nyc3) and a home connection got identical responses from Resy ([#21](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/21)). Blocking under sustained polling is still possible; §7.6 detects it, and the fallback is an always-on machine at home.
 
 ## 6. Out of scope for v1
@@ -84,6 +86,8 @@ Source: [docs/research/hosting-and-email.md](docs/research/hosting-and-email.md)
 - Non-starred restaurants (Bib Gourmand, Recommended).
 - Party sizes other than 2 and 3.
 - SMS and push notifications.
+- Email Alerts (a later version may add them; see §5).
+- Any notification while the page is closed (web push, browser pop-ups), and phone notifications.
 - Reading SevenRooms.
 
 ## 7. Open decisions
@@ -105,7 +109,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 8. **Release drops** (dates newly released inside the Alert Window) do alert.
 9. **Boundaries:** New York time. Alert Window = today plus the next 13 days. Preferred Seating includes both ends: 5:00–8:00 pm daily, 12:00–3:00 pm Saturday and Sunday.
 10. **Too soon:** slots starting within 1 hour of the check (or already past) do not alert; they still show on the page.
-11. **No quiet hours:** Alerts go out at any hour.
+11. **No quiet hours:** Alerts are recorded at any hour.
 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
 
 **7.3 Checking schedule.**
@@ -115,10 +119,10 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 *Recommendation:* one page, grouped by date, then restaurant, showing times as booking-link chips, with filters for party size, restaurant, stars and "Alert Window only". Offline Restaurants in a separate section with booking links. A clickable mock-up before building is optional.
 
 **7.5 Access to the web page.**
-*Recommendation:* protect it with a single password (HTTP basic auth). The data isn't sensitive, but an open page invites scraping of your own scraper.
+*Decided:* reachable only over **Tailscale** (free personal plan) between the owner's laptop and the Droplet, with HTTPS from Tailscale. The page is not on the public internet and needs no password.
 
 **7.6 Detecting blocking.**
-*Recommendation:* if a platform fails for 3 checks in a row, send one "checker is failing" email, and one "recovered" email when it works again. Show the last successful check time per platform on the web page.
+*Decided:* if a platform fails for 3 checks in a row, show a red banner at the top of the web page until it works again. Show the last successful check time per platform on the page. If the whole checker or server is down, that time is the only sign.
 
 **7.7 Tech stack.**
 *Recommendation:* Python (requests + SQLite + a minimal web framework such as FastAPI or Flask) in one process with a built-in scheduler, deployed to the DigitalOcean Droplet.
