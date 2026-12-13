@@ -88,7 +88,7 @@ Source: [docs/research/hosting-and-email.md](docs/research/hosting-and-email.md)
 - SMS and push notifications.
 - Email Alerts (a later version may add them; see §5).
 - Any notification while the page is closed (web push, browser pop-ups), and phone notifications.
-- Reading SevenRooms.
+- Reading SevenRooms, restaurants' own websites, or any platform other than Resy, Tock and OpenTable. Those restaurants are Offline Restaurants.
 
 ## 7. Open decisions
 
@@ -132,7 +132,7 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
 *Decided:* if a platform fails for 3 checks in a row, show a red banner at the top of the web page until it works again. Show the last successful check time per platform on the page. If the whole checker or server is down, that time is the only sign.
 
 **7.7 Tech stack.**
-*Recommendation:* Python (requests + SQLite + a minimal web framework such as FastAPI or Flask) in one process with a built-in scheduler, deployed to the DigitalOcean Droplet.
+*Decided (accepted with the spec review, 2026-12-12):* Python (requests + SQLite + a minimal web framework such as FastAPI or Flask) in one process with a built-in scheduler, deployed to the DigitalOcean Droplet.
 
 **7.8 Pre-build checks.**
 *Recommendation:* before coding, (a) make one Resy calendar request from the chosen host to confirm it isn't blocked, and (b) update the restaurant list after the 14 Dec 2026 announcement.
