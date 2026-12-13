@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<!--
+  PROTOTYPE — throwaway. Issue #17 "What should the availability page look like?"
+  Five structurally different layouts of the availability page, switchable via ?variant=A|B|C|D|E
+  (bottom bar or ← / → keys). All data is FAKE and generated in memory; nothing is fetched or saved.
+  Open with:  open prototypes/availability-page/index.html
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NYC Michelin</title>
+<style>
+  :root { --ink:#1b1d21; --muted:#6b7280; --line:#e5e7eb; --bg:#fafaf9; --card:#fff;
+          --accent:#b91c1c; --new:#2563eb; --open:#15803d; --gone:#9ca3af; --chip:#f3f4f6; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; color:var(--ink); background:var(--bg); padding-bottom:90px; }
+  a { color:inherit; }
+  button, select, input { font:inherit; }
+  .stars { color:var(--accent); letter-spacing:-1px; font-size:12px; }
+  .chip { display:inline-block; padding:2px 8px; margin:2px 4px 2px 0; border-radius:999px; background:var(--chip); text-decoration:none; font-variant-numeric:tabular-nums; font-size:13px; border:1px solid transparent; }
+  .chip:hover { border-color:var(--ink); }
+  .chip.pref { background:#fef3c7; }
+  .pill { font-size:11px; font-weight:600; padding:1px 7px; border-radius:999px; text-transform:uppercase; letter-spacing:.04em; }
+  .pill.open { background:#dcfce7; color:var(--open); }
+  .pill.gone { background:#f3f4f6; color:var(--gone); }
+  .gone-row { color:var(--gone); }
+  .gone-row .when { text-decoration:line-through; }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; background:var(--new); margin-right:6px; vertical-align:middle; }
+  .banner { background:#b91c1c; color:#fff; padding:10px 20px; font-weight:600; }
+  .banner small { font-weight:400; opacity:.9; margin-left:8px; }
+  .muted { color:var(--muted); }
+  .btn { border:1px solid var(--line); background:#fff; border-radius:6px; padding:4px 10px; cursor:pointer; }
+  .btn:hover { border-color:var(--ink); }
+  .book { font-size:12px; font-weight:600; color:var(--new); text-decoration:none; white-space:nowrap; }
+  .filters { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .filters label { font-size:13px; color:var(--muted); }
+
+  /* ── Variant A: inbox ───────────────────────── */
+  .A header { display:flex; align-items:center; justify-content:space-between; padding:14px 24px; border-bottom:1px solid var(--line); background:#fff; }
+  .A h1 { font-size:18px; margin:0; }
+  .A .cols { display:grid; grid-template-columns: 420px 1fr; height:calc(100vh - 140px); }
+  .A .inbox { border-right:1px solid var(--line); overflow:auto; background:#fff; }
+  .A .inbox h2, .A .slots h2 { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:16px 20px 6px; }
+  .A .alert { padding:10px 20px; border-bottom:1px solid var(--line); cursor:pointer; }
+  .A .alert.unseen { background:#eff6ff; }
+  .A .alert.unseen .head { font-weight:700; }
+  .A .alert .head { display:flex; justify-content:space-between; }
+  .A .alert .sub { color:var(--muted); font-size:13px; }
+  .A .alert ul { list-style:none; padding:6px 0 0; margin:0; }
+  .A .alert li { display:flex; justify-content:space-between; gap:8px; padding:3px 0; font-size:13px; }
+  .A .slots { overflow:auto; padding:0 24px; }
+  .A table { width:100%; border-collapse:collapse; }
+  .A td, .A th { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
+  .A th { font-size:12px; color:var(--muted); font-weight:600; position:sticky; top:0; background:var(--bg); }
+  .A .datecell { white-space:nowrap; font-weight:600; }
+  .A details { margin:20px 0; }
+
+  /* ── Variant B: board ───────────────────────── */
+  .B header { padding:14px 24px 0; }
+  .B h1 { font-size:18px; margin:0 0 4px; display:flex; gap:12px; align-items:baseline; }
+  .B .strip { display:flex; gap:10px; overflow-x:auto; padding:10px 24px 14px; }
+  .B .acard { min-width:250px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  .B .acard.unseen { border:2px solid var(--new); }
+  .B .acard .t { font-size:12px; color:var(--muted); }
+  .B .acard .s { font-size:13px; margin-top:4px; display:flex; justify-content:space-between; gap:6px; }
+  .B .boardwrap { padding:0 24px; overflow:auto; }
+  .B table { border-collapse:separate; border-spacing:0; background:#fff; border:1px solid var(--line); border-radius:10px; }
+  .B th, .B td { border-bottom:1px solid var(--line); padding:4px; text-align:center; font-size:12px; min-width:56px; }
+  .B th { position:sticky; top:0; background:#fff; color:var(--muted); font-weight:600; }
+  .B th.we { color:var(--ink); }
+  .B td.name, .B th.name { text-align:left; min-width:210px; position:sticky; left:0; background:#fff; padding-left:12px; }
+  .B .cell { display:block; border-radius:6px; padding:6px 0; cursor:pointer; font-weight:600; }
+  .B .c1 { background:#dcfce7; } .B .c2 { background:#86efac; } .B .c3 { background:#22c55e; color:#fff; }
+  .B .cell.hasnew { outline:2px solid var(--new); }
+  .B .pop { margin:12px 24px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:12px 16px; }
+  .B tr.offline td { color:var(--muted); background:#fafafa; }
+  .B .drawer { margin:12px 24px; background:#fff; border:1px solid var(--line); border-radius:10px; padding:4px 16px 12px; }
+
+  /* ── Variant C: tabs + feed ─────────────────── */
+  .C { max-width:860px; margin:0 auto; padding:20px 24px; }
+  .C h1 { font-size:22px; margin:0; }
+  .C .status { color:var(--muted); font-size:13px; margin:4px 0 16px; }
+  .C .tabs { display:flex; gap:4px; border-bottom:1px solid var(--line); margin-bottom:16px; }
+  .C .tab { padding:8px 14px; cursor:pointer; border-bottom:2px solid transparent; color:var(--muted); font-weight:600; }
+  .C .tab.on { border-color:var(--ink); color:var(--ink); }
+  .C .badge { background:var(--new); color:#fff; border-radius:999px; font-size:11px; padding:1px 7px; margin-left:4px; }
+  .C .check { display:grid; grid-template-columns:110px 1fr; gap:16px; padding:14px 0; border-bottom:1px solid var(--line); }
+  .C .check .time { font-size:13px; color:var(--muted); }
+  .C .check.unseen .time { color:var(--new); font-weight:700; }
+  .C .line { display:flex; align-items:center; gap:10px; padding:4px 0; }
+  .C .line .r { font-weight:600; }
+  .C .divider { text-align:center; color:var(--new); font-size:12px; font-weight:700; margin:6px 0; border-top:1px dashed var(--new); padding-top:6px; }
+  .C .day { margin:18px 0 6px; font-weight:700; }
+  .C .rest { display:flex; gap:12px; padding:4px 0 4px 12px; }
+  .C .rest .n { width:230px; flex-shrink:0; }
+  .C table { width:100%; border-collapse:collapse; }
+  .C td { padding:8px; border-bottom:1px solid var(--line); }
+
+
+  /* ── Shared widgets (D, E) ─────────────────── */
+  .W { padding:16px 24px; }
+  .W h1 { font-size:18px; margin:0 0 12px; }
+  .wrow { display:flex; gap:12px; overflow-x:auto; padding-bottom:6px; }
+  .widget { background:#fff; border:1px solid var(--line); border-radius:12px; padding:12px 14px; min-width:240px; flex-shrink:0; }
+  .widget h3 { margin:0 0 6px; font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .widget .big { font-size:28px; font-weight:700; }
+  .widget.unseen { border:2px solid var(--new); }
+  .widget.bad { border:2px solid var(--accent); }
+  .widget .s { display:flex; justify-content:space-between; gap:8px; font-size:13px; padding:2px 0; }
+  .widget .scroll { max-height:130px; overflow:auto; }
+  .daylabel { position:sticky; left:0; font-weight:700; margin:18px 0 8px; display:flex; gap:10px; align-items:baseline; }
+  .daylabel .muted { font-weight:400; font-size:13px; }
+  .E .grid { overflow:auto; max-height:calc(100vh - 290px); margin-top:14px; border:1px solid var(--line); border-radius:12px; background:#fff; }
+  .E table { border-collapse:separate; border-spacing:0; }
+  .E th { position:sticky; top:0; background:#fff; z-index:2; padding:10px; font-size:13px; text-align:left; border-bottom:1px solid var(--line); min-width:220px; }
+  .E th.day, .E td.day { position:sticky; left:0; background:#fff; z-index:3; min-width:110px; font-size:13px; }
+  .E td { vertical-align:top; padding:8px; border-bottom:1px solid var(--line); border-right:1px solid #f3f4f6; }
+  .E .mini { border:1px solid var(--line); border-radius:8px; padding:6px 8px; margin-bottom:6px; font-size:12px; }
+  .E .mini.unseen { border:2px solid var(--new); background:#eff6ff; }
+
+  /* ── Prototype switcher (not part of the design) ── */
+  #proto { position:fixed; bottom:16px; left:50%; transform:translateX(-50%); background:#111; color:#fff; border-radius:999px; padding:8px 14px; display:flex; gap:10px; align-items:center; box-shadow:0 8px 30px rgba(0,0,0,.35); font-size:13px; z-index:99; white-space:nowrap; }
+  #proto button { background:#333; color:#fff; border:0; border-radius:999px; padding:4px 10px; cursor:pointer; }
+  #proto button:hover { background:#555; }
+  #proto .lbl { font-weight:700; min-width:170px; text-align:center; }
+  #proto .sep { width:1px; height:18px; background:#555; }
+  #proto .state { color:#9ca3af; font-size:12px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="proto"></div>
+<script>
+// ───────────────────────── FAKE DATA (deterministic) ─────────────────────────
+let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+const pick = a => a[Math.floor(rnd() * a.length)];
+const NOW = new Date(2026, 11, 12, 18, 40); // Sat Dec 12 2026, 6:40 pm New York
+const DAY = 864e5, MIN = 6e4;
+const dayStart = d => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+const TODAY = dayStart(NOW);
+
+const RESY = [ // checked restaurants (Resy, v1)
+  ['Eleven Madison Park',3,'eleven-madison-park'], ['Le Bernardin',3,'le-bernardin'],
+  ['Gabriel Kreuther',2,'gabriel-kreuther'], ['Jean-Georges',2,'jean-georges'], ['Saga',2,'saga-ny'], ['Joo Ok',2,'joo-ok'],
+  ['Daniel',1,'daniel'], ['Le Coucou',1,'le-coucou'], ['Torrisi',1,'torrisi'], ['Crown Shy',1,'crown-shy'],
+  ['Cote',1,'cote-nyc'], ['Jua',1,'jua'], ['Sixty Three Clinton',1,'sixty-three-clinton'], ['The Four Horsemen',1,'the-four-horsemen'], ['Corima',1,'corima'],
+].map(([name,stars,slug]) => ({name,stars,slug}));
+const OFFLINE = [
+  ['Per Se',3,'Tock','exploretock.com/perse'], ['Masa',2,'Tock','exploretock.com/masa'], ['Atomix',2,'Tock','exploretock.com/atomix'],
+  ['Jungsik New York',3,'Tock','212-219-0900'], ['The Modern',2,'OpenTable','opentable.com/r/the-modern'], ['Gramercy Tavern',1,'OpenTable','212-477-0777'],
+  ['Sushi Noz',2,'SevenRooms','sevenrooms.com/explore/sushinoznyc'], ['Semma',1,'SevenRooms','sevenrooms.com/explore/semma'], ['Oxomoco',1,'Unknown','646-688-4180'],
+].map(([name,stars,platform,how]) => ({name,stars,platform,how}));
+
+const isWeekend = d => d.getDay() === 0 || d.getDay() === 6;
+const isPreferred = (date, min) => (min >= 17*60 && min <= 20*60) || (isWeekend(date) && min >= 12*60 && min <= 15*60);
+const bookUrl = (r, date, size) => `https://resy.com/cities/new-york-ny/venues/${r.slug}?date=${iso(date)}&seats=${size}`;
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+
+// Open Slots now: sparse, mostly late or far out (starred places are sold out)
+let openSlots = [];
+const key = s => `${s.r.name}|${iso(s.date)}|${s.min}|${s.size}`;
+for (const r of RESY) {
+  const n = Math.floor(rnd() * (r.stars === 3 ? 4 : 9));
+  for (let i = 0; i < n; i++) {
+    const date = new Date(TODAY.getTime() + Math.floor(rnd() * rnd() * 60 + rnd() * 30) * DAY);
+    const lunch = isWeekend(date) && rnd() < .2;
+    const min = lunch ? 12*60 + 30*Math.floor(rnd()*6) : pick([17*60, 17*60+15, 17*60+30, 21*60, 21*60+30, 21*60+45, 22*60, 22*60+30, 19*60, 20*60]);
+    if (date.getTime() === TODAY.getTime() && min < 20*60) continue;
+    openSlots.push({ r, date, min, size: rnd() < .65 ? 2 : 3 });
+  }
+}
+// Alerts: one per check that found alertable New Slots, over 15 days
+let alerts = [];
+function makeAlert(t, forceOpen) {
+  const n = 1 + Math.floor(rnd() * rnd() * 4);
+  const slots = [];
+  for (let i = 0; i < n; i++) {
+    const r = pick(RESY);
+    const dayOff = Math.floor((t - TODAY) / DAY) + Math.floor(rnd() * 13);
+    const date = new Date(TODAY.getTime() + Math.max(dayOff, 0) * DAY);
+    const min = isWeekend(date) && rnd() < .3 ? 12*60 + 30*Math.floor(rnd()*6) : 17*60 + 15*Math.floor(rnd()*13);
+    const s = { r, date, min, size: rnd() < .6 ? 2 : 3 };
+    if (date.getTime() + min * MIN < t + 60 * MIN) { i--; continue; } // "too soon" rule: never alert on a slot < 1 h away
+    const stillOpen = forceOpen || (t > NOW - 6*36e5 ? rnd() < .5 : rnd() < .12);
+    if (stillOpen && date >= TODAY) openSlots.push(s);
+    slots.push(s);
+  }
+  return { id: alerts.length + 1, at: new Date(t), slots };
+}
+for (let d = 14; d >= 0; d--) {
+  const per = Math.floor(rnd() * 3) + (d === 0 ? 3 : 0);
+  const times = Array.from({length: per}, () => TODAY.getTime() - d*DAY + (7*60 + Math.floor(rnd() * 16*60)) * MIN).filter(t => t < NOW).sort();
+  for (const t of times) alerts.push(makeAlert(t));
+}
+alerts.sort((a,b) => b.at - a.at);
+openSlots = openSlots.filter(s => s.date.getTime() + s.min * MIN > NOW);
+const isOpen = s => openSlots.some(o => key(o) === key(s));
+
+// Page state (in memory only)
+const state = {
+  lastSeen: new Date(NOW - 5 * 36e5), // browser's remembered last visit
+  resyFailing: false,
+  lastResyOk: new Date(NOW - 2 * MIN),
+};
+
+// ───────────────────────── helpers ─────────────────────────
+const DOW = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'], MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const fmtDate = d => `${DOW[d.getDay()]} ${MON[d.getMonth()]} ${d.getDate()}`;
+const fmtMin = m => { const h = Math.floor(m/60), mm = m % 60, h12 = ((h + 11) % 12) + 1; return `${h12}${mm ? ':' + String(mm).padStart(2,'0') : ''} ${h < 12 ? 'am' : 'pm'}`; };
+const fmtClock = d => fmtMin(d.getHours()*60 + d.getMinutes());
+const ago = d => { const m = Math.round((NOW - d) / MIN); return m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m/60)} h ago` : `${Math.round(m/1440)} d ago`; };
+const relDay = d => { const n = Math.round((dayStart(d) - TODAY) / DAY); return n === 0 ? 'Today' : n === -1 ? 'Yesterday' : n === 1 ? 'Tomorrow' : fmtDate(d); };
+const stars = n => `<span class="stars">${'★'.repeat(n)}</span>`;
+const unseen = a => a.at > state.lastSeen;
+const unseenCount = () => alerts.filter(unseen).length;
+const inAlertWindow = d => (d - TODAY) / DAY < 14;
+const slotLine = s => `${fmtDate(s.date)} · ${fmtMin(s.min)} · ${s.size} ppl`;
+const statusText = () => state.resyFailing
+  ? `Resy failing since 3 checks · last good check ${ago(state.lastResyOk)}`
+  : `Resy checked ${ago(state.lastResyOk)} · Tock, OpenTable, SevenRooms not checked (offline)`;
+const banner = () => state.resyFailing
+  ? `<div class="banner">⚠ Resy is failing: the last 3 checks did not work. Slots and Alerts below may be out of date.<small>Last good check ${fmtClock(state.lastResyOk)} (${ago(state.lastResyOk)})</small></div>` : '';
+
+const F = { size:'any', stars:'any', rest:'any', windowOnly:false };
+function filtered() {
+  return openSlots.filter(s => s.date >= TODAY
+    && (F.size === 'any' || s.size == F.size) && (F.stars === 'any' || s.r.stars == F.stars)
+    && (F.rest === 'any' || s.r.name === F.rest) && (!F.windowOnly || inAlertWindow(s.date)))
+    .sort((a,b) => a.date - b.date || b.r.stars - a.r.stars || a.r.name.localeCompare(b.r.name) || a.min - b.min);
+}
+function filterBar() {
+  const o = (v, cur, label) => `<option value="${v}" ${cur == v ? 'selected' : ''}>${label}</option>`;
+  return `<div class="filters">
+    <label>Party</label><select data-f="size">${o('any',F.size,'2 or 3')}${o(2,F.size,'2')}${o(3,F.size,'3')}</select>
+    <label>Stars</label><select data-f="stars">${o('any',F.stars,'Any')}${o(3,F.stars,'★★★')}${o(2,F.stars,'★★')}${o(1,F.stars,'★')}</select>
+    <label>Restaurant</label><select data-f="rest">${o('any',F.rest,'All')}${RESY.map(r => o(r.name,F.rest,r.name)).join('')}</select>
+    <label><input type="checkbox" data-f="windowOnly" ${F.windowOnly ? 'checked' : ''}> Alert Window only (14 days)</label>
+  </div>`;
+}
+const groupBy = (arr, k) => arr.reduce((m, x) => { const g = k(x); (m.get(g) || m.set(g, []).get(g)).push(x); return m; }, new Map());
+const offlineList = () => OFFLINE.map(o => `<tr><td>${o.name} ${stars(o.stars)}</td><td class="muted">${o.platform}</td><td>${/^\d/.test(o.how) ? '☎ ' + o.how : `<a class="book" href="https://${o.how}" target="_blank">Book on ${o.platform} →</a>`}</td></tr>`).join('');
+
+// ───────────────────────── Variant A: Inbox (alerts left, slot table right) ─────────────────────────
+const openA = new Set();
+function VariantA() {
+  const byDay = groupBy(alerts, a => relDay(a.at));
+  const inbox = [...byDay].map(([day, list]) => `<h2>${day}</h2>` + list.map(a => {
+    const open = a.slots.filter(isOpen).length, exp = openA.has(a.id) || unseen(a);
+    return `<div class="alert ${unseen(a) ? 'unseen' : ''}" data-a="${a.id}">
+      <div class="head"><span>${unseen(a) ? '<span class="dot"></span>' : ''}${[...new Set(a.slots.map(s => s.r.name))].join(', ')}</span><span class="muted">${fmtClock(a.at)}</span></div>
+      <div class="sub">${a.slots.length} new slot${a.slots.length > 1 ? 's' : ''} · ${open ? `<b style="color:var(--open)">${open} still open</b>` : 'all gone'}</div>
+      ${exp ? `<ul>${a.slots.map(s => `<li class="${isOpen(s) ? '' : 'gone-row'}"><span class="when">${s.r.name} · ${slotLine(s)}</span>${isOpen(s) ? `<a class="book" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">Book →</a>` : '<span class="pill gone">gone</span>'}</li>`).join('')}</ul>` : ''}
+    </div>`; }).join('')).join('');
+  const rows = [...groupBy(filtered(), s => iso(s.date) + '|' + s.r.name)].map(([, g]) => {
+    const s0 = g[0];
+    return `<tr><td class="datecell">${relDay(s0.date) === fmtDate(s0.date) ? fmtDate(s0.date) : relDay(s0.date) + ' <span class="muted">' + fmtDate(s0.date) + '</span>'}</td>
+      <td>${s0.r.name} ${stars(s0.r.stars)}</td>
+      <td>${g.map(s => `<a class="chip ${isPreferred(s.date,s.min) ? 'pref' : ''}" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">${fmtMin(s.min)} · ${s.size}</a>`).join('')}</td></tr>`; }).join('');
+  return `<div class="A">${banner()}
+    <header><h1>NYC Michelin availability</h1><span class="muted">${statusText()}</span>
+      <span>${unseenCount() ? `<b>${unseenCount()} new</b> · <button class="btn" data-act="seen">Mark all seen</button>` : '<span class="muted">No new Alerts</span>'}</span></header>
+    <div class="cols">
+      <div class="inbox">${inbox || '<p class="muted" style="padding:20px">No Alerts in the last 15 days.</p>'}</div>
+      <div class="slots"><h2>All open slots (${filtered().length})</h2>${filterBar()}
+        <table style="margin-top:10px"><tr><th>Date</th><th>Restaurant</th><th>Times · party (yellow = Preferred Seating)</th></tr>${rows}</table>
+        <details><summary><b>Offline restaurants (${OFFLINE.length})</b> <span class="muted">not checked; book directly</span></summary><table>${offlineList()}</table></details>
+      </div>
+    </div></div>`;
+}
+
+// ───────────────────────── Variant B: Board (unseen strip + restaurant × day grid) ─────────────────────────
+let popB = null, drawerB = false, sizeB = 'any', weekB = 0;
+function VariantB() {
+  const unseenAlerts = alerts.filter(unseen);
+  const card = a => `<div class="acard ${unseen(a) ? 'unseen' : ''}"><div class="t">${relDay(a.at)} ${fmtClock(a.at)}${unseen(a) ? ' · <b style="color:var(--new)">NEW</b>' : ''}</div>
+    ${a.slots.map(s => `<div class="s ${isOpen(s) ? '' : 'gone-row'}"><span class="when"><b>${s.r.name}</b><br>${slotLine(s)}</span>${isOpen(s) ? `<a class="book" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">Book</a>` : '<span class="pill gone">gone</span>'}</div>`).join('')}</div>`;
+  const days = Array.from({length: 14}, (_, i) => new Date(TODAY.getTime() + (weekB * 14 + i) * DAY));
+  const newKeys = new Set(unseenAlerts.flatMap(a => a.slots).map(key));
+  const slotsFor = (r, d) => openSlots.filter(s => s.r === r && iso(s.date) === iso(d) && (sizeB === 'any' || s.size == sizeB));
+  const rows = [...RESY].sort((a,b) => b.stars - a.stars).map(r => `<tr><td class="name">${r.name} ${stars(r.stars)}</td>${days.map(d => {
+      const ss = slotsFor(r, d); if (!ss.length) return '<td></td>';
+      const hasNew = ss.some(s => newKeys.has(key(s)));
+      return `<td><span class="cell c${Math.min(ss.length,3)} ${hasNew ? 'hasnew' : ''}" data-pop="${r.name}|${iso(d)}">${ss.length}</span></td>`; }).join('')}</tr>`).join('');
+  const offRows = OFFLINE.map(o => `<tr class="offline"><td class="name">${o.name} ${stars(o.stars)}</td><td colspan="14" style="text-align:left">Not checked (${o.platform}) · ${/^\d/.test(o.how) ? '☎ ' + o.how : `<a class="book" href="https://${o.how}" target="_blank">Book on ${o.platform} →</a>`}</td></tr>`).join('');
+  let pop = '';
+  if (popB) { const [n, d] = popB.split('|'); const r = RESY.find(x => x.name === n); const ss = slotsFor(r, new Date(d + 'T00:00')).sort((a,b) => a.min - b.min);
+    pop = `<div class="pop"><b>${n}</b> ${stars(r.stars)} · ${fmtDate(new Date(d + 'T00:00'))} &nbsp; ${ss.map(s => `<a class="chip ${isPreferred(s.date,s.min) ? 'pref' : ''}" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">${fmtMin(s.min)} · ${s.size} ppl${newKeys.has(key(s)) ? ' ●' : ''}</a>`).join('')} <button class="btn" data-act="closepop">×</button></div>`; }
+  return `<div class="B">${banner()}
+    <header><h1>NYC Michelin <span class="muted" style="font-size:13px;font-weight:400">${statusText()}</span></h1>
+      <div><b>Since your last visit</b> <span class="muted">(${fmtClock(state.lastSeen)} ${relDay(state.lastSeen)})</span> ·
+        ${unseenAlerts.length ? `<button class="btn" data-act="seen">Mark all seen</button>` : ''} <button class="btn" data-act="drawer">${drawerB ? 'Hide' : 'Show'} all Alerts, 15 days (${alerts.length})</button></div></header>
+    <div class="strip">${unseenAlerts.length ? unseenAlerts.map(card).join('') : '<span class="muted">Nothing new since your last visit.</span>'}</div>
+    ${drawerB ? `<div class="drawer"><h3>All Alerts, last 15 days</h3><div style="display:flex;flex-wrap:wrap;gap:10px">${alerts.map(card).join('')}</div></div>` : ''}
+    <div style="padding:0 24px 8px;display:flex;gap:12px;align-items:center">
+      <button class="btn" data-act="wkprev" ${weekB === 0 ? 'disabled' : ''}>←</button>
+      <b>${fmtDate(days[0])} – ${fmtDate(days[13])}</b> ${weekB === 0 ? '<span class="muted">(Alert Window)</span>' : ''}
+      <button class="btn" data-act="wknext" ${weekB >= 5 ? 'disabled' : ''}>→</button>
+      <label class="muted">Party <select data-b="size"><option value="any">2 or 3</option><option ${sizeB == 2 ? 'selected' : ''}>2</option><option ${sizeB == 3 ? 'selected' : ''}>3</option></select></label>
+      <span class="muted">Number = open slots · blue outline = includes a new Alert · click a cell for times</span></div>
+    ${pop}
+    <div class="boardwrap"><table><tr><th class="name">Restaurant</th>${days.map(d => `<th class="${isWeekend(d) ? 'we' : ''}">${DOW[d.getDay()]}<br>${d.getDate()}</th>`).join('')}</tr>${rows}${offRows}</table></div>
+  </div>`;
+}
+
+// ───────────────────────── Variant C: Tabs (Alerts feed | All slots | Offline) ─────────────────────────
+let tabC = 'alerts';
+function VariantC() {
+  let body = '';
+  if (tabC === 'alerts') {
+    let dividerDone = false;
+    body = alerts.map(a => {
+      let div = '';
+      if (!unseen(a) && !dividerDone && alerts.some(unseen)) { div = `<div class="divider">You've seen everything below</div>`; dividerDone = true; }
+      return div + `<div class="check ${unseen(a) ? 'unseen' : ''}"><div class="time">${relDay(a.at)}<br>${fmtClock(a.at)}${unseen(a) ? '<br>● new' : ''}</div><div>
+        ${a.slots.map(s => `<div class="line ${isOpen(s) ? '' : 'gone-row'}"><span class="pill ${isOpen(s) ? 'open' : 'gone'}">${isOpen(s) ? 'open' : 'gone'}</span>
+          <span class="when"><span class="r">${s.r.name}</span> ${stars(s.r.stars)} · ${slotLine(s)}</span>
+          ${isOpen(s) ? `<a class="book" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">Book on Resy →</a>` : ''}</div>`).join('')}</div></div>`; }).join('');
+  } else if (tabC === 'slots') {
+    body = filterBar() + [...groupBy(filtered(), s => iso(s.date))].map(([, g]) => `<div class="day">${relDay(g[0].date) === fmtDate(g[0].date) ? fmtDate(g[0].date) : relDay(g[0].date) + ' · ' + fmtDate(g[0].date)}${inAlertWindow(g[0].date) ? '' : ' <span class="muted" style="font-weight:400">(beyond Alert Window)</span>'}</div>` +
+      [...groupBy(g, s => s.r.name)].map(([n, ss]) => `<div class="rest"><span class="n">${n} ${stars(ss[0].r.stars)}</span><span>${ss.sort((a,b) => a.min - b.min).map(s => `<a class="chip ${isPreferred(s.date,s.min) ? 'pref' : ''}" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">${fmtMin(s.min)} · ${s.size}</a>`).join('')}</span></div>`).join('')).join('');
+  } else {
+    body = `<p class="muted">These starred restaurants are not checked in v1. Book them directly.</p><table>${offlineList()}</table>`;
+  }
+  const tab = (k, label) => `<span class="tab ${tabC === k ? 'on' : ''}" data-tab="${k}">${label}</span>`;
+  return `${banner()}<div class="C"><h1>NYC Michelin availability</h1>
+    <div class="status">${statusText()} ${unseenCount() ? ` · <button class="btn" data-act="seen">Mark all seen</button>` : ''}</div>
+    <div class="tabs">${tab('alerts', `Alerts${unseenCount() ? `<span class="badge">${unseenCount()} new</span>` : ''}`)}${tab('slots', `All open slots (${openSlots.filter(s => s.date >= TODAY).length})`)}${tab('offline', `Offline restaurants (${OFFLINE.length})`)}</div>
+    ${body}</div>`;
+}
+
+
+// ───────────────────────── Shared summary widgets (D, E) ─────────────────────────
+function summaryWidgets() {
+  const un = alerts.filter(unseen), unSlots = un.flatMap(a => a.slots).filter(isOpen);
+  const win = openSlots.filter(s => inAlertWindow(s.date) && isPreferred(s.date, s.min)).sort((a,b) => a.date - b.date || a.min - b.min);
+  return `<div class="wrow">
+    <div class="widget ${un.length ? 'unseen' : ''}"><h3>New since last visit</h3><div class="big">${un.length}</div>
+      <div class="muted">${un.length ? `${unSlots.length} slot${unSlots.length === 1 ? '' : 's'} still open · <button class="btn" data-act="seen">Mark all seen</button>` : 'Nothing new'}</div></div>
+    <div class="widget ${state.resyFailing ? 'bad' : ''}"><h3>Checker</h3><div class="big" style="color:${state.resyFailing ? 'var(--accent)' : 'var(--open)'}">${state.resyFailing ? 'Failing' : 'OK'}</div>
+      <div class="muted">Resy last good ${ago(state.lastResyOk)}${state.resyFailing ? ' · 3 checks failed' : ''}</div></div>
+    <div class="widget" style="min-width:330px"><h3>Open now · next 14 days · Preferred Seating (${win.length})</h3><div class="scroll">
+      ${win.map(s => `<div class="s"><span>${relDay(s.date) === fmtDate(s.date) ? fmtDate(s.date) : relDay(s.date)} ${fmtMin(s.min)} · ${s.size} · <b>${s.r.name}</b></span><a class="book" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">Book</a></div>`).join('') || '<span class="muted">None</span>'}</div></div>
+    <div class="widget"><h3>All open slots</h3><div class="big">${openSlots.length}</div><div class="muted">across 90 days · <a href="?variant=C" data-tabjump="slots">full list</a></div></div>
+    <div class="widget"><h3>Offline restaurants</h3><div class="big">${OFFLINE.length}</div><div class="scroll muted" style="max-height:60px">${OFFLINE.map(o => o.name).join(' · ')}</div></div>
+  </div>`;
+}
+const alertWidget = a => `<div class="widget ${unseen(a) ? 'unseen' : ''}" style="min-width:260px">
+  <h3>${fmtClock(a.at)}${unseen(a) ? ' · <span style="color:var(--new)">new</span>' : ''}</h3>
+  ${a.slots.map(s => `<div class="s ${isOpen(s) ? '' : 'gone-row'}"><span class="when"><b>${s.r.name}</b> ${stars(s.r.stars)}<br>${slotLine(s)}</span>${isOpen(s) ? `<a class="book" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">Book →</a>` : '<span class="pill gone">gone</span>'}</div>`).join('')}</div>`;
+
+// ───────────────────────── Variant D: Day rows (newest day on top, Alerts as horizontal widgets) ─────────────────────────
+function VariantD() {
+  const days = Array.from({length: 15}, (_, i) => new Date(TODAY.getTime() - i * DAY));
+  const rows = days.map(d => {
+    const list = alerts.filter(a => iso(a.at) === iso(d));
+    return `<div class="daylabel">${relDay(d)} <span class="muted">${relDay(d) === fmtDate(d) ? '' : fmtDate(d) + ' · '}${list.length} Alert${list.length === 1 ? '' : 's'}</span></div>
+      <div class="wrow">${list.length ? list.map(alertWidget).join('') : '<span class="muted" style="font-size:13px">No Alerts</span>'}</div>`; }).join('');
+  return `${banner()}<div class="W D"><h1>NYC Michelin availability</h1>${summaryWidgets()}${rows}</div>`;
+}
+
+// ───────────────────────── Variant E: Restaurant columns × days (newest on top) ─────────────────────────
+function VariantE() {
+  const days = Array.from({length: 15}, (_, i) => new Date(TODAY.getTime() - i * DAY));
+  const withAlerts = RESY.filter(r => alerts.some(a => a.slots.some(s => s.r === r)))
+    .sort((a,b) => Math.max(...alerts.filter(x => x.slots.some(s => s.r === b)).map(x => x.at)) - Math.max(...alerts.filter(x => x.slots.some(s => s.r === a)).map(x => x.at)));
+  const head = `<tr><th class="day">Day</th>${withAlerts.map(r => `<th>${r.name} ${stars(r.stars)}<div class="muted" style="font-weight:400">${openSlots.filter(s => s.r === r).length} open now</div></th>`).join('')}</tr>`;
+  const rows = days.map(d => `<tr><td class="day"><b>${relDay(d)}</b>${relDay(d) === fmtDate(d) ? '' : '<br><span class="muted">' + fmtDate(d) + '</span>'}</td>${withAlerts.map(r => {
+      const items = alerts.filter(a => iso(a.at) === iso(d)).flatMap(a => a.slots.filter(s => s.r === r).map(s => ({a, s})));
+      return `<td>${items.map(({a, s}) => `<div class="mini ${unseen(a) ? 'unseen' : ''} ${isOpen(s) ? '' : 'gone-row'}"><div class="muted">found ${fmtClock(a.at)}${unseen(a) ? ' · <b style="color:var(--new)">new</b>' : ''}</div><span class="when">${slotLine(s)}</span> ${isOpen(s) ? `<a class="book" href="${bookUrl(s.r,s.date,s.size)}" target="_blank">Book →</a>` : '<span class="pill gone">gone</span>'}</div>`).join('')}</td>`; }).join('')}</tr>`).join('');
+  return `${banner()}<div class="W E"><h1>NYC Michelin availability</h1>${summaryWidgets()}<div class="grid"><table>${head}${rows}</table></div></div>`;
+}
+
+// ───────────────────────── switcher + render ─────────────────────────
+const VARIANTS = { A: ['Inbox: Alerts left, slot table right', VariantA], B: ['Board: new-Alert strip + restaurant × day grid', VariantB], C: ['Tabs: Alerts feed / all slots / offline', VariantC], D: ['Day rows: Alerts as horizontal widgets, newest day on top', VariantD], E: ['Restaurant columns × days, newest on top', VariantE] };
+const keys = Object.keys(VARIANTS);
+let variant = new URLSearchParams(location.search).get('variant');
+if (!VARIANTS[variant]) variant = 'A';
+function go(v) { variant = v; const u = new URL(location); u.searchParams.set('variant', v); history.replaceState(null, '', u); render(); }
+const step = d => go(keys[(keys.indexOf(variant) + d + keys.length) % keys.length]);
+
+function render() {
+  document.getElementById('app').innerHTML = VARIANTS[variant][1]();
+  document.title = (unseenCount() ? `(${unseenCount()}) ` : '') + 'NYC Michelin';
+  document.getElementById('proto').innerHTML = `<span class="state">PROTOTYPE · fake data</span><span class="sep"></span>
+    <button data-p="prev">←</button><span class="lbl">${variant} · ${VARIANTS[variant][0]}</span><button data-p="next">→</button><span class="sep"></span>
+    <button data-p="fail">${state.resyFailing ? 'Resy recovers' : 'Resy fails'}</button>
+    <button data-p="newcheck">New check with Alert</button>
+    <button data-p="reset">Unseen: reset</button>
+    <span class="state">tab title: "${document.title}"</span>`;
+}
+
+document.addEventListener('click', e => {
+  const j = e.target.closest('[data-tabjump]'); if (j) { e.preventDefault(); tabC = j.dataset.tabjump; go('C'); return; }
+  const t = e.target.closest('[data-p],[data-act],[data-a],[data-tab],[data-pop]'); if (!t) return;
+  const p = t.dataset.p, act = t.dataset.act;
+  if (p === 'prev') step(-1); else if (p === 'next') step(1);
+  else if (p === 'fail') { state.resyFailing = !state.resyFailing; if (!state.resyFailing) state.lastResyOk = new Date(NOW - MIN); else state.lastResyOk = new Date(NOW - 17 * MIN); }
+  else if (p === 'newcheck') { const a = makeAlert(NOW.getTime(), true); a.at = new Date(NOW); alerts.unshift(a); }
+  else if (p === 'reset') state.lastSeen = new Date(NOW - 5 * 36e5);
+  else if (act === 'seen') state.lastSeen = new Date(NOW.getTime() + 1);
+  else if (act === 'drawer') drawerB = !drawerB;
+  else if (act === 'closepop') popB = null;
+  else if (act === 'wkprev') { weekB--; popB = null; } else if (act === 'wknext') { weekB++; popB = null; }
+  else if (t.dataset.a) { const id = +t.dataset.a; openA.has(id) ? openA.delete(id) : openA.add(id); if (e.target.closest('a')) return; }
+  else if (t.dataset.tab) tabC = t.dataset.tab;
+  else if (t.dataset.pop) popB = t.dataset.pop;
+  render();
+});
+document.addEventListener('change', e => {
+  const f = e.target.dataset.f, b = e.target.dataset.b;
+  if (f) F[f] = e.target.type === 'checkbox' ? e.target.checked : e.target.value;
+  if (b) sizeB = e.target.value;
+  render();
+});
+document.addEventListener('keydown', e => {
+  if (e.target.closest('input,textarea,select,[contenteditable]')) return;
+  if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1);
+});
+render();
+</script>
+</body>
+</html>
