@@ -27,7 +27,7 @@ The tool only tracks. The user books every reservation themselves through the li
 | Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
 | Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
 | Alert latency | A New Slot appears in the Alert list within about 10 minutes. Seeing it is up to the user. |
-| Web page | Read-only list of every current Open Slot at every time, filterable by restaurant, date and party size, with a booking link per slot. |
+| Web page | Read-only "Board": new-Alert cards on top, then a restaurant × day grid of every current Open Slot with booking links per time. Layout in §7.4. |
 | Offline Restaurants | Shown on the web page with their booking link or phone number, but not checked. |
 | Booking | Not automated. Links only. |
 | Hosting budget | About $10/month all-in. Current: $6/mo DigitalOcean Droplet. |
@@ -115,8 +115,15 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 **7.3 Checking schedule.**
 *Recommendation (if Resy only):* every 5 minutes, re-read all 90 days via the calendar call, plus times for available dates inside the Alert Window; times for dates beyond the Alert Window every 60 minutes. Space requests 1–2 s apart. That is about 60–100 requests per check, well inside the 10-minute target.
 
-**7.4 Web page layout.**
-*Recommendation:* one page, grouped by date, then restaurant, showing times as booking-link chips, with filters for party size, restaurant, stars and "Alert Window only". Offline Restaurants in a separate section with booking links. A clickable mock-up before building is optional.
+**7.4 Web page layout.** *Decided: the "Board" layout* ([#17](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/17); prototype variant B on branch [`prototype/availability-page`](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/blob/prototype/availability-page/prototypes/availability-page/index.html)). One page, top to bottom:
+
+1. **Red failure banner** (§7.6), only while a platform is failing.
+2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
+3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day. It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+5. **Offline Restaurants** as grey rows at the bottom of the board, each with how to book it (link or phone).
+
+The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has about 30 checked rows and 39 offline rows.
 
 **7.5 Access to the web page.**
 *Decided:* reachable only over **Tailscale** (free personal plan) between the owner's laptop and the Droplet, with HTTPS from Tailscale. The page is not on the public internet and needs no password.
