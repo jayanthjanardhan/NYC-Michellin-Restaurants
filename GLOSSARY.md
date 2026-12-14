@@ -14,22 +14,36 @@ _Avoid_: Top 100, venue, listing
 A **Tracked Restaurant** whose availability can't be read online, such as one that books only by phone; it is shown with how to book it, but has no **Open Slots**.
 _Avoid_: Untracked restaurant, phone-only
 
+### Checking
+
+**Check**:
+One scheduled pass over every **Tracked Restaurant** that is not an **Offline Restaurant**, every 5 minutes; it produces at most one **Alert**.
+_Avoid_: Run, poll, sweep, scan
+
+**Read**:
+One attempt, within a **Check**, to fetch one **Tracked Restaurant**'s availability (its calendar, or one date's seating times); it succeeds or fails on its own.
+_Avoid_: Request, fetch, call
+
 ### Availability
 
 **Open Slot**:
 One bookable reservation at a **Tracked Restaurant**: a specific date, seating time and party size of 2 or 3.
 _Avoid_: Availability, opening, table
 
+**Appearance**:
+One unbroken stretch during which an **Open Slot** is open, from the first successful **Read** that shows it to the first successful **Read** that no longer does; a slot that closes and reopens has a new Appearance.
+_Avoid_: Sighting, occurrence, instance
+
 **Tracking Window**:
 The rolling 90 days ahead of today, inside which **Open Slots** are watched.
 _Avoid_: Horizon, range
 
 **New Slot**:
-An **Open Slot** that exists now but did not at the previous successful check, whether from a cancellation or newly added seatings. A slot back after being gone for less than an hour, or one recorded in a **Baseline**, is not a New Slot.
+An **Open Slot** that exists now but did not at the previous successful **Read** of it, whether from a cancellation or newly added seatings. A slot whose new **Appearance** starts less than an hour after its last one ended, or one recorded in a **Baseline**, is not a New Slot.
 _Avoid_: Drop, reopening, new availability
 
 **Baseline**:
-A **Tracked Restaurant**'s first successful read, or its first good read after more than an hour of failed or missed checks; it is recorded without comparison, so it produces no **New Slots**.
+A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed or missed **Reads**; it is recorded without comparison, so it produces no **New Slots**.
 _Avoid_: Initial sync, reset
 
 ### Alerts

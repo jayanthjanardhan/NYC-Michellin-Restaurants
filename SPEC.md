@@ -136,3 +136,14 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
 
 **7.8 Pre-build checks.**
 *Recommendation:* before coding, (a) make one Resy calendar request from the chosen host to confirm it isn't blocked, and (b) update the restaurant list after the 14 Dec 2026 announcement.
+
+**7.9 Storing Open Slot history.** *Decided* ([#24](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/24)). Terms (**Check**, **Read**, **Appearance**) are in GLOSSARY.md.
+
+1. **Appearances:** one row per Appearance: restaurant, date, seating time, party size, first seen, last seen, gone at (empty while open). A slot that closes and reopens gets a new row. Current Open Slots = Appearances not yet gone.
+2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, back within 1 hour of its last Appearance).
+3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, §7.3) the page may notice a slot is gone up to an hour late; Alerts are unaffected.
+4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
+5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed or missed Reads (§7.2 rule 4), and the last successful check times.
+6. **Retention:** Appearances and Alerts for 1 year; the Read log for 15 days. No raw platform responses are stored.
+7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
+8. **No backups in v1** (DigitalOcean backups off). If the disk is lost, the checker restarts from a fresh Baseline.
