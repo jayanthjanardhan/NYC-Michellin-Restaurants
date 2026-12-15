@@ -51,6 +51,12 @@ CREATE TABLE IF NOT EXISTS reads (
     error       TEXT
 );
 CREATE INDEX IF NOT EXISTS reads_by_restaurant ON reads (restaurant, at);
+
+-- When each restaurant's times beyond the Alert Window were last read (hourly, SPEC §7.3).
+CREATE TABLE IF NOT EXISTS later_times_reads (
+    restaurant  TEXT PRIMARY KEY,
+    at          TEXT NOT NULL
+);
 """
 
 

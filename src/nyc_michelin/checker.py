@@ -13,8 +13,8 @@ successful Read that no longer shows it, failed Reads change nothing, and a
 slot back within 1 hour doesn't alert (#30). A restaurant whose Reads failed
 or didn't run for more than an hour is re-baselined (#31). Restaurants off the
 list have their open Appearances ended, and history past its retention is
-deleted at the end of every Check (#35). A later ticket adds the read schedule
-(#34).
+deleted at the end of every Check (#35). Each Check reads the calendars and
+the Alert Window's times; times beyond the Alert Window are read hourly (#34).
 """
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ from datetime import date, datetime, time, timedelta
 from .resy import ReadFailed, ResyReader
 from .restaurants import Restaurant
 from .store import from_db, to_db
-from .windows import NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
+from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
 
 Slot = tuple[date, time, int]  # date, seating time, party size
 
@@ -50,6 +50,14 @@ MIN_LEAD_TIME = timedelta(hours=1)
 # silent Baseline on its next good Read; exactly this long compares normally
 # (SPEC §7.2 rule 4).
 OUTAGE_REBASELINE = timedelta(minutes=60)
+
+# Times for available dates beyond the Alert Window are read this often
+# (SPEC §7.3); every Check reads the calendars and the Alert Window's times.
+LATER_TIMES_EVERY = timedelta(minutes=60)
+# Every Check also reads the times of the date that rolls into the Alert Window
+# at the next midnight, so its slots are already seen when it does (SPEC §7.2
+# rule 7) instead of being read for the first time after midnight and alerting.
+TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
 
 # Retention (SPEC §7.9 rule 6): history for a year, the Read log for 15 days.
 HISTORY_KEPT = timedelta(days=365)
@@ -153,6 +161,7 @@ def _check_restaurant(
 ) -> list[int]:
     """Read one restaurant; return the ids of its new Appearances that alert."""
     is_baseline = _needs_baseline(db, restaurant.short_name, now)
+    reads_later_times = is_baseline or _later_times_due(db, restaurant.short_name, now)
     first, last = tracking_window(now)
     seen: set[Slot] = set()
     # Per party size, what this Check's successful Reads show: dates the
@@ -170,6 +179,8 @@ def _check_restaurant(
         calendars[party_size] = (available, times_read)
 
         for day in sorted(available):
+            if not reads_later_times and day >= first + timedelta(days=TIMES_EVERY_CHECK_DAYS):
+                continue  # read hourly; its slots stay as last read
             try:
                 times = reader.read_times(restaurant.resy_venue_id, day, party_size)
             except ReadFailed as error:
@@ -187,6 +198,11 @@ def _check_restaurant(
         return day not in available or day in times_read
 
     _end_closed(db, restaurant.short_name, seen, read_shows, now)
+    if reads_later_times:
+        db.execute(
+            "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
+            (restaurant.short_name, to_db(now)),
+        )
 
     alerted = []
     for slot in sorted(seen):
@@ -259,6 +275,12 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> b
     """
     last_good = _last_good_calendar_read(db, short_name)
     return last_good is None or now - last_good > OUTAGE_REBASELINE
+
+
+def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
+    """Whether this Check reads times beyond the Alert Window: an hour or more since they were last read."""
+    found = db.execute("SELECT at FROM later_times_reads WHERE restaurant = ?", (short_name,)).fetchone()
+    return found is None or now - from_db(found["at"]) >= LATER_TIMES_EVERY
 
 
 def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
