@@ -140,14 +140,14 @@ def test_a_success_between_failed_checks_restarts_the_count(tracker):
     assert not t.page().resy_failing
 
 
-def test_the_status_line_shows_when_resy_was_last_checked_and_the_unchecked_platforms(tracker):
+def test_the_status_line_shows_when_resy_was_last_checked_and_the_platforms_of_offline_restaurants(tracker):
     t = tracker(
         [restaurant("le-bernardin", stars=3), restaurant("per-se", stars=3, platform="tock",
                                                          booking_url="https://www.exploretock.com/perse")],
         now=ny(2026, 12, 14, 10, 0),
     )
     assert t.page().status.resy_checked_at is None
-    assert t.page().status.text == "Resy not checked yet · Tock, OpenTable, SevenRooms not checked"
+    assert t.page().status.text == "Resy not checked yet · Tock not checked"
 
     t.check()
     t.advance(minutes=5)
@@ -157,13 +157,65 @@ def test_the_status_line_shows_when_resy_was_last_checked_and_the_unchecked_plat
 
     status = t.page().status
     assert status.resy_checked_at == ny(2026, 12, 14, 10, 0)
-    assert status.unchecked_platforms == ["Tock", "OpenTable", "SevenRooms"]
-    assert status.text == "Resy checked 7 min ago · Tock, OpenTable, SevenRooms not checked"
+    assert status.unchecked_platforms == ["Tock"]
+    assert status.text == "Resy checked 7 min ago · Tock not checked"
+
+
+def test_the_status_line_names_each_unchecked_platform_on_the_list_once_and_no_others(tracker):
+    t = tracker(
+        [
+            restaurant("le-bernardin", stars=3),
+            restaurant("sushi-noz", stars=2, platform="sevenrooms", booking_url="https://www.sevenrooms.com/noz"),
+            restaurant("per-se", stars=3, platform="tock", booking_url="https://www.exploretock.com/perse"),
+            restaurant("atera", stars=2, platform="tock", booking_url="https://www.exploretock.com/atera"),
+            restaurant("chef-s-table", stars=2, platform="phone", phone="+1 718 555 0100"),
+        ],
+        now=ny(2026, 12, 14, 10, 0),
+    )
+    assert t.page().status.unchecked_platforms == ["Tock", "SevenRooms"]
+    assert t.page().status.text == "Resy not checked yet · Tock, SevenRooms not checked"
+
+
+def test_with_only_resy_restaurants_the_status_line_names_no_unchecked_platform(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    assert t.page().status.unchecked_platforms == []
+    assert t.page().status.text == "Resy checked just now"
 
 
 def test_the_status_line_says_just_now_and_hours_ago(tracker):
     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
     t.check()
-    assert t.page().status.text.startswith("Resy checked just now ·")
+    assert t.page().status.text.startswith("Resy checked just now")
     t.advance(hours=2, minutes=10)
-    assert t.page().status.text.startswith("Resy checked 2 h 10 min ago ·")
+    assert t.page().status.text.startswith("Resy checked 2 h 10 min ago")
+
+
+def test_a_check_longer_than_an_hour_doesnt_rebaseline_every_restaurant_on_the_next(tracker):
+    names = [f"restaurant-{i}" for i in range(12)]
+    t = tracker([restaurant(name, stars=2) for name in names], now=ny(2026, 12, 14, 10, 0))
+    for name in names:
+        for days in range(30):  # 30 available later dates each: a long first read
+            t.resy.open(name, date(2027, 1, 1) + timedelta(days=days), DINNER)
+    t.each_request_takes(seconds=12)
+    t.check()  # Baseline: 12 x (2 calendars + 30 times) x 12 s = 76.8 min, so 10:00 to 11:16:48
+    assert t.now == ny(2026, 12, 14, 11, 16) + timedelta(seconds=48)
+    last_visit = ny(2026, 12, 14, 11, 16)
+
+    t.each_request_takes(seconds=0)
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, DINNER)
+    # At once. Restaurant i's last calendar Read was at 10:00 + 6.4 min x (i + 1),
+    # so only the first two went more than an hour unread.
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert {short_name for short_name, *_ in slots(card)} == set(names[2:])
+
+    # The Check after compares every restaurant normally.
+    t.advance(minutes=5)
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, "20:00")
+    t.check()
+    [card, _] = t.page(last_visit=last_visit).alert_cards
+    assert {short_name for short_name, *_ in slots(card)} == set(names)

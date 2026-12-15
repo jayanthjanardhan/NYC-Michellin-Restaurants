@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS alert_appearances (
 CREATE TABLE IF NOT EXISTS reads (
     id          INTEGER PRIMARY KEY,
     restaurant  TEXT    NOT NULL,
-    at          TEXT    NOT NULL,
+    at          TEXT    NOT NULL,   -- when the Read happened
+    check_at    TEXT,               -- when its Check started: one value per Check
     kind        TEXT    NOT NULL,   -- 'calendar' or 'times'
     party_size  INTEGER NOT NULL,
     date        TEXT,               -- the date read, for 'times'
@@ -67,10 +68,20 @@ def connect(path: str | Path) -> Iterator[sqlite3.Connection]:
     db.row_factory = sqlite3.Row
     try:
         db.executescript(SCHEMA)
+        _migrate(db)
         yield db
         db.commit()
     finally:
         db.close()
+
+
+def _migrate(db: sqlite3.Connection) -> None:
+    """Bring a database made by an earlier version up to SCHEMA."""
+    columns = {row["name"] for row in db.execute("PRAGMA table_info(reads)")}
+    if "check_at" not in columns:
+        db.execute("ALTER TABLE reads ADD COLUMN check_at TEXT")
+        db.execute("UPDATE reads SET check_at = at")
+        db.commit()
 
 
 def to_db(moment: datetime) -> str:

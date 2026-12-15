@@ -12,9 +12,21 @@ from pathlib import Path
 
 import yaml
 
-PLATFORMS = ("resy", "tock", "opentable", "sevenrooms", "phone", "unknown")
+# Every platform a restaurant can be on, and its name as the page shows it.
+# The one place platforms are listed: the loader, Page view and template use it.
+PLATFORM_NAMES = {
+    "resy": "Resy",
+    "tock": "Tock",
+    "opentable": "OpenTable",
+    "sevenrooms": "SevenRooms",
+    "phone": "phone only",
+    "unknown": "platform unknown",
+}
+PLATFORMS = tuple(PLATFORM_NAMES)
 # Platforms the tracker reads. Every other platform is an Offline Restaurant.
 CHECKED_PLATFORMS = ("resy",)
+# Booking sites the tracker doesn't read: "Book on <name>", and named on the status line.
+UNCHECKED_BOOKING_PLATFORMS = ("tock", "opentable", "sevenrooms")
 
 _SHORT_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 

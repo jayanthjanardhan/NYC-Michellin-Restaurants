@@ -10,7 +10,7 @@ from flask import Flask, render_template, request
 
 from . import store
 from .page import build_page
-from .restaurants import Restaurant
+from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
 from .windows import NEW_YORK, PARTY_SIZES
 
 
@@ -37,6 +37,9 @@ def create_app(
     clock: Callable[[], datetime] = ny_now,
 ) -> Flask:
     app = Flask(__name__)
+    app.jinja_env.globals.update(
+        platform_names=PLATFORM_NAMES, unchecked_booking_platforms=UNCHECKED_BOOKING_PLATFORMS
+    )
 
     @app.get("/")
     def board():

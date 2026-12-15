@@ -35,16 +35,17 @@ def test_a_check_reads_both_calendars_and_alert_window_times_and_later_times_onl
     assert _times_dates(first) == {(INSIDE, 2), (INSIDE, 3), (BEYOND, 2)}
     assert all(r[1] == venue for r in first)
 
-    # The next Checks within the hour read the calendars and Alert Window times only.
-    for minutes in range(5, 60, 5):
-        t.advance(minutes=5)
-        later = _requests_of_one_check(t)
-        assert sum(1 for r in later if r[0] == "calendar") == 2, minutes
-        assert _times_dates(later) == {(INSIDE, 2), (INSIDE, 3)}, minutes
-
-    # An hour after the last full read, the later dates' times are read again.
-    t.advance(minutes=5)
-    assert _times_dates(_requests_of_one_check(t)) == {(INSIDE, 2), (INSIDE, 3), (BEYOND, 2)}
+    # Every later Check reads the calendars and the Alert Window's times; the
+    # later date's times are read once in each hour of Checks.
+    for hour in range(2):
+        later_reads = 0
+        for _ in range(12):
+            t.advance(minutes=5)
+            later = _requests_of_one_check(t)
+            assert sum(1 for r in later if r[0] == "calendar") == 2, t.now
+            assert {(INSIDE, 2), (INSIDE, 3)} <= _times_dates(later), t.now
+            later_reads += (BEYOND, 2) in _times_dates(later)
+        assert later_reads == 1, hour
 
 
 def _board_count_two_days_on(t, short_name):
@@ -89,15 +90,59 @@ def test_hourly_reads_of_later_times_never_cause_a_baseline(tracker):
     t.resy.open("le-bernardin", BEYOND, "19:00")
     t.check()  # Baseline
 
-    # Two hours of normal Checks: later times are read only at 11:00 and 12:00.
-    for _ in range(23):
+    # Two hours of normal Checks: later times are read about hourly.
+    for _ in range(24):
         t.advance(minutes=5)
         t.check()
     t.resy.open("le-bernardin", INSIDE, "19:00")
     t.resy.open("le-bernardin", BEYOND, "20:00")
-    t.advance(minutes=5)  # 12:00: a Check that reads later times too
-    t.check()
+    for _ in range(12):  # an hour of Checks: one of them reads the later times
+        t.advance(minutes=5)
+        t.check()
 
     [card] = t.page().alert_cards
     assert slots(card) == [("le-bernardin", INSIDE, "19:00", 2)]
     assert t.reason("le-bernardin", BEYOND, "20:00") == "outside-alert-window"
+
+
+def test_each_restaurants_later_times_are_read_once_an_hour_staggered_across_the_hour(tracker):
+    names = ["le-bernardin", "atomix", "crown-shy", "jungsik"]
+    t = tracker([restaurant(name, stars=2) for name in names], now=ny(2026, 12, 14, 10, 0))
+    venues = {r.resy_venue_id: r.short_name for r in t.restaurants}
+    for name in names:
+        t.resy.open(name, BEYOND, "19:00")
+    t.check()
+
+    later_reads_by_check = []  # per Check from 10:05 to 11:00: who had their later dates read
+    for _ in range(12):
+        t.advance(minutes=5)
+        requests = _requests_of_one_check(t)
+        later_reads_by_check.append(
+            [venues[r[1]] for r in requests if r[0] == "times" and r[2] == BEYOND]
+        )
+
+    read = [name for check in later_reads_by_check for name in check]
+    assert sorted(read) == sorted(names)  # each exactly once in the hour
+    assert max(len(check) for check in later_reads_by_check) < len(names)  # not all in one Check
+
+
+def test_later_times_whose_reads_failed_are_read_again_on_the_next_check(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("le-bernardin", BEYOND, "19:00")
+    t.resy.fail_times("le-bernardin", BEYOND)
+    t.check()
+
+    t.advance(minutes=5)
+    t.resy.recover("le-bernardin")
+    assert (BEYOND, 2) in _times_dates(_requests_of_one_check(t))
+
+
+def test_later_times_are_read_on_the_next_check_after_a_failed_calendar_read(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("le-bernardin", BEYOND, "19:00")
+    t.resy.fail("le-bernardin")
+    t.check()  # nothing read at all
+
+    t.advance(minutes=5)
+    t.resy.recover("le-bernardin")
+    assert (BEYOND, 2) in _times_dates(_requests_of_one_check(t))

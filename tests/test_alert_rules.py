@@ -146,6 +146,28 @@ def test_a_slot_already_past_does_not_alert_and_still_shows_on_the_board(tracker
     assert counts(page, "le-bernardin")[0] == 1
 
 
+def test_too_soon_and_the_alert_time_use_when_the_slot_was_read_not_when_the_check_started(tracker):
+    t = tracker([restaurant("slow", stars=1), restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 16, 0))
+    for days in range(15):  # 15 dates x 2 party sizes the slow restaurant's Reads go through first
+        for party_size in (2, 3):
+            t.resy.open("slow", date(2026, 12, 14 + days), "21:30", party_size=party_size)
+    t.each_request_takes(minutes=1)
+    t.check()  # Baseline, 16:00 to 16:34
+    last_visit = t.now
+
+    t.now = ny(2026, 12, 14, 16, 40)
+    t.resy.open("le-bernardin", date(2026, 12, 14), "18:00")  # 80 min after the Check starts
+    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
+    # slow: 2 calendars + 30 times, 16:40 to 17:12; then le-bernardin's calendar (17:13),
+    # today's times (17:14: 18:00 is 46 min away) and 12-18's times (17:15).
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("le-bernardin", date(2026, 12, 18), "19:00", 2)]
+    assert card.created_at == ny(2026, 12, 14, 17, 15)
+    assert t.reason("le-bernardin", date(2026, 12, 14), "18:00") == "starts-within-1-hour"
+
+
 def test_a_slot_suppressed_as_too_soon_never_alerts_on_later_checks(tracker):
     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 18, 30))
     t.check()
