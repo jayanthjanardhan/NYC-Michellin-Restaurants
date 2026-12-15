@@ -19,6 +19,7 @@ the Alert Window's times; times beyond the Alert Window are read hourly (#34).
 
 from __future__ import annotations
 
+import logging
 import sqlite3
 import zlib
 from dataclasses import dataclass
@@ -60,6 +61,12 @@ LATER_TIMES_EVERY = timedelta(minutes=60)
 # at the next midnight, so its slots are already seen when it does (SPEC §7.2
 # rule 7) instead of being read for the first time after midnight and alerting.
 TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
+# After this many failed Reads in a row, a Check makes no more requests: Resy
+# is refusing (blocked), and more requests dig the block deeper. One failing
+# restaurant gives at most 2 in a row (its two calendar Reads), so it can't trip this.
+BLOCK_AFTER_FAILED_READS = 6
+
+log = logging.getLogger(__name__)
 
 # Retention (SPEC §7.9 rule 6): history for a year, the Read log for 15 days.
 HISTORY_KEPT = timedelta(days=365)
@@ -104,6 +111,7 @@ def run_check(
     long, so each Read is logged, and each slot judged, at the time it happened.
     """
     check_at = clock()  # tells this Check's Reads apart in the Read log
+    reader = _BlockGuard(reader)
     alerted: list[tuple[int, datetime]] = []  # new Appearances that alert in this Check, and when seen
     for restaurant in restaurants:
         if restaurant.is_checked:
@@ -114,6 +122,41 @@ def run_check(
         _write_alert(db, max(seen_at for _, seen_at in alerted), [id for id, _ in alerted])
     _end_removed(db, restaurants, now)
     apply_retention(db, now)
+
+
+class _BlockGuard:
+    """One Check's Resy reader, which stops calling Resy once Resy keeps refusing.
+
+    Resy's bot protection answers every request with an error once it blocks an
+    address (seen live on 2026-12-15: empty HTTP 500s), and more requests only
+    dig the block deeper. After BLOCK_AFTER_FAILED_READS failed Reads in a row,
+    every further Read in this Check fails at once without a request. Failed
+    Reads change nothing (SPEC §7.2 rule 3), and the next Check tries again.
+    """
+
+    def __init__(self, reader: ResyReader):
+        self._reader = reader
+        self._failed_in_a_row = 0
+
+    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+        return self._read(self._reader.read_calendar, venue_id, party_size, start, end)
+
+    def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
+        return self._read(self._reader.read_times, venue_id, day, party_size)
+
+    def _read(self, read, *args):
+        if self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS:
+            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
+        try:
+            result = read(*args)
+        except ReadFailed:
+            self._failed_in_a_row += 1
+            if self._failed_in_a_row == BLOCK_AFTER_FAILED_READS:
+                log.warning("Resy refused %d requests in a row: no more requests this Check",
+                            BLOCK_AFTER_FAILED_READS)
+            raise
+        self._failed_in_a_row = 0
+        return result
 
 
 def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
