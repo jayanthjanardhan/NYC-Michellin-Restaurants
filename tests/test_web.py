@@ -127,7 +127,8 @@ def test_web_app_shows_the_status_line_and_the_banner_while_resy_is_failing(trac
     app = create_app(t.db_path, t.restaurants, clock=lambda: t.now)
 
     html = app.test_client().get("/").get_data(as_text=True)
-    assert "Resy checked just now · Tock, OpenTable, SevenRooms not checked" in html
+    assert "Resy checked just now" in html
+    assert "not checked" not in html  # no Offline Restaurants on the list
     assert 'class="failure-banner"' not in html
 
     t.resy.fail("le-bernardin")

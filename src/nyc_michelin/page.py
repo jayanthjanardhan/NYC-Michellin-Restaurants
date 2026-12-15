@@ -10,7 +10,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
-from .restaurants import Restaurant
+from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
 from .resy import booking_link
 from .store import from_db, to_db
 from .windows import ALERT_WINDOW_DAYS, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
@@ -93,15 +93,11 @@ class AlertCard:
     is_unseen: bool  # created after the browser's last visit
 
 
-# Booking platforms the tracker doesn't read (SPEC §7.4); named on the status line.
-UNCHECKED_PLATFORMS = ["Tock", "OpenTable", "SevenRooms"]
-
-
 @dataclass(frozen=True)
 class StatusLine:
     resy_checked_at: datetime | None  # last successful Resy Read; None if never
-    unchecked_platforms: list[str]
-    text: str  # e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked"
+    unchecked_platforms: list[str]  # booking sites of Offline Restaurants on the list, e.g. ["Tock"]
+    text: str  # e.g. "Resy checked 2 min ago · Tock, SevenRooms not checked"
 
 
 @dataclass(frozen=True)
@@ -174,7 +170,7 @@ def build_page(
         alert_list=alert_list,
         mark_seen_at=now,
         resy_failing=_resy_failing(db),
-        status=_status_line(db, now),
+        status=_status_line(db, restaurants, now),
     )
 
 
@@ -216,12 +212,15 @@ def _cell(
     )
 
 
-def _status_line(db: sqlite3.Connection, now: datetime) -> StatusLine:
+def _status_line(db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime) -> StatusLine:
     found = db.execute("SELECT MAX(at) FROM reads WHERE ok = 1").fetchone()[0]
     checked_at = from_db(found) if found else None
-    resy = f"Resy checked {_ago(now - checked_at)}" if checked_at else "Resy not checked yet"
-    others = f"{', '.join(UNCHECKED_PLATFORMS)} not checked"
-    return StatusLine(checked_at, list(UNCHECKED_PLATFORMS), f"{resy} · {others}")
+    text = f"Resy checked {_ago(now - checked_at)}" if checked_at else "Resy not checked yet"
+    on_list = {r.platform for r in restaurants}
+    unchecked = [PLATFORM_NAMES[p] for p in UNCHECKED_BOOKING_PLATFORMS if p in on_list]
+    if unchecked:
+        text += f" · {', '.join(unchecked)} not checked"
+    return StatusLine(checked_at, unchecked, text)
 
 
 def _ago(elapsed: timedelta) -> str:
