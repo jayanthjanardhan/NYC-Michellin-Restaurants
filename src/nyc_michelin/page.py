@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import sqlite3
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from .restaurants import Restaurant
 from .store import from_db, to_db
@@ -30,8 +30,22 @@ class BoardRow:
 
 
 @dataclass(frozen=True)
+class AlertSlot:
+    """One New Slot in an Alert card."""
+
+    short_name: str
+    name: str
+    day: date
+    seating_time: time  # New York wall-clock
+    party_size: int
+    is_open: bool  # False once the slot has closed: shown as "gone" (#32)
+    book_url: str | None  # None if the restaurant is no longer on the list
+
+
+@dataclass(frozen=True)
 class AlertCard:
     created_at: datetime
+    slots: list[AlertSlot]  # by date, time, restaurant, party size
 
 
 @dataclass(frozen=True)
@@ -61,7 +75,7 @@ def build_page(
         )
         for r in checked
     ]
-    cards = _alert_cards(db, last_visit)
+    cards = _alert_cards(db, restaurants, last_visit)
     return PageView(days=days, rows=rows, alert_cards=cards, unseen_alert_count=len(cards))
 
 
@@ -75,9 +89,54 @@ def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[t
     return {(row["restaurant"], date.fromisoformat(row["date"])): row["n"] for row in result}
 
 
-def _alert_cards(db: sqlite3.Connection, last_visit: datetime | None) -> list[AlertCard]:
+def _alert_cards(
+    db: sqlite3.Connection, restaurants: list[Restaurant], last_visit: datetime | None
+) -> list[AlertCard]:
     since = to_db(last_visit) if last_visit else ""
+    by_name = {r.short_name: r for r in restaurants}
+    alerts = db.execute(
+        "SELECT id, created_at FROM alerts WHERE created_at > ? ORDER BY created_at DESC", (since,)
+    ).fetchall()
+    return [
+        AlertCard(created_at=from_db(alert["created_at"]), slots=_alert_slots(db, alert["id"], by_name))
+        for alert in alerts
+    ]
+
+
+def _alert_slots(
+    db: sqlite3.Connection, alert_id: int, by_name: dict[str, Restaurant]
+) -> list[AlertSlot]:
     result = db.execute(
-        "SELECT created_at FROM alerts WHERE created_at > ? ORDER BY created_at DESC", (since,)
+        """SELECT a.restaurant, a.date, a.seating_time, a.party_size, a.gone_at
+           FROM alert_appearances aa JOIN appearances a ON a.id = aa.appearance_id
+           WHERE aa.alert_id = ?
+           ORDER BY a.date, a.seating_time, a.restaurant, a.party_size""",
+        (alert_id,),
     )
-    return [AlertCard(created_at=from_db(row["created_at"])) for row in result]
+    slots = []
+    for row in result:
+        restaurant = by_name.get(row["restaurant"])
+        day = date.fromisoformat(row["date"])
+        slots.append(
+            AlertSlot(
+                short_name=row["restaurant"],
+                name=restaurant.name if restaurant else row["restaurant"],
+                day=day,
+                seating_time=time.fromisoformat(row["seating_time"]),
+                party_size=row["party_size"],
+                is_open=row["gone_at"] is None,
+                book_url=_book_url(restaurant, day, row["party_size"]) if restaurant else None,
+            )
+        )
+    return slots
+
+
+def _book_url(restaurant: Restaurant, day: date, party_size: int) -> str:
+    """Resy booking link for the date and party size; the user taps the time (SPEC §6).
+
+    Stand-in until #27's Resy reader owns the booking link builder.
+    """
+    return (
+        f"https://resy.com/link?venue_id={restaurant.resy_venue_id}"
+        f"&date={day.isoformat()}&seats={party_size}"
+    )

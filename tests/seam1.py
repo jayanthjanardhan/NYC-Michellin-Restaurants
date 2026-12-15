@@ -136,3 +136,8 @@ def row(page: PageView, short_name: str):
         if board_row.short_name == short_name:
             return board_row
     raise AssertionError(f"{short_name} has no Board row; rows: {[r.short_name for r in page.rows]}")
+
+
+def slots(card) -> list[tuple[str, date, str, int]]:
+    """An Alert card's New Slots as (short name, date, 'HH:MM', party size)."""
+    return [(s.short_name, s.day, s.seating_time.strftime("%H:%M"), s.party_size) for s in card.slots]
