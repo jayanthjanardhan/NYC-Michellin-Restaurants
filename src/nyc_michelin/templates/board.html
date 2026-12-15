@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% if page.unseen_alert_count %}({{ page.unseen_alert_count }}) {% endif %}NYC Michelin</title>
+  <style>
+    body { font: 14px/1.4 system-ui, sans-serif; margin: 1.5rem; color: #1a1a1a; }
+    table.board { border-collapse: collapse; }
+    .board th, .board td { border: 1px solid #ddd; padding: 0.3rem 0.5rem; text-align: center; }
+    .board th.name { text-align: left; white-space: nowrap; }
+    .board td.empty { color: #bbb; }
+    .board td.open { background: #e3f1e5; font-weight: 600; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>NYC Michelin</h1>
+  </header>
+
+  <table class="board">
+    <thead>
+      <tr>
+        <th class="name">Restaurant</th>
+        {% for day in page.days %}
+        <th>{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody>
+      {% for row in page.rows %}
+      <tr data-restaurant="{{ row.short_name }}">
+        <th class="name">{{ row.name }} {{ "★" * row.stars }}</th>
+        {% for cell in row.cells %}
+        <td class="{{ 'open' if cell.count else 'empty' }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</body>
+</html>
