@@ -2,7 +2,7 @@
 
 from datetime import date
 
-from seam1 import counts, ny, restaurant
+from seam1 import counts, ny, restaurant, slots
 
 
 def test_a_slot_that_closes_disappears_from_the_board(tracker):
@@ -115,3 +115,36 @@ def test_a_slot_gone_longer_than_60_min_and_back_alerts(tracker):
 
     page = t.page(last_visit=ny(2026, 12, 14, 10, 6))
     assert page.unseen_alert_count == 1
+
+
+def _alert_for_tonight_at_7(t):
+    """An Alert at 10:05 for today's 19:00 slot."""
+    t.check()  # Baseline: nothing open
+    t.advance(minutes=5)
+    t.resy.open("le-bernardin", date(2026, 12, 14), "19:00")
+    t.check()
+    [card] = t.page().alert_cards
+    assert slots(card) == [("le-bernardin", date(2026, 12, 14), "19:00", 2)]
+    assert card.slots[0].is_open
+
+
+def test_a_slot_whose_date_has_passed_is_gone_on_its_alert_card_after_the_next_check(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    _alert_for_tonight_at_7(t)
+
+    t.now = ny(2026, 12, 15, 10, 0)  # the date has left the Tracking Window: never read again
+    t.check()
+    [card] = t.page().alert_cards
+    assert not card.slots[0].is_open
+
+
+def test_a_slot_whose_time_has_passed_is_gone_after_the_next_check_even_if_its_read_failed(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    _alert_for_tonight_at_7(t)
+
+    t.now = ny(2026, 12, 14, 19, 5)
+    t.resy.fail_times("le-bernardin", date(2026, 12, 14))
+    t.check()
+    page = t.page()
+    assert not page.alert_cards[0].slots[0].is_open
+    assert counts(page, "le-bernardin")[0] == 0
