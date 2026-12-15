@@ -11,14 +11,41 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 
 from .restaurants import Restaurant
+from .resy import booking_link
 from .store import from_db, to_db
-from .windows import ALERT_WINDOW_DAYS, ny_today
+from .windows import ALERT_WINDOW_DAYS, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
+
+# The Board shows 14 days per page (the Alert Window first) through the 90-day
+# Tracking Window; the last page is short (days 84-89).
+BOARD_PAGE_DAYS = ALERT_WINDOW_DAYS
+LAST_PAGE = (TRACKING_WINDOW_DAYS - 1) // BOARD_PAGE_DAYS
+MAX_SHADE = 3  # cells with this many Open Slots or more get the darkest shade
+
+
+@dataclass(frozen=True)
+class CellTime:
+    """One Open Slot in a cell's detail: a booking-link chip."""
+
+    seating_time: time  # New York wall-clock
+    party_size: int
+    book_url: str  # Resy on that restaurant, date and party size; the user taps the time
+    is_preferred: bool  # Preferred Seating: highlighted
 
 
 @dataclass(frozen=True)
 class Cell:
     day: date
-    count: int  # Open Slots that day, both party sizes combined
+    times: list[CellTime]  # the cell's detail, by time then party size
+
+    @property
+    def count(self) -> int:
+        """Open Slots that day for the party-size filter (both sizes combined by default)."""
+        return len(self.times)
+
+    @property
+    def shade(self) -> int:
+        """Shading level by count: 0 (empty), 1, 2, or 3 for three or more slots."""
+        return min(self.count, MAX_SHADE)
 
 
 @dataclass(frozen=True)
@@ -27,6 +54,18 @@ class BoardRow:
     name: str
     stars: int
     cells: list[Cell]
+
+
+@dataclass(frozen=True)
+class OfflineRow:
+    """An Offline Restaurant: a grey row at the bottom of the Board, no counts."""
+
+    short_name: str
+    name: str
+    stars: int
+    platform: str  # tock, opentable, sevenrooms, phone or unknown
+    booking_url: str | None
+    phone: str | None
 
 
 @dataclass(frozen=True)
@@ -50,8 +89,13 @@ class AlertCard:
 
 @dataclass(frozen=True)
 class PageView:
-    days: list[date]  # the Board's columns
+    days: list[date]  # the Board's columns: this page's days
+    page_offset: int  # 0 = today plus 13 days; each page is 14 days later
+    has_previous_page: bool
+    has_next_page: bool
+    party_size: int | None  # the filter: 2, 3, or None for both
     rows: list[BoardRow]  # one per checked Tracked Restaurant
+    offline_rows: list[OfflineRow]  # most stars first, below the checked rows
     alert_cards: list[AlertCard]  # "Since your last visit"
     unseen_alert_count: int
 
@@ -61,32 +105,75 @@ def build_page(
     restaurants: list[Restaurant],
     now: datetime,
     last_visit: datetime | None = None,
+    page_offset: int = 0,
+    party_size: int | None = None,
 ) -> PageView:
+    page_offset = min(max(page_offset, 0), LAST_PAGE)
     today = ny_today(now)
-    days = [today + timedelta(days=i) for i in range(ALERT_WINDOW_DAYS)]
-    counts = _open_slot_counts(db, days[0], days[-1])
-    checked = sorted((r for r in restaurants if r.is_checked), key=lambda r: -r.stars)
+    first = page_offset * BOARD_PAGE_DAYS
+    last = min(first + BOARD_PAGE_DAYS, TRACKING_WINDOW_DAYS)
+    days = [today + timedelta(days=i) for i in range(first, last)]
+    open_slots = _open_slots(db, days[0], days[-1], party_size)
+    by_stars = sorted(restaurants, key=lambda r: -r.stars)
+    checked = [r for r in by_stars if r.is_checked]
+    offline_rows = [
+        OfflineRow(r.short_name, r.name, r.stars, r.platform, r.booking_url, r.phone)
+        for r in by_stars
+        if not r.is_checked
+    ]
     rows = [
         BoardRow(
             short_name=r.short_name,
             name=r.name,
             stars=r.stars,
-            cells=[Cell(day, counts.get((r.short_name, day), 0)) for day in days],
+            cells=[_cell(r, day, open_slots.get((r.short_name, day), [])) for day in days],
         )
         for r in checked
     ]
     cards = _alert_cards(db, restaurants, last_visit)
-    return PageView(days=days, rows=rows, alert_cards=cards, unseen_alert_count=len(cards))
-
-
-def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[tuple[str, date], int]:
-    result = db.execute(
-        """SELECT restaurant, date, COUNT(*) AS n FROM appearances
-           WHERE gone_at IS NULL AND date BETWEEN ? AND ?
-           GROUP BY restaurant, date""",
-        (first.isoformat(), last.isoformat()),
+    return PageView(
+        days=days,
+        page_offset=page_offset,
+        has_previous_page=page_offset > 0,
+        has_next_page=page_offset < LAST_PAGE,
+        party_size=party_size,
+        rows=rows,
+        offline_rows=offline_rows,
+        alert_cards=cards,
+        unseen_alert_count=len(cards),
     )
-    return {(row["restaurant"], date.fromisoformat(row["date"])): row["n"] for row in result}
+
+
+def _open_slots(
+    db: sqlite3.Connection, first: date, last: date, party_size: int | None
+) -> dict[tuple[str, date], list[tuple[time, int]]]:
+    """Open Slots (seating time, party size) by restaurant and date, sorted."""
+    result = db.execute(
+        """SELECT restaurant, date, seating_time, party_size FROM appearances
+           WHERE gone_at IS NULL AND date BETWEEN ? AND ? AND (? IS NULL OR party_size = ?)
+           ORDER BY seating_time, party_size""",
+        (first.isoformat(), last.isoformat(), party_size, party_size),
+    )
+    slots: dict[tuple[str, date], list[tuple[time, int]]] = {}
+    for row in result:
+        key = (row["restaurant"], date.fromisoformat(row["date"]))
+        slots.setdefault(key, []).append((time.fromisoformat(row["seating_time"]), row["party_size"]))
+    return slots
+
+
+def _cell(restaurant: Restaurant, day: date, slots: list[tuple[time, int]]) -> Cell:
+    return Cell(
+        day=day,
+        times=[
+            CellTime(
+                seating_time=at,
+                party_size=size,
+                book_url=booking_link(restaurant.resy_venue_id, day, size),
+                is_preferred=is_preferred_seating(day, at),
+            )
+            for at, size in slots
+        ],
+    )
 
 
 def _alert_cards(
@@ -125,18 +212,8 @@ def _alert_slots(
                 seating_time=time.fromisoformat(row["seating_time"]),
                 party_size=row["party_size"],
                 is_open=row["gone_at"] is None,
-                book_url=_book_url(restaurant, day, row["party_size"]) if restaurant else None,
+                book_url=booking_link(restaurant.resy_venue_id, day, row["party_size"]) if restaurant else None,
             )
         )
     return slots
 
-
-def _book_url(restaurant: Restaurant, day: date, party_size: int) -> str:
-    """Resy booking link for the date and party size; the user taps the time (SPEC §6).
-
-    Stand-in until #27's Resy reader owns the booking link builder.
-    """
-    return (
-        f"https://resy.com/link?venue_id={restaurant.resy_venue_id}"
-        f"&date={day.isoformat()}&seats={party_size}"
-    )
