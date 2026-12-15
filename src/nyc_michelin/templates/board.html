@@ -11,12 +11,34 @@
     .board th.name { text-align: left; white-space: nowrap; }
     .board td.empty { color: #bbb; }
     .board td.open { background: #e3f1e5; font-weight: 600; }
+    .alerts { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
+    .alert-card { border: 1px solid #9bc3e6; border-radius: 6px; padding: 0.5rem 0.75rem; }
+    .alert-card h3 { margin: 0 0 0.3rem; font-size: 0.85rem; color: #555; }
+    .alert-card ul { margin: 0; padding-left: 1rem; }
   </style>
 </head>
 <body>
   <header>
     <h1>NYC Michelin</h1>
   </header>
+
+  {% if page.alert_cards %}
+  <section class="alerts" aria-label="Since your last visit">
+    {% for card in page.alert_cards %}
+    <article class="alert-card">
+      <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}</h3>
+      <ul>
+        {% for slot in card.slots %}
+        <li>
+          {{ slot.name }}, {{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}
+          {% if slot.is_open and slot.book_url %}<a href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}gone{% endif %}
+        </li>
+        {% endfor %}
+      </ul>
+    </article>
+    {% endfor %}
+  </section>
+  {% endif %}
 
   <table class="board">
     <thead>
