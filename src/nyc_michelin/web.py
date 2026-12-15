@@ -29,6 +29,6 @@ def create_app(
     def board():
         with store.connect(db_path) as db:
             page = build_page(db, restaurants, clock())
-        return render_template("board.html", page=page)
+        return render_template("board.html", page=page, ny=NEW_YORK)
 
     return app
