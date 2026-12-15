@@ -18,6 +18,19 @@ def ny_now() -> datetime:
     return datetime.now(NEW_YORK)
 
 
+# The browser's last visit (set by "Mark all seen"), as an ISO 8601 moment with an offset.
+LAST_VISIT_COOKIE = "last_visit"
+
+
+def parse_last_visit(value: str | None) -> datetime | None:
+    """The browser's last visit, or None (everything unseen) if missing or unreadable."""
+    try:
+        moment = datetime.fromisoformat(value or "")
+    except ValueError:
+        return None
+    return moment if moment.tzinfo else None
+
+
 def create_app(
     db_path: str | Path,
     restaurants: list[Restaurant],
@@ -32,8 +45,21 @@ def create_app(
         if party_size not in PARTY_SIZES:
             party_size = None
         with store.connect(db_path) as db:
-            page = build_page(db, restaurants, clock(), page_offset=page_offset, party_size=party_size)
-        return render_template("board.html", page=page, ny=NEW_YORK, selected=_selected_cell(page))
+            page = build_page(
+                db,
+                restaurants,
+                clock(),
+                last_visit=parse_last_visit(request.cookies.get(LAST_VISIT_COOKIE)),
+                page_offset=page_offset,
+                party_size=party_size,
+            )
+        return render_template(
+            "board.html",
+            page=page,
+            ny=NEW_YORK,
+            selected=_selected_cell(page),
+            last_visit_cookie=LAST_VISIT_COOKIE,
+        )
 
     return app
 

@@ -32,10 +32,15 @@ class CellTime:
     is_preferred: bool  # Preferred Seating: highlighted
 
 
+# The Alert list: Alerts from the last 15 days (SPEC §2).
+ALERT_LIST_DAYS = 15
+
+
 @dataclass(frozen=True)
 class Cell:
     day: date
     times: list[CellTime]  # the cell's detail, by time then party size
+    has_unseen_alert: bool  # holds an Open Slot (for the filter) from an unseen Alert: blue outline
 
     @property
     def count(self) -> int:
@@ -85,6 +90,7 @@ class AlertSlot:
 class AlertCard:
     created_at: datetime
     slots: list[AlertSlot]  # by date, time, restaurant, party size
+    is_unseen: bool  # created after the browser's last visit
 
 
 # Booking platforms the tracker doesn't read (SPEC §7.4); named on the status line.
@@ -107,8 +113,12 @@ class PageView:
     party_size: int | None  # the filter: 2, 3, or None for both
     rows: list[BoardRow]  # one per checked Tracked Restaurant
     offline_rows: list[OfflineRow]  # most stars first, below the checked rows
-    alert_cards: list[AlertCard]  # "Since your last visit"
+    alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
     unseen_alert_count: int
+    alert_list: list[AlertCard]  # "Show all Alerts, 15 days": every Alert in the Alert list, newest first
+    # What "Mark all seen" stores as the browser's last visit: the moment this page was built,
+    # so an Alert written after the page was shown stays unseen.
+    mark_seen_at: datetime
     resy_failing: bool  # the red banner: Resy failed for the last 3 Checks
     status: StatusLine  # the header's status line
 
@@ -134,16 +144,23 @@ def build_page(
         for r in by_stars
         if not r.is_checked
     ]
+    alert_list = _alert_list(db, restaurants, now, last_visit)
+    unseen = [card for card in alert_list if card.is_unseen]
+    unseen_slots = {  # still open: a slot that closed and came back is a later Appearance
+        (slot.short_name, slot.day, slot.seating_time, slot.party_size)
+        for card in unseen
+        for slot in card.slots
+        if slot.is_open
+    }
     rows = [
         BoardRow(
             short_name=r.short_name,
             name=r.name,
             stars=r.stars,
-            cells=[_cell(r, day, open_slots.get((r.short_name, day), [])) for day in days],
+            cells=[_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days],
         )
         for r in checked
     ]
-    cards = _alert_cards(db, restaurants, last_visit)
     return PageView(
         days=days,
         page_offset=page_offset,
@@ -152,8 +169,10 @@ def build_page(
         party_size=party_size,
         rows=rows,
         offline_rows=offline_rows,
-        alert_cards=cards,
-        unseen_alert_count=len(cards),
+        alert_cards=unseen,
+        unseen_alert_count=len(unseen),
+        alert_list=alert_list,
+        mark_seen_at=now,
         resy_failing=_resy_failing(db),
         status=_status_line(db, now),
     )
@@ -176,7 +195,12 @@ def _open_slots(
     return slots
 
 
-def _cell(restaurant: Restaurant, day: date, slots: list[tuple[time, int]]) -> Cell:
+def _cell(
+    restaurant: Restaurant,
+    day: date,
+    slots: list[tuple[time, int]],
+    unseen_slots: set[tuple[str, date, time, int]],
+) -> Cell:
     return Cell(
         day=day,
         times=[
@@ -188,6 +212,7 @@ def _cell(restaurant: Restaurant, day: date, slots: list[tuple[time, int]]) -> C
             )
             for at, size in slots
         ],
+        has_unseen_alert=any((restaurant.short_name, day, at, size) in unseen_slots for at, size in slots),
     )
 
 
@@ -227,18 +252,26 @@ def _resy_failing(db: sqlite3.Connection) -> bool:
     return len(recent) == FAILED_CHECKS_FOR_BANNER and not any(row["any_ok"] for row in recent)
 
 
-def _alert_cards(
-    db: sqlite3.Connection, restaurants: list[Restaurant], last_visit: datetime | None
+def _alert_list(
+    db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime, last_visit: datetime | None
 ) -> list[AlertCard]:
-    since = to_db(last_visit) if last_visit else ""
+    """Every Alert of the last 15 days, newest first; unseen = created after `last_visit` (all if None)."""
     by_name = {r.short_name: r for r in restaurants}
     alerts = db.execute(
-        "SELECT id, created_at FROM alerts WHERE created_at > ? ORDER BY created_at DESC", (since,)
+        "SELECT id, created_at FROM alerts WHERE created_at >= ? ORDER BY created_at DESC",
+        (to_db(now - timedelta(days=ALERT_LIST_DAYS)),),
     ).fetchall()
-    return [
-        AlertCard(created_at=from_db(alert["created_at"]), slots=_alert_slots(db, alert["id"], by_name))
-        for alert in alerts
-    ]
+    cards = []
+    for alert in alerts:
+        created_at = from_db(alert["created_at"])
+        cards.append(
+            AlertCard(
+                created_at=created_at,
+                slots=_alert_slots(db, alert["id"], by_name),
+                is_unseen=last_visit is None or created_at > last_visit,
+            )
+        )
+    return cards
 
 
 def _alert_slots(

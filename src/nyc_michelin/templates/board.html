@@ -30,12 +30,21 @@
     .chip { display: inline-block; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 999px; background: #f3f4f6; text-decoration: none; font-variant-numeric: tabular-nums; font-size: 13px; border: 1px solid transparent; }
     .chip:hover { border-color: #1a1a1a; }
     .chip.pref { background: #fef3c7; }
+    .board .cell.has-unseen-alert { outline: 2px solid #2563eb; }
+    .since { margin-bottom: 1.5rem; }
+    .since-bar { display: flex; gap: 0.75rem; align-items: center; }
+    .since summary { cursor: pointer; display: inline-block; }
+    .strip { display: flex; gap: 0.6rem; overflow-x: auto; padding: 0.6rem 0; }
+    .alert-card { min-width: 250px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0.6rem 0.75rem; background: #fff; }
+    .alert-card.unseen { border: 2px solid #2563eb; }
+    .alert-card h3 { margin: 0 0 0.3rem; font-size: 12px; font-weight: 400; color: #6b7280; }
+    .alert-card .new { color: #2563eb; }
+    .alert-card ul { margin: 0; padding: 0; list-style: none; }
+    .alert-card li { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 13px; margin-top: 0.25rem; }
+    .alert-card li.gone { color: #9ca3af; }
+    .alert-card .pill { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; }
     .failure-banner { background: #c62828; color: #fff; font-weight: 600; padding: 0.6rem 1rem; margin: -1.5rem -1.5rem 1rem; }
     .status { color: #555; margin: -0.5rem 0 1rem; }
-    .alerts { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
-    .alert-card { border: 1px solid #9bc3e6; border-radius: 6px; padding: 0.5rem 0.75rem; }
-    .alert-card h3 { margin: 0 0 0.3rem; font-size: 0.85rem; color: #555; }
-    .alert-card ul { margin: 0; padding-left: 1rem; }
   </style>
 </head>
 <body>
@@ -47,25 +56,37 @@
     <p class="status">{{ page.status.text }}</p>
   </header>
 
-  {% if page.alert_cards %}
-  <section class="alerts" aria-label="Since your last visit">
-    {% for card in page.alert_cards %}
-    <article class="alert-card">
-      <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}</h3>
-      <ul>
-        {% for slot in card.slots %}
-        <li>
-          {{ slot.name }}, {{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}
-          {% if slot.is_open and slot.book_url %}<a href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}gone{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </article>
-    {% endfor %}
-  </section>
-  {% endif %}
+  {% macro alert_card(card) %}
+  <article class="alert-card{{ ' unseen' if card.is_unseen }}">
+    <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}{% if card.is_unseen %} · <b class="new">NEW</b>{% endif %}</h3>
+    <ul>
+      {% for slot in card.slots %}
+      <li class="{{ 'open' if slot.is_open else 'gone' }}">
+        <span><b>{{ slot.name }}</b><br>{{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}</span>
+        {% if slot.is_open and slot.book_url %}<a class="book" href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}<span class="pill">gone</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </article>
+  {% endmacro %}
 
-{% set party = page.party_size %}
+  <section class="since" aria-label="Since your last visit">
+    <div class="since-bar">
+      <b>Since your last visit</b>
+      {% if page.alert_cards %}<button type="button" class="btn" id="mark-all-seen" data-mark-seen-at="{{ page.mark_seen_at.isoformat() }}">Mark all seen</button>{% endif %}
+    </div>
+    <div class="strip">
+      {% for card in page.alert_cards %}{{ alert_card(card) }}{% else %}<span class="muted">Nothing new since your last visit.</span>{% endfor %}
+    </div>
+    <details class="alert-list">
+      <summary>Show all Alerts, 15 days ({{ page.alert_list | length }})</summary>
+      <div class="strip">
+        {% for card in page.alert_list %}{{ alert_card(card) }}{% else %}<span class="muted">No Alerts in the last 15 days.</span>{% endfor %}
+      </div>
+    </details>
+  </section>
+
+  {% set party = page.party_size %}
   {% set platform_names = {"tock": "Tock", "opentable": "OpenTable", "sevenrooms": "SevenRooms", "phone": "phone only", "unknown": "platform unknown"} %}
   {% macro board_url(offset, cell=None) -%}
     {{ url_for("board", page=offset, party=party, cell=cell) }}
@@ -80,7 +101,7 @@
       <a class="{{ 'on' if party == value else '' }}" href="{{ url_for('board', page=page.page_offset, party=value) }}">{{ label }}</a>
       {% endfor %}
     </span>
-    <span class="muted">Number = Open Slots &middot; click a cell for times</span>
+    <span class="muted">Number = Open Slots &middot; blue outline = holds a slot from a new Alert &middot; click a cell for times</span>
   </nav>
 
   {% if selected %}
@@ -113,7 +134,7 @@
         {% for cell in row.cells %}
         <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
           {%- if cell.count -%}
-          <a class="cell c{{ cell.shade }}{{ ' selected' if selected and selected[0] is sameas row and selected[1] is sameas cell else '' }}" href="{{ board_url(page.page_offset, row.short_name ~ '/' ~ cell.day.isoformat()) }}">{{ cell.count }}</a>
+          <a class="cell c{{ cell.shade }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}{{ ' selected' if selected and selected[0] is sameas row and selected[1] is sameas cell else '' }}" href="{{ board_url(page.page_offset, row.short_name ~ '/' ~ cell.day.isoformat()) }}">{{ cell.count }}</a>
           {%- endif -%}
         </td>
         {% endfor %}
@@ -130,5 +151,12 @@
       {% endfor %}
     </tbody>
   </table>
+  <script>
+    // Mark all seen: the browser remembers this page's moment as its last visit (SPEC §7.4).
+    document.getElementById("mark-all-seen")?.addEventListener("click", (e) => {
+      document.cookie = "{{ last_visit_cookie }}=" + e.target.dataset.markSeenAt + "; max-age=31536000; path=/; samesite=lax";
+      location.reload();
+    });
+  </script>
 </body>
 </html>
