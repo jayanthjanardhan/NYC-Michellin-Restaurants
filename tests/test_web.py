@@ -68,3 +68,21 @@ def test_web_app_pages_filters_and_shows_a_cells_times_and_offline_rows(tracker)
     assert 'class="chip pref"' in pref  # 7:00 pm is Preferred Seating
 
     assert client.get("/?page=nonsense&party=7").status_code == 200
+
+
+def test_web_app_shows_the_status_line_and_the_banner_while_resy_is_failing(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3, name="Le Bernardin")], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    app = create_app(t.db_path, t.restaurants, clock=lambda: t.now)
+
+    html = app.test_client().get("/").get_data(as_text=True)
+    assert "Resy checked just now · Tock, OpenTable, SevenRooms not checked" in html
+    assert 'class="failure-banner"' not in html
+
+    t.resy.fail("le-bernardin")
+    for _ in range(3):
+        t.advance(minutes=5)
+        t.check()
+    html = app.test_client().get("/").get_data(as_text=True)
+    assert 'class="failure-banner"' in html
+    assert html.index('class="failure-banner"') < html.index("<header")

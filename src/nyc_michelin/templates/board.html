@@ -30,6 +30,8 @@
     .chip { display: inline-block; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 999px; background: #f3f4f6; text-decoration: none; font-variant-numeric: tabular-nums; font-size: 13px; border: 1px solid transparent; }
     .chip:hover { border-color: #1a1a1a; }
     .chip.pref { background: #fef3c7; }
+    .failure-banner { background: #c62828; color: #fff; font-weight: 600; padding: 0.6rem 1rem; margin: -1.5rem -1.5rem 1rem; }
+    .status { color: #555; margin: -0.5rem 0 1rem; }
     .alerts { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
     .alert-card { border: 1px solid #9bc3e6; border-radius: 6px; padding: 0.5rem 0.75rem; }
     .alert-card h3 { margin: 0 0 0.3rem; font-size: 0.85rem; color: #555; }
@@ -37,8 +39,12 @@
   </style>
 </head>
 <body>
+  {% if page.resy_failing %}
+  <div class="failure-banner" role="alert">Resy has failed for the last 3 checks. The page may be out of date until it works again.</div>
+  {% endif %}
   <header>
     <h1>NYC Michelin</h1>
+    <p class="status">{{ page.status.text }}</p>
   </header>
 
   {% if page.alert_cards %}
