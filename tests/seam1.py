@@ -66,6 +66,7 @@ class FakeResy:
     restaurants: list[Restaurant]
     slots: set[tuple[int, date, time, int]] = field(default_factory=set)
     failing: set[int] = field(default_factory=set)
+    failing_times: set[tuple[int, date]] = field(default_factory=set)
     requests: list[tuple] = field(default_factory=list)
 
     def _venue(self, short_name: str) -> int:
@@ -85,6 +86,11 @@ class FakeResy:
 
     def recover(self, short_name: str) -> None:
         self.failing.discard(self._venue(short_name))
+        self.failing_times = {(v, d) for (v, d) in self.failing_times if v != self._venue(short_name)}
+
+    def fail_times(self, short_name: str, day: date) -> None:
+        """Make only that date's times Reads fail (both party sizes); the calendar still works."""
+        self.failing_times.add((self._venue(short_name), day))
 
     # --- ResyReader interface ---
 
@@ -98,7 +104,7 @@ class FakeResy:
 
     def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
         self.requests.append(("times", venue_id, day, party_size))
-        if venue_id in self.failing:
+        if venue_id in self.failing or (venue_id, day) in self.failing_times:
             raise ReadFailed("fake Resy: restaurant failing")
         return sorted(t for (v, d, t, p) in self.slots if v == venue_id and d == day and p == party_size)
 
@@ -124,6 +130,22 @@ class Tracker:
         """The Page view as the browser would get it now."""
         with store.connect(self.db_path) as db:
             return build_page(db, self.restaurants, self.now, **options)
+
+    def reason(self, short_name: str, day: date, at: str, party_size: int = 2) -> str:
+        """The stored alert decision reason of the slot's latest Appearance.
+
+        The reason is a storage fact the page doesn't show (SPEC §7.9 rule 2),
+        so this is the one allowed look at storage, like the request log.
+        """
+        with store.connect(self.db_path) as db:
+            found = db.execute(
+                """SELECT reason FROM appearances
+                   WHERE restaurant = ? AND date = ? AND seating_time = ? AND party_size = ?
+                   ORDER BY id DESC LIMIT 1""",
+                (short_name, day.isoformat(), at, party_size),
+            ).fetchone()
+        assert found is not None, f"no Appearance of {short_name} {day} {at} for {party_size}"
+        return found["reason"]
 
 
 def counts(page: PageView, short_name: str) -> list[int]:
