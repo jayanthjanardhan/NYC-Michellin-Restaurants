@@ -1,0 +1,237 @@
+{
+ "scheduled": [
+  {
+   "date": "2026-12-14",
+   "inventory": {
+    "reservation": "closed",
+    "event": "closed",
+    "walk-in": "closed"
+   }
+  },
+  {
+   "date": "2026-12-15",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-16",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-17",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-18",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-19",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-20",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "not available"
+   }
+  },
+  {
+   "date": "2026-12-21",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-22",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-23",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-24",
+   "inventory": {
+    "reservation": "closed",
+    "event": "closed",
+    "walk-in": "closed"
+   }
+  },
+  {
+   "date": "2026-12-25",
+   "inventory": {
+    "reservation": "closed",
+    "event": "closed",
+    "walk-in": "closed"
+   }
+  },
+  {
+   "date": "2026-12-26",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-27",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "not available"
+   }
+  },
+  {
+   "date": "2026-12-28",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-29",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-30",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2026-12-31",
+   "inventory": {
+    "reservation": "sold-out",
+    "event": "available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-01",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-02",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-03",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "not available"
+   }
+  },
+  {
+   "date": "2027-01-04",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-05",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-06",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-07",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-08",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-09",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  },
+  {
+   "date": "2027-01-10",
+   "inventory": {
+    "reservation": "closed",
+    "event": "closed",
+    "walk-in": "closed"
+   }
+  },
+  {
+   "date": "2027-01-11",
+   "inventory": {
+    "reservation": "available",
+    "event": "not available",
+    "walk-in": "available"
+   }
+  }
+ ],
+ "last_calendar_day": "2027-01-11"
+}
