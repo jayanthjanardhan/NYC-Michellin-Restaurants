@@ -47,7 +47,7 @@ def test_requests_to_resy_are_spaced_1_to_2_seconds_apart(tracker):
             return t.resy.read_times(*args)
 
     with store.connect(t.db_path) as db:
-        run_check(db, t.restaurants, SpacedReader(Timed(), clock=clock, sleep=clock.sleep), t.now)
+        run_check(db, t.restaurants, SpacedReader(Timed(), clock=clock, sleep=clock.sleep), lambda: t.now)
 
     gaps = [b - a for a, b in zip(sent_at, sent_at[1:])]
     assert len(sent_at) == 8
@@ -113,7 +113,7 @@ def test_the_page_is_served_while_a_check_is_running(tracker):
 
     def slow_check():
         with store.connect(t.db_path) as db:
-            run_check(db, t.restaurants, SlowResy(), t.now)
+            run_check(db, t.restaurants, SlowResy(), lambda: t.now)
 
     # The first Read wrote to the Read log, so the Check holds an open write transaction.
     checking = threading.Thread(target=slow_check)

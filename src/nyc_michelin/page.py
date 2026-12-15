@@ -241,12 +241,12 @@ FAILED_CHECKS_FOR_BANNER = 3
 def _resy_failing(db: sqlite3.Connection) -> bool:
     """Whether each of the last 3 Checks that read Resy had no successful Read.
 
-    A Check is told apart in the Read log by its time (every Read of one Check
-    is logged at the Check's time). One Check with any good Read clears it.
+    A Check is told apart in the Read log by its start time (`check_at`; each
+    Read's own `at` is when it happened). One Check with any good Read clears it.
     """
     recent = db.execute(
         """SELECT MAX(ok) AS any_ok FROM reads
-           GROUP BY at ORDER BY at DESC LIMIT ?""",
+           GROUP BY check_at ORDER BY check_at DESC LIMIT ?""",
         (FAILED_CHECKS_FOR_BANNER,),
     ).fetchall()
     return len(recent) == FAILED_CHECKS_FOR_BANNER and not any(row["any_ok"] for row in recent)

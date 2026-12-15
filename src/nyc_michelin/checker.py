@@ -20,6 +20,7 @@ the Alert Window's times; times beyond the Alert Window are read hourly (#34).
 from __future__ import annotations
 
 import sqlite3
+import zlib
 from dataclasses import dataclass
 from typing import Callable
 from datetime import date, datetime, time, timedelta
@@ -52,7 +53,8 @@ MIN_LEAD_TIME = timedelta(hours=1)
 OUTAGE_REBASELINE = timedelta(minutes=60)
 
 # Times for available dates beyond the Alert Window are read this often
-# (SPEC §7.3); every Check reads the calendars and the Alert Window's times.
+# (SPEC §7.3), at a moment in the hour that differs by restaurant; every Check
+# reads the calendars and the Alert Window's times.
 LATER_TIMES_EVERY = timedelta(minutes=60)
 # Every Check also reads the times of the date that rolls into the Alert Window
 # at the next midnight, so its slots are already seen when it does (SPEC §7.2
@@ -96,12 +98,17 @@ def run_check(
     db: sqlite3.Connection,
     restaurants: list[Restaurant],
     reader: ResyReader,
-    now: datetime,
+    clock: Callable[[], datetime],
 ) -> None:
+    """Run one Check. `clock` gives the time as the Check goes: a Check can run
+    long, so each Read is logged, and each slot judged, at the time it happened.
+    """
+    check_at = clock()  # tells this Check's Reads apart in the Read log
     alerted: list[int] = []  # ids of new Appearances that alert in this Check
     for restaurant in restaurants:
         if restaurant.is_checked:
-            alerted += _check_restaurant(db, restaurant, reader, now)
+            alerted += _check_restaurant(db, restaurant, reader, clock, check_at)
+    now = clock()
     if alerted:
         _write_alert(db, now, alerted)
     _end_removed(db, restaurants, now)
@@ -115,7 +122,7 @@ def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
     (the last Read that showed it open), so one still being seen is never
     deleted, and one left open on a past date (never ended, see `_end_closed`)
     goes a year after it was last seen. An Alert is never older than its
-    Appearances' last sighting, so a kept Alert keeps all its slots.
+    Appearances' last seen, so a kept Alert keeps all its slots.
     """
     history_cutoff = to_db(now - HISTORY_KEPT)
     db.execute(
@@ -157,11 +164,20 @@ def _write_alert(db: sqlite3.Connection, now: datetime, appearance_ids: list[int
 
 
 def _check_restaurant(
-    db: sqlite3.Connection, restaurant: Restaurant, reader: ResyReader, now: datetime
+    db: sqlite3.Connection,
+    restaurant: Restaurant,
+    reader: ResyReader,
+    clock: Callable[[], datetime],
+    check_at: datetime,
 ) -> list[int]:
     """Read one restaurant; return the ids of its new Appearances that alert."""
+    now = clock()  # when this restaurant's Reads start
+
+    def log_read(kind: str, party_size: int, day: date | None, error: Exception | None) -> None:
+        _log_read(db, restaurant, clock(), check_at, kind, party_size, day, error)
+
     is_baseline = _needs_baseline(db, restaurant.short_name, now)
-    reads_later_times = is_baseline or _later_times_due(db, restaurant.short_name, now)
+    reads_later_times = _later_times_due(db, restaurant.short_name, now)
     first, last = tracking_window(now)
     seen: set[Slot] = set()
     # Per party size, what this Check's successful Reads show: dates the
@@ -172,9 +188,9 @@ def _check_restaurant(
         try:
             available = reader.read_calendar(restaurant.resy_venue_id, party_size, first, last)
         except ReadFailed as error:
-            _log_read(db, restaurant, now, "calendar", party_size, None, error)
+            log_read("calendar", party_size, None, error)
             continue
-        _log_read(db, restaurant, now, "calendar", party_size, None, None)
+        log_read("calendar", party_size, None, None)
         times_read: set[date] = set()
         calendars[party_size] = (available, times_read)
 
@@ -184,9 +200,9 @@ def _check_restaurant(
             try:
                 times = reader.read_times(restaurant.resy_venue_id, day, party_size)
             except ReadFailed as error:
-                _log_read(db, restaurant, now, "times", party_size, day, error)
+                log_read("times", party_size, day, error)
                 continue
-            _log_read(db, restaurant, now, "times", party_size, day, None)
+            log_read("times", party_size, day, None)
             times_read.add(day)
             seen.update((day, t, party_size) for t in times)
 
@@ -269,18 +285,37 @@ def _record_seen(
 def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
     """A silent Baseline: the restaurant's first good Read, or its first after an outage.
 
-    The outage is measured from the last successful calendar Read. Calendar
-    Reads run on every Check, so a gap there means Reads failed or the checker
-    didn't run; times Reads on a slower schedule (#34) never cause a Baseline.
+    The outage is measured from the real time of the last successful calendar
+    Read to `now`, when this restaurant's Reads start, so a long Check (other
+    restaurants read in between) isn't an outage. Calendar Reads run on every
+    Check, so a gap there means Reads failed or the checker didn't run; times
+    Reads on a slower schedule (#34) never cause a Baseline.
     """
     last_good = _last_good_calendar_read(db, short_name)
     return last_good is None or now - last_good > OUTAGE_REBASELINE
 
 
 def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
-    """Whether this Check reads times beyond the Alert Window: an hour or more since they were last read."""
+    """Whether this Check reads the restaurant's times beyond the Alert Window.
+
+    Each restaurant has its own moment in the hour (`_later_times_offset`); its
+    later dates are due once that moment has passed since they were last read.
+    So each is read about once an hour, and restaurants fall due in different
+    Checks instead of all in one.
+    """
     found = db.execute("SELECT at FROM later_times_reads WHERE restaurant = ?", (short_name,)).fetchone()
-    return found is None or now - from_db(found["at"]) >= LATER_TIMES_EVERY
+    if found is None:
+        return True
+    hour_start = now.replace(minute=0, second=0, microsecond=0)
+    latest_moment = hour_start + _later_times_offset(short_name)
+    if latest_moment > now:
+        latest_moment -= LATER_TIMES_EVERY
+    return from_db(found["at"]) < latest_moment
+
+
+def _later_times_offset(short_name: str) -> timedelta:
+    """A stable moment within the hour for this restaurant, spread by its short name."""
+    return timedelta(seconds=zlib.crc32(short_name.encode()) % int(LATER_TIMES_EVERY.total_seconds()))
 
 
 def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
@@ -294,17 +329,20 @@ def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetim
 def _log_read(
     db: sqlite3.Connection,
     restaurant: Restaurant,
-    now: datetime,
+    at: datetime,
+    check_at: datetime,
     kind: str,
     party_size: int,
     day: date | None,
     error: Exception | None,
 ) -> None:
     db.execute(
-        "INSERT INTO reads (restaurant, at, kind, party_size, date, ok, error) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        """INSERT INTO reads (restaurant, at, check_at, kind, party_size, date, ok, error)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
         (
             restaurant.short_name,
-            to_db(now),
+            to_db(at),
+            to_db(check_at),
             kind,
             party_size,
             day.isoformat() if day else None,

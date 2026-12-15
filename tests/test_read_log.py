@@ -167,3 +167,33 @@ def test_the_status_line_says_just_now_and_hours_ago(tracker):
     assert t.page().status.text.startswith("Resy checked just now ·")
     t.advance(hours=2, minutes=10)
     assert t.page().status.text.startswith("Resy checked 2 h 10 min ago ·")
+
+
+def test_a_check_longer_than_an_hour_doesnt_rebaseline_every_restaurant_on_the_next(tracker):
+    names = [f"restaurant-{i}" for i in range(12)]
+    t = tracker([restaurant(name, stars=2) for name in names], now=ny(2026, 12, 14, 10, 0))
+    for name in names:
+        for days in range(30):  # 30 available later dates each: a long first read
+            t.resy.open(name, date(2027, 1, 1) + timedelta(days=days), DINNER)
+    t.each_request_takes(seconds=12)
+    t.check()  # Baseline: 12 x (2 calendars + 30 times) x 12 s = 76.8 min, so 10:00 to 11:16:48
+    assert t.now == ny(2026, 12, 14, 11, 16) + timedelta(seconds=48)
+    last_visit = ny(2026, 12, 14, 11, 16)
+
+    t.each_request_takes(seconds=0)
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, DINNER)
+    # At once. Restaurant i's last calendar Read was at 10:00 + 6.4 min x (i + 1),
+    # so only the first two went more than an hour unread.
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert {short_name for short_name, *_ in slots(card)} == set(names[2:])
+
+    # The Check after compares every restaurant normally.
+    t.advance(minutes=5)
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, "20:00")
+    t.check()
+    [card, _] = t.page(last_visit=last_visit).alert_cards
+    assert {short_name for short_name, *_ in slots(card)} == set(names)

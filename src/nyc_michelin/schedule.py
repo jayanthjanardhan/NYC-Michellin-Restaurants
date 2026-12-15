@@ -110,7 +110,7 @@ def start_scheduler(
         now = clock()
         log.info("Check started at %s", now.isoformat(timespec="seconds"))
         with store.connect(db_path) as db:
-            run_check(db, restaurants, reader, now)
+            run_check(db, restaurants, reader, clock)
         log.info("Check finished in %.0f s", (clock() - now).total_seconds())
 
     thread = threading.Thread(

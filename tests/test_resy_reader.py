@@ -71,7 +71,7 @@ def test_times_response_becomes_open_slots_at_new_york_times(resy, reader):
     assert "party_size=2" in request.url
 
 
-def test_calendar_with_no_availability_is_a_successful_read_with_no_dates(resy, reader):
+def test_calendar_with_no_open_dates_is_a_successful_read_with_no_dates(resy, reader):
     resy.get(CALENDAR_URL, body=saved("calendar_crown_shy_beyond_release.json"), content_type="application/json")
 
     assert reader.read_calendar(CROWN_SHY, 2, date(2027, 2, 1), date(2027, 3, 13)) == set()

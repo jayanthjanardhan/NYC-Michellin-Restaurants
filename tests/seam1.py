@@ -16,6 +16,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
+from typing import Callable
 from zoneinfo import ZoneInfo
 
 from nyc_michelin import store
@@ -68,6 +69,8 @@ class FakeResy:
     failing: set[int] = field(default_factory=set)
     failing_times: set[tuple[int, date]] = field(default_factory=set)
     requests: list[tuple] = field(default_factory=list)
+    on_request: Callable[[], None] = lambda: None  # called after each request: lets it take time
+
 
     def _venue(self, short_name: str) -> int:
         for r in self.restaurants:
@@ -96,6 +99,7 @@ class FakeResy:
 
     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
         self.requests.append(("calendar", venue_id, party_size, start, end))
+        self.on_request()
         if venue_id in self.failing:
             raise ReadFailed("fake Resy: restaurant failing")
         return {
@@ -104,24 +108,37 @@ class FakeResy:
 
     def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
         self.requests.append(("times", venue_id, day, party_size))
+        self.on_request()
         if venue_id in self.failing or (venue_id, day) in self.failing_times:
             raise ReadFailed("fake Resy: restaurant failing")
         return sorted(t for (v, d, t, p) in self.slots if v == venue_id and d == day and p == party_size)
 
 
 class Tracker:
-    """The whole tracker under test: restaurant list, fake Resy, fixed clock, real SQLite."""
+    """The whole tracker under test: restaurant list, fake Resy, fake clock, real SQLite.
+
+    The clock stands still unless the test moves it (`advance`), or makes each
+    Resy request take time (`each_request_takes`), so a Check can run long.
+    """
 
     def __init__(self, db_path: Path, restaurants: list[Restaurant], now: datetime):
         self.db_path = db_path
         self.restaurants = list(restaurants)
         self.now = now
-        self.resy = FakeResy(self.restaurants)
+        self.request_takes = timedelta(0)
+        self.resy = FakeResy(self.restaurants, on_request=self._request_took)
+
+    def _request_took(self) -> None:
+        self.now += self.request_takes
+
+    def each_request_takes(self, minutes: float = 0, seconds: float = 0) -> None:
+        """From now on, every Resy request moves the clock on by this much."""
+        self.request_takes = timedelta(minutes=minutes, seconds=seconds)
 
     def check(self) -> None:
-        """Run one Check at the current fixed time."""
+        """Run one Check on the fake clock (it moves only if requests take time)."""
         with store.connect(self.db_path) as db:
-            run_check(db, self.restaurants, self.resy, self.now)
+            run_check(db, self.restaurants, self.resy, lambda: self.now)
 
     def remove(self, short_name: str) -> None:
         """Take a restaurant off the list, as an edit of restaurants.yaml plus a restart would."""
