@@ -1,8 +1,10 @@
 # The Tracked Restaurants: New York City's Michelin-starred restaurants.
 # Hand-maintained; loaded at start-up. A malformed list stops start-up.
 #
-# SAMPLE LIST. The real 2026 list replaces this (#36). The resy_venue_id values
-# below are placeholders, not checked against Resy.
+# MICHELIN Guide New York 2026 (stars announced 14 Dec 2026): 71 restaurants.
+# Resy venue ids were looked up from Resy's venue API on 15 Dec 2026. Platforms
+# follow docs/research/nyc-starred-restaurant-platforms.md, updated with Resy's
+# own 2026 Michelin list (blog.resy.com/2026/12/nyc-michelin-2026/).
 #
 # Fields, per restaurant:
 #   short_name     stable key history refers to; lowercase letters, digits, hyphens.
@@ -16,38 +18,434 @@
 #   phone          how to book by phone (optional)
 
 restaurants:
+
+  - short_name: eleven-madison-park
+    name: "Eleven Madison Park"
+    stars: 3
+    platform: resy
+    resy_venue_id: 70928
+
+  - short_name: jungsik
+    name: "Jungsik"
+    stars: 3
+    platform: tock
+    booking_url: https://www.exploretock.com/jungsik
+    phone: "212-219-0900"
+
   - short_name: le-bernardin
-    name: Le Bernardin
+    name: "Le Bernardin"
     stars: 3
     platform: resy
     resy_venue_id: 1387
 
-  - short_name: eleven-madison-park
-    name: Eleven Madison Park
-    stars: 3
-    platform: resy
-    resy_venue_id: 1388
-
-  - short_name: gabriel-kreuther
-    name: Gabriel Kreuther
-    stars: 2
-    platform: resy
-    resy_venue_id: 1389
-
-  - short_name: crown-shy
-    name: Crown Shy
-    stars: 1
-    platform: resy
-    resy_venue_id: 1390
-
   - short_name: per-se
-    name: Per Se
+    name: "Per Se"
     stars: 3
     platform: tock
     booking_url: https://www.exploretock.com/perse
 
-  - short_name: casa-mono
-    name: Casa Mono
+  - short_name: sushi-sho
+    name: "Sushi Sho"
+    stars: 3
+    platform: tock
+    booking_url: https://www.exploretock.com/sushi-sho-nyc
+
+  - short_name: aquavit
+    name: "Aquavit"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/aquavit
+    phone: "212-307-7311"
+
+  - short_name: aska
+    name: "Aska"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/aska
+
+  - short_name: atera
+    name: "Atera"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/atera
+
+  - short_name: atomix
+    name: "Atomix"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/atomixnyc
+
+  - short_name: cesar
+    name: "César"
+    stars: 2
+    platform: resy
+    resy_venue_id: 85216
+
+  - short_name: chefs-table-at-brooklyn-fare
+    name: "Chef's Table at Brooklyn Fare"
+    stars: 2
+    platform: resy
+    resy_venue_id: 78907
+
+  - short_name: frevo
+    name: "Frevo"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/frevo
+
+  - short_name: gabriel-kreuther
+    name: "Gabriel Kreuther"
+    stars: 2
+    platform: resy
+    resy_venue_id: 10401
+
+  - short_name: jean-georges
+    name: "Jean-Georges"
+    stars: 2
+    platform: resy
+    resy_venue_id: 5951
+
+  - short_name: joo-ok
+    name: "Joo Ok"
+    stars: 2
+    platform: unknown
+    booking_url: https://guide.michelin.com/us/en/new-york-state/new-york/restaurant/joo-ok-1214822
+
+  - short_name: masa
+    name: "Masa"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/masa
+
+  - short_name: odo
+    name: "Odo"
+    stars: 2
+    platform: tock
+    booking_url: https://www.exploretock.com/odo-new-york
+
+  - short_name: saga
+    name: "Saga"
+    stars: 2
+    platform: resy
+    resy_venue_id: 52855
+
+  - short_name: sushi-noz
+    name: "Sushi Noz"
+    stars: 2
+    platform: sevenrooms
+    booking_url: https://www.sevenrooms.com/explore/sushinoznyc/reservations/create/search/
+
+  - short_name: the-modern
+    name: "The Modern"
+    stars: 2
+    platform: opentable
+    booking_url: https://www.opentable.com/r/the-modern-dining-room-reservations-new-york?restref=3695
+
+  - short_name: bar-miller
+    name: "Bar Miller"
     stars: 1
     platform: opentable
-    phone: 212-253-2773
+    booking_url: https://www.opentable.com/booking/experiences-availability?rid=1363933
+
+  - short_name: bridges
+    name: "Bridges"
+    stars: 1
+    platform: resy
+    resy_venue_id: 83681
+
+  - short_name: corima
+    name: "Corima"
+    stars: 1
+    platform: resy
+    resy_venue_id: 74270
+
+  - short_name: crown-shy
+    name: "Crown Shy"
+    stars: 1
+    platform: resy
+    resy_venue_id: 10726
+
+  - short_name: cynthia
+    name: "Cynthia"
+    stars: 1
+    platform: resy
+    resy_venue_id: 98627
+
+  - short_name: dirt-candy
+    name: "Dirt Candy"
+    stars: 1
+    platform: resy
+    resy_venue_id: 29371
+
+  - short_name: estela
+    name: "Estela"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/estela?rid=212488
+
+  - short_name: family-meal-at-blue-hill
+    name: "Family Meal at Blue Hill"
+    stars: 1
+    platform: resy
+    resy_venue_id: 73513
+
+  - short_name: huso
+    name: "Huso"
+    stars: 1
+    platform: resy
+    resy_venue_id: 84818
+
+  - short_name: jeju-noodle-bar
+    name: "Jeju Noodle Bar"
+    stars: 1
+    platform: resy
+    resy_venue_id: 1543
+
+  - short_name: kosaka
+    name: "Kosaka"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/kosaka-reservations-new-york-city?restref=266032
+
+  - short_name: labeille
+    name: "L'Abeille"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/labeille-new-york
+
+  - short_name: manhatta
+    name: "Manhatta"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/manhatta-reservations-new-york
+
+  - short_name: muku
+    name: "Muku"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/muku-new-york
+
+  - short_name: oresh
+    name: "Or'esh"
+    stars: 1
+    platform: unknown
+    booking_url: https://oresh.com
+    phone: "212-292-8999"
+
+  - short_name: semma
+    name: "Semma"
+    stars: 1
+    platform: sevenrooms
+    booking_url: https://www.sevenrooms.com/explore/semma/reservations/create/search/
+
+  - short_name: sixty-three-clinton
+    name: "Sixty Three Clinton"
+    stars: 1
+    platform: resy
+    resy_venue_id: 52711
+
+  - short_name: sushi-nakazawa
+    name: "Sushi Nakazawa"
+    stars: 1
+    platform: resy
+    resy_venue_id: 5589
+
+  - short_name: torien
+    name: "Torien"
+    stars: 1
+    platform: resy
+    resy_venue_id: 7318
+
+  - short_name: torrisi
+    name: "Torrisi"
+    stars: 1
+    platform: resy
+    resy_venue_id: 64593
+
+  - short_name: tsukimi
+    name: "Tsukimi"
+    stars: 1
+    platform: tock
+    booking_url: https://www.exploretock.com/tsukimi
+
+  - short_name: yamada
+    name: "Yamada"
+    stars: 1
+    platform: resy
+    resy_venue_id: 77405
+
+  - short_name: yoshino
+    name: "Yoshino"
+    stars: 1
+    platform: tock
+    booking_url: https://www.exploretock.com/yoshinonewyork
+
+  - short_name: bom
+    name: "bōm"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/bom-new-york
+
+  - short_name: casa-mono
+    name: "Casa Mono"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/restaurant/profile/34048
+    phone: "212-253-2773"
+
+  - short_name: cote
+    name: "Cote"
+    stars: 1
+    platform: resy
+    resy_venue_id: 72271
+
+  - short_name: gramercy-tavern
+    name: "Gramercy Tavern"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/gramercy-tavern-reservations-new-york?restref=942
+    phone: "212-477-0777"
+
+  - short_name: jua
+    name: "Jua"
+    stars: 1
+    platform: resy
+    resy_venue_id: 8266
+
+  - short_name: noda
+    name: "Noda"
+    stars: 1
+    platform: tock
+    booking_url: https://www.exploretock.com/noda-nyc
+
+  - short_name: noz-17
+    name: "Noz 17"
+    stars: 1
+    platform: sevenrooms
+    booking_url: https://www.sevenrooms.com/explore/noz17/reservations/create/search/
+
+  - short_name: oiji-mi
+    name: "Oiji Mi"
+    stars: 1
+    platform: resy
+    resy_venue_id: 58543
+
+  - short_name: rezdora
+    name: "Rezdôra"
+    stars: 1
+    platform: sevenrooms
+    booking_url: https://www.sevenrooms.com/explore/rezdora/reservations/create/search/
+
+  - short_name: cafe-boulud
+    name: "Café Boulud at Maison Barnes"
+    stars: 1
+    platform: resy
+    resy_venue_id: 73320
+
+  - short_name: daniel
+    name: "Daniel"
+    stars: 1
+    platform: resy
+    resy_venue_id: 29947
+
+  - short_name: essential-by-christophe
+    name: "Essential by Christophe"
+    stars: 1
+    platform: opentable
+    phone: "646-478-7928"
+
+  - short_name: joji
+    name: "Jōji"
+    stars: 1
+    platform: resy
+    resy_venue_id: 62836
+
+  - short_name: kochi
+    name: "Kochi"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/kochi-reservations-new-york?restref=1054912
+
+  - short_name: le-pavillon
+    name: "Le Pavillon"
+    stars: 1
+    platform: resy
+    resy_venue_id: 50955
+
+  - short_name: mari
+    name: "Mari"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/r/mari-reservations-new-york?restref=1237195
+
+  - short_name: noksu
+    name: "Nōksu"
+    stars: 1
+    platform: resy
+    resy_venue_id: 73578
+
+  - short_name: tempura-matsui
+    name: "Tempura Matsui"
+    stars: 1
+    platform: opentable
+    booking_url: https://www.opentable.com/restaurant/profile/172303
+
+  - short_name: yingtao
+    name: "YingTao"
+    stars: 1
+    platform: resy
+    resy_venue_id: 97421
+
+  - short_name: yugin
+    name: "Yūgin"
+    stars: 1
+    platform: tock
+    booking_url: https://www.exploretock.com/yugin
+
+  - short_name: arthur
+    name: "arthur"
+    stars: 1
+    platform: resy
+    resy_venue_id: 95746
+
+  - short_name: francie
+    name: "Francie"
+    stars: 1
+    platform: resy
+    resy_venue_id: 17392
+
+  - short_name: i-cavallini
+    name: "I Cavallini"
+    stars: 1
+    platform: resy
+    resy_venue_id: 90079
+
+  - short_name: oxomoco
+    name: "Oxomoco"
+    stars: 1
+    platform: resy
+    resy_venue_id: 2601
+
+  - short_name: restaurant-yuu
+    name: "Restaurant Yuu"
+    stars: 1
+    platform: tock
+    booking_url: https://www.exploretock.com/restaurant-yuu-brooklyn
+
+  - short_name: shota-omakase
+    name: "Shota Omakase"
+    stars: 1
+    platform: resy
+    resy_venue_id: 73542
+
+  - short_name: the-four-horsemen
+    name: "The Four Horsemen"
+    stars: 1
+    platform: resy
+    resy_venue_id: 2492
+
+  - short_name: meju
+    name: "Meju"
+    stars: 1
+    platform: resy
+    resy_venue_id: 79842
