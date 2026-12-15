@@ -24,11 +24,17 @@
     .alert-card li { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 13px; margin-top: 0.25rem; }
     .alert-card li.gone { color: #9ca3af; }
     .alert-card .pill { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; }
+    .failure-banner { background: #c62828; color: #fff; font-weight: 600; padding: 0.6rem 1rem; margin: -1.5rem -1.5rem 1rem; }
+    .status { color: #555; margin: -0.5rem 0 1rem; }
   </style>
 </head>
 <body>
+  {% if page.resy_failing %}
+  <div class="failure-banner" role="alert">Resy has failed for the last 3 checks. The page may be out of date until it works again.</div>
+  {% endif %}
   <header>
     <h1>NYC Michelin</h1>
+    <p class="status">{{ page.status.text }}</p>
   </header>
 
   {% macro alert_card(card) %}

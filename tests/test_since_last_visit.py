@@ -69,18 +69,22 @@ def test_show_all_alerts_lists_the_last_15_days_and_excludes_a_16_day_old_alert(
     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 1, 10, 0))
     t.check()
     t.advance(minutes=5)
-    _alert_at(t, date(2026, 12, 5), "19:00")  # Dec 1 10:05: 16 days old on Dec 17
+    _alert_at(t, date(2026, 12, 5), "19:00")  # Dec 1 10:05: 16 days 5 min old at the end
     t.advance(days=1)
-    _alert_at(t, date(2026, 12, 6), "19:00")  # Dec 2 10:05: 15 days old on Dec 17
+    t.check()  # more than an hour without Reads: a silent Baseline first
+    t.advance(minutes=5)
+    _alert_at(t, date(2026, 12, 6), "19:00")  # Dec 2 10:10: exactly 15 days old at the end
     t.advance(days=10)
-    _alert_at(t, date(2026, 12, 16), "19:00")  # Dec 12 10:05
+    t.check()
+    t.advance(minutes=5)
+    _alert_at(t, date(2026, 12, 16), "19:00")  # Dec 12 10:15
 
-    t.advance(days=5)  # Dec 17 10:05
+    t.advance(days=5, minutes=-5)  # Dec 17 10:10
     page = t.page(last_visit=ny(2026, 12, 12, 12, 0))
 
     assert [card.created_at for card in page.alert_list] == [
-        ny(2026, 12, 12, 10, 5),
-        ny(2026, 12, 2, 10, 5),
+        ny(2026, 12, 12, 10, 15),
+        ny(2026, 12, 2, 10, 10),
     ]
     assert page.alert_cards == []  # all seen, yet still in the 15-day list
 

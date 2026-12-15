@@ -80,7 +80,10 @@ def _close_then_reopen_after(t, minutes_gone: int) -> None:
     t.advance(minutes=5)
     t.resy.close("le-bernardin", date(2026, 12, 18), "19:00", party_size=2)
     t.check()  # gone at this time
-    t.advance(minutes=minutes_gone)
+    for _ in range((minutes_gone - 1) // 5):  # the checker keeps running while it's gone
+        t.advance(minutes=5)
+        t.check()
+    t.advance(minutes=minutes_gone - 5 * ((minutes_gone - 1) // 5))
     t.resy.open("le-bernardin", date(2026, 12, 18), "19:00", party_size=2)
     t.check()
 
