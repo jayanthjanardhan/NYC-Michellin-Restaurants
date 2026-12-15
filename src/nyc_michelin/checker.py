@@ -11,8 +11,10 @@ Implemented so far: a restaurant's first successful Read is a silent Baseline
 Seating, or starting within 1 hour (#29). An Appearance ends at the first
 successful Read that no longer shows it, failed Reads change nothing, and a
 slot back within 1 hour doesn't alert (#30). A restaurant whose Reads failed
-or didn't run for more than an hour is re-baselined (#31). Later tickets add
-the read schedule (#34) and retention / removed restaurants (#35).
+or didn't run for more than an hour is re-baselined (#31). Restaurants off the
+list have their open Appearances ended, and history past its retention is
+deleted at the end of every Check (#35). A later ticket adds the read schedule
+(#34).
 """
 
 from __future__ import annotations
@@ -48,6 +50,10 @@ MIN_LEAD_TIME = timedelta(hours=1)
 # silent Baseline on its next good Read; exactly this long compares normally
 # (SPEC §7.2 rule 4).
 OUTAGE_REBASELINE = timedelta(minutes=60)
+
+# Retention (SPEC §7.9 rule 6): history for a year, the Read log for 15 days.
+HISTORY_KEPT = timedelta(days=365)
+READ_LOG_KEPT = timedelta(days=15)
 
 
 @dataclass(frozen=True)
@@ -90,6 +96,47 @@ def run_check(
             alerted += _check_restaurant(db, restaurant, reader, now)
     if alerted:
         _write_alert(db, now, alerted)
+    _end_removed(db, restaurants, now)
+    apply_retention(db, now)
+
+
+def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
+    """Delete history older than it is kept (SPEC §7.9 rule 6). Runs at the end of every Check.
+
+    An Alert's age is its creation time. An Appearance's age is its `last_seen`
+    (the last Read that showed it open), so one still being seen is never
+    deleted, and one left open on a past date (never ended, see `_end_closed`)
+    goes a year after it was last seen. An Alert is never older than its
+    Appearances' last sighting, so a kept Alert keeps all its slots.
+    """
+    history_cutoff = to_db(now - HISTORY_KEPT)
+    db.execute(
+        """DELETE FROM alert_appearances
+           WHERE alert_id IN (SELECT id FROM alerts WHERE created_at < :cutoff)
+              OR appearance_id IN (SELECT id FROM appearances WHERE last_seen < :cutoff)""",
+        {"cutoff": history_cutoff},
+    )
+    db.execute("DELETE FROM alerts WHERE created_at < ?", (history_cutoff,))
+    db.execute("DELETE FROM appearances WHERE last_seen < ?", (history_cutoff,))
+    _apply_read_log_retention(db, now)
+
+
+def _apply_read_log_retention(db: sqlite3.Connection, now: datetime) -> None:
+    db.execute("DELETE FROM reads WHERE at < ?", (to_db(now - READ_LOG_KEPT),))
+
+
+def _end_removed(db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime) -> None:
+    """End the open Appearances of restaurants no longer checked (SPEC §7.9 rule 7).
+
+    A restaurant removed from the list (or no longer on Resy) keeps its history;
+    only its open Appearances end, so its Alerts show those slots as gone.
+    """
+    checked = [r.short_name for r in restaurants if r.is_checked]
+    db.execute(
+        f"""UPDATE appearances SET gone_at = ?
+            WHERE gone_at IS NULL AND restaurant NOT IN ({",".join("?" * len(checked))})""",
+        (to_db(now), *checked),
+    )
 
 
 def _write_alert(db: sqlite3.Connection, now: datetime, appearance_ids: list[int]) -> None:
