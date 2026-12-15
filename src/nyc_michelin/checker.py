@@ -7,10 +7,11 @@ ends Appearances. It owns the rules of SPEC §7.2 and §7.9.
 Implemented so far: a restaurant's first successful Read is a silent Baseline
 (#26); every other new Appearance gets its alert decision from
 `decide_alert`, and the alerted ones of one Check are grouped into one Alert
-(#28). An Appearance ends at the first successful Read that no longer shows
-it, failed Reads change nothing, and a slot back within 1 hour doesn't alert
-(#30). Later tickets add the suppression rules to `decide_alert` (#29),
-outage re-baseline (#31), the read schedule (#34) and retention / removed
+(#28). `decide_alert` suppresses slots outside the Alert Window or Preferred
+Seating, or starting within 1 hour (#29). An Appearance ends at the first
+successful Read that no longer shows it, failed Reads change nothing, and a
+slot back within 1 hour doesn't alert (#30). Later tickets add outage
+re-baseline (#31), the read schedule (#34) and retention / removed
 restaurants (#35).
 """
 
@@ -24,19 +25,24 @@ from datetime import date, datetime, time, timedelta
 from .resy import ReadFailed, ResyReader
 from .restaurants import Restaurant
 from .store import from_db, to_db
-from .windows import PARTY_SIZES, tracking_window
+from .windows import NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
 
 Slot = tuple[date, time, int]  # date, seating time, party size
 
-# Alert decision reasons (stored on the Appearance). #29 adds the suppressions:
-# outside-alert-window, outside-preferred-seating, starts-within-1-hour.
+# Alert decision reasons (stored on the Appearance).
 ALERTED = "alerted"
 BASELINE = "baseline"
 BACK_WITHIN_1_HOUR = "back-within-1-hour"
+OUTSIDE_ALERT_WINDOW = "outside-alert-window"
+OUTSIDE_PREFERRED_SEATING = "outside-preferred-seating"
+STARTS_WITHIN_1_HOUR = "starts-within-1-hour"
 
 # A slot back after being gone less than this doesn't alert (SPEC §7.2);
 # gone exactly this long, it alerts again.
 REAPPEAR_QUIET = timedelta(minutes=60)
+
+# A New Slot alerts only if it starts at least this long after the Check.
+MIN_LEAD_TIME = timedelta(hours=1)
 
 
 @dataclass(frozen=True)
@@ -50,13 +56,20 @@ def decide_alert(
 ) -> AlertDecision:
     """Whether a new Appearance alerts, and why. Made once, when it starts (SPEC §7.2 rule 12).
 
-    The single place for the alert rules: #29 adds the suppression reasons here.
+    The single place for the alert rules.
     `last_gone_at` is when the slot's previous Appearance ended, if it had one.
     """
     if is_baseline:
         return AlertDecision(False, BASELINE)
     if last_gone_at is not None and now - last_gone_at < REAPPEAR_QUIET:
         return AlertDecision(False, BACK_WITHIN_1_HOUR)
+    day, seating_time, _ = slot
+    if not in_alert_window(day, now):
+        return AlertDecision(False, OUTSIDE_ALERT_WINDOW)
+    if not is_preferred_seating(day, seating_time):
+        return AlertDecision(False, OUTSIDE_PREFERRED_SEATING)
+    if datetime.combine(day, seating_time, NEW_YORK) - now < MIN_LEAD_TIME:
+        return AlertDecision(False, STARTS_WITHIN_1_HOUR)
     return AlertDecision(True, ALERTED)
 
 
