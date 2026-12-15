@@ -124,3 +124,25 @@ def test_each_restaurants_later_times_are_read_once_an_hour_staggered_across_the
     read = [name for check in later_reads_by_check for name in check]
     assert sorted(read) == sorted(names)  # each exactly once in the hour
     assert max(len(check) for check in later_reads_by_check) < len(names)  # not all in one Check
+
+
+def test_later_times_whose_reads_failed_are_read_again_on_the_next_check(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("le-bernardin", BEYOND, "19:00")
+    t.resy.fail_times("le-bernardin", BEYOND)
+    t.check()
+
+    t.advance(minutes=5)
+    t.resy.recover("le-bernardin")
+    assert (BEYOND, 2) in _times_dates(_requests_of_one_check(t))
+
+
+def test_later_times_are_read_on_the_next_check_after_a_failed_calendar_read(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("le-bernardin", BEYOND, "19:00")
+    t.resy.fail("le-bernardin")
+    t.check()  # nothing read at all
+
+    t.advance(minutes=5)
+    t.resy.recover("le-bernardin")
+    assert (BEYOND, 2) in _times_dates(_requests_of_one_check(t))
