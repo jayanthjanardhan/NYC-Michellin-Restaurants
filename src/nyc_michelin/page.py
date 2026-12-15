@@ -14,11 +14,15 @@ from .restaurants import Restaurant
 from .store import from_db, to_db
 from .windows import ALERT_WINDOW_DAYS, ny_today
 
+# The Alert list: Alerts from the last 15 days (SPEC §2).
+ALERT_LIST_DAYS = 15
+
 
 @dataclass(frozen=True)
 class Cell:
     day: date
     count: int  # Open Slots that day, both party sizes combined
+    has_unseen_alert: bool  # holds an Open Slot from an unseen Alert: blue outline
 
 
 @dataclass(frozen=True)
@@ -46,14 +50,19 @@ class AlertSlot:
 class AlertCard:
     created_at: datetime
     slots: list[AlertSlot]  # by date, time, restaurant, party size
+    is_unseen: bool  # created after the browser's last visit
 
 
 @dataclass(frozen=True)
 class PageView:
     days: list[date]  # the Board's columns
     rows: list[BoardRow]  # one per checked Tracked Restaurant
-    alert_cards: list[AlertCard]  # "Since your last visit"
+    alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
     unseen_alert_count: int
+    alert_list: list[AlertCard]  # "Show all Alerts, 15 days": every Alert in the Alert list, newest first
+    # What "Mark all seen" stores as the browser's last visit: the moment this page was built,
+    # so an Alert written after the page was shown stays unseen.
+    mark_seen_at: datetime
 
 
 def build_page(
@@ -65,18 +74,29 @@ def build_page(
     today = ny_today(now)
     days = [today + timedelta(days=i) for i in range(ALERT_WINDOW_DAYS)]
     counts = _open_slot_counts(db, days[0], days[-1])
+    alert_list = _alert_list(db, restaurants, now, last_visit)
+    unseen = [card for card in alert_list if card.is_unseen]
+    marked = {(slot.short_name, slot.day) for card in unseen for slot in card.slots if slot.is_open}
     checked = sorted((r for r in restaurants if r.is_checked), key=lambda r: -r.stars)
     rows = [
         BoardRow(
             short_name=r.short_name,
             name=r.name,
             stars=r.stars,
-            cells=[Cell(day, counts.get((r.short_name, day), 0)) for day in days],
+            cells=[
+                Cell(day, counts.get((r.short_name, day), 0), (r.short_name, day) in marked) for day in days
+            ],
         )
         for r in checked
     ]
-    cards = _alert_cards(db, restaurants, last_visit)
-    return PageView(days=days, rows=rows, alert_cards=cards, unseen_alert_count=len(cards))
+    return PageView(
+        days=days,
+        rows=rows,
+        alert_cards=unseen,
+        unseen_alert_count=len(unseen),
+        alert_list=alert_list,
+        mark_seen_at=now,
+    )
 
 
 def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[tuple[str, date], int]:
@@ -89,18 +109,26 @@ def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[t
     return {(row["restaurant"], date.fromisoformat(row["date"])): row["n"] for row in result}
 
 
-def _alert_cards(
-    db: sqlite3.Connection, restaurants: list[Restaurant], last_visit: datetime | None
+def _alert_list(
+    db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime, last_visit: datetime | None
 ) -> list[AlertCard]:
-    since = to_db(last_visit) if last_visit else ""
+    """Every Alert of the last 15 days, newest first; unseen = created after `last_visit` (all if None)."""
     by_name = {r.short_name: r for r in restaurants}
     alerts = db.execute(
-        "SELECT id, created_at FROM alerts WHERE created_at > ? ORDER BY created_at DESC", (since,)
+        "SELECT id, created_at FROM alerts WHERE created_at >= ? ORDER BY created_at DESC",
+        (to_db(now - timedelta(days=ALERT_LIST_DAYS)),),
     ).fetchall()
-    return [
-        AlertCard(created_at=from_db(alert["created_at"]), slots=_alert_slots(db, alert["id"], by_name))
-        for alert in alerts
-    ]
+    cards = []
+    for alert in alerts:
+        created_at = from_db(alert["created_at"])
+        cards.append(
+            AlertCard(
+                created_at=created_at,
+                slots=_alert_slots(db, alert["id"], by_name),
+                is_unseen=last_visit is None or created_at > last_visit,
+            )
+        )
+    return cards
 
 
 def _alert_slots(

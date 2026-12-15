@@ -11,10 +11,19 @@
     .board th.name { text-align: left; white-space: nowrap; }
     .board td.empty { color: #bbb; }
     .board td.open { background: #e3f1e5; font-weight: 600; }
-    .alerts { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
-    .alert-card { border: 1px solid #9bc3e6; border-radius: 6px; padding: 0.5rem 0.75rem; }
-    .alert-card h3 { margin: 0 0 0.3rem; font-size: 0.85rem; color: #555; }
-    .alert-card ul { margin: 0; padding-left: 1rem; }
+    .board td.has-unseen-alert { outline: 2px solid #2563eb; outline-offset: -2px; }
+    .muted { color: #6b7280; }
+    .since { margin-bottom: 1.5rem; }
+    .since-bar { display: flex; gap: 0.75rem; align-items: center; }
+    .strip { display: flex; gap: 0.6rem; overflow-x: auto; padding: 0.6rem 0; }
+    .alert-card { min-width: 250px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0.6rem 0.75rem; background: #fff; }
+    .alert-card.unseen { border: 2px solid #2563eb; }
+    .alert-card h3 { margin: 0 0 0.3rem; font-size: 12px; font-weight: 400; color: #6b7280; }
+    .alert-card .new { color: #2563eb; }
+    .alert-card ul { margin: 0; padding: 0; list-style: none; }
+    .alert-card li { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 13px; margin-top: 0.25rem; }
+    .alert-card li.gone { color: #9ca3af; }
+    .alert-card .pill { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; }
   </style>
 </head>
 <body>
@@ -22,23 +31,35 @@
     <h1>NYC Michelin</h1>
   </header>
 
-  {% if page.alert_cards %}
-  <section class="alerts" aria-label="Since your last visit">
-    {% for card in page.alert_cards %}
-    <article class="alert-card">
-      <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}</h3>
-      <ul>
-        {% for slot in card.slots %}
-        <li>
-          {{ slot.name }}, {{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}
-          {% if slot.is_open and slot.book_url %}<a href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}gone{% endif %}
-        </li>
-        {% endfor %}
-      </ul>
-    </article>
-    {% endfor %}
+  {% macro alert_card(card) %}
+  <article class="alert-card{{ ' unseen' if card.is_unseen }}">
+    <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}{% if card.is_unseen %} · <b class="new">NEW</b>{% endif %}</h3>
+    <ul>
+      {% for slot in card.slots %}
+      <li class="{{ 'open' if slot.is_open else 'gone' }}">
+        <span><b>{{ slot.name }}</b><br>{{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}</span>
+        {% if slot.is_open and slot.book_url %}<a class="book" href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}<span class="pill">gone</span>{% endif %}
+      </li>
+      {% endfor %}
+    </ul>
+  </article>
+  {% endmacro %}
+
+  <section class="since" aria-label="Since your last visit">
+    <div class="since-bar">
+      <b>Since your last visit</b>
+      {% if page.alert_cards %}<button type="button" id="mark-all-seen" data-mark-seen-at="{{ page.mark_seen_at.isoformat() }}">Mark all seen</button>{% endif %}
+    </div>
+    <div class="strip">
+      {% for card in page.alert_cards %}{{ alert_card(card) }}{% else %}<span class="muted">Nothing new since your last visit.</span>{% endfor %}
+    </div>
+    <details class="alert-list">
+      <summary>Show all Alerts, 15 days ({{ page.alert_list | length }})</summary>
+      <div class="strip">
+        {% for card in page.alert_list %}{{ alert_card(card) }}{% else %}<span class="muted">No Alerts in the last 15 days.</span>{% endfor %}
+      </div>
+    </details>
   </section>
-  {% endif %}
 
   <table class="board">
     <thead>
@@ -54,11 +75,18 @@
       <tr data-restaurant="{{ row.short_name }}">
         <th class="name">{{ row.name }} {{ "★" * row.stars }}</th>
         {% for cell in row.cells %}
-        <td class="{{ 'open' if cell.count else 'empty' }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
+        <td class="{{ 'open' if cell.count else 'empty' }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
         {% endfor %}
       </tr>
       {% endfor %}
     </tbody>
   </table>
+  <script>
+    // Mark all seen: the browser remembers this page's moment as its last visit (SPEC §7.4).
+    document.getElementById("mark-all-seen")?.addEventListener("click", (e) => {
+      document.cookie = "{{ last_visit_cookie }}=" + e.target.dataset.markSeenAt + "; max-age=31536000; path=/; samesite=lax";
+      location.reload();
+    });
+  </script>
 </body>
 </html>
