@@ -152,12 +152,18 @@ class Tracker:
         return found["reason"]
 
     def oldest(self, kind: str) -> datetime | None:
-        """The oldest stored moment of 'appearance' (last seen) or 'read' (time), None if none are kept.
+        """The oldest stored moment of 'appearance' (last seen), 'read' (time) or 'alert'
+        (created), None if none are kept.
 
-        Retention is a storage fact the page doesn't show (SPEC §7.9 rule 6),
-        so, like `reason`, this is a deliberate, documented look at storage.
+        Retention is a storage fact the page doesn't show (SPEC §7.9 rule 6; the
+        page lists only 15 days of Alerts), so, like `reason`, this is a
+        deliberate, documented look at storage.
         """
-        column = {"appearance": "MIN(last_seen) FROM appearances", "read": "MIN(at) FROM reads"}[kind]
+        column = {
+            "appearance": "MIN(last_seen) FROM appearances",
+            "read": "MIN(at) FROM reads",
+            "alert": "MIN(created_at) FROM alerts",
+        }[kind]
         with store.connect(self.db_path) as db:
             found = db.execute(f"SELECT {column}").fetchone()[0]
         return store.from_db(found).astimezone(NY) if found else None

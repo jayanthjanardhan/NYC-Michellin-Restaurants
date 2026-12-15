@@ -66,11 +66,11 @@ def test_alerts_older_than_one_year_are_deleted(tracker):
 
     t.now = ny(2027, 12, 14, 10, 5)  # exactly one year after the first Alert: kept
     t.check()
-    assert [card.created_at for card in t.page().alert_cards] == [ny(2027, 6, 1, 10, 0), ny(2026, 12, 14, 10, 5)]
+    assert t.oldest("alert") == ny(2026, 12, 14, 10, 5)
 
     t.advance(minutes=5)  # now older than one year
     t.check()
-    assert [card.created_at for card in t.page().alert_cards] == [ny(2027, 6, 1, 10, 0)]
+    assert t.oldest("alert") == ny(2027, 6, 1, 10, 0)
 
 
 def test_appearances_last_seen_more_than_one_year_ago_are_deleted(tracker):
