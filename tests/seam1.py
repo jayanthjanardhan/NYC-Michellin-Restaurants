@@ -123,6 +123,10 @@ class Tracker:
         with store.connect(self.db_path) as db:
             run_check(db, self.restaurants, self.resy, self.now)
 
+    def remove(self, short_name: str) -> None:
+        """Take a restaurant off the list, as an edit of restaurants.yaml plus a restart would."""
+        self.restaurants = [r for r in self.restaurants if r.short_name != short_name]
+
     def advance(self, minutes: int = 0, hours: int = 0, days: int = 0) -> None:
         self.now += timedelta(minutes=minutes, hours=hours, days=days)
 
@@ -146,6 +150,23 @@ class Tracker:
             ).fetchone()
         assert found is not None, f"no Appearance of {short_name} {day} {at} for {party_size}"
         return found["reason"]
+
+    def oldest(self, kind: str) -> datetime | None:
+        """The oldest stored moment of 'appearance' (last seen), 'read' (time) or 'alert'
+        (created), None if none are kept.
+
+        Retention is a storage fact the page doesn't show (SPEC §7.9 rule 6; the
+        page lists only 15 days of Alerts), so, like `reason`, this is a
+        deliberate, documented look at storage.
+        """
+        column = {
+            "appearance": "MIN(last_seen) FROM appearances",
+            "read": "MIN(at) FROM reads",
+            "alert": "MIN(created_at) FROM alerts",
+        }[kind]
+        with store.connect(self.db_path) as db:
+            found = db.execute(f"SELECT {column}").fetchone()[0]
+        return store.from_db(found).astimezone(NY) if found else None
 
 
 def counts(page: PageView, short_name: str) -> list[int]:
