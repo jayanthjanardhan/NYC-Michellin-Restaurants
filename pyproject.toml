@@ -6,10 +6,14 @@ requires-python = ">=3.12,<3.13"
 dependencies = [
     "flask>=3.0",
     "pyyaml>=6.0",
+    "requests>=2.34.2",
 ]
 
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = [
+    "pytest>=8",
+    "responses>=0.26.3",
+]
 
 [build-system]
 requires = ["hatchling"]
