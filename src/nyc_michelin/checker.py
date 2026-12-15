@@ -10,9 +10,9 @@ Implemented so far: a restaurant's first successful Read is a silent Baseline
 (#28). `decide_alert` suppresses slots outside the Alert Window or Preferred
 Seating, or starting within 1 hour (#29). An Appearance ends at the first
 successful Read that no longer shows it, failed Reads change nothing, and a
-slot back within 1 hour doesn't alert (#30). Later tickets add outage
-re-baseline (#31), the read schedule (#34) and retention / removed
-restaurants (#35).
+slot back within 1 hour doesn't alert (#30). A restaurant whose Reads failed
+or didn't run for more than an hour is re-baselined (#31). Later tickets add
+the read schedule (#34) and retention / removed restaurants (#35).
 """
 
 from __future__ import annotations
@@ -43,6 +43,11 @@ REAPPEAR_QUIET = timedelta(minutes=60)
 
 # A New Slot alerts only if it starts at least this long after the Check.
 MIN_LEAD_TIME = timedelta(hours=1)
+
+# A restaurant whose Reads failed or didn't run for more than this gets a
+# silent Baseline on its next good Read; exactly this long compares normally
+# (SPEC §7.2 rule 4).
+OUTAGE_REBASELINE = timedelta(minutes=60)
 
 
 @dataclass(frozen=True)
@@ -100,7 +105,7 @@ def _check_restaurant(
     db: sqlite3.Connection, restaurant: Restaurant, reader: ResyReader, now: datetime
 ) -> list[int]:
     """Read one restaurant; return the ids of its new Appearances that alert."""
-    is_baseline = not _has_successful_read(db, restaurant.short_name)
+    is_baseline = _needs_baseline(db, restaurant.short_name, now)
     first, last = tracking_window(now)
     seen: set[Slot] = set()
     # Per party size, what this Check's successful Reads show: dates the
@@ -198,11 +203,23 @@ def _record_seen(
     return inserted.lastrowid if decision.alerted else None
 
 
-def _has_successful_read(db: sqlite3.Connection, short_name: str) -> bool:
-    row = db.execute(
-        "SELECT 1 FROM reads WHERE restaurant = ? AND ok = 1 LIMIT 1", (short_name,)
-    ).fetchone()
-    return row is not None
+def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
+    """A silent Baseline: the restaurant's first good Read, or its first after an outage.
+
+    The outage is measured from the last successful calendar Read. Calendar
+    Reads run on every Check, so a gap there means Reads failed or the checker
+    didn't run; times Reads on a slower schedule (#34) never cause a Baseline.
+    """
+    last_good = _last_good_calendar_read(db, short_name)
+    return last_good is None or now - last_good > OUTAGE_REBASELINE
+
+
+def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
+    found = db.execute(
+        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
+        (short_name,),
+    ).fetchone()[0]
+    return from_db(found) if found else None
 
 
 def _log_read(
