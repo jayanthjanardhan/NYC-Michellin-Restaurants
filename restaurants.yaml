@@ -1,0 +1,53 @@
+# The Tracked Restaurants: New York City's Michelin-starred restaurants.
+# Hand-maintained; loaded at start-up. A malformed list stops start-up.
+#
+# SAMPLE LIST. The real 2026 list replaces this (#36). The resy_venue_id values
+# below are placeholders, not checked against Resy.
+#
+# Fields, per restaurant:
+#   short_name     stable key history refers to; lowercase letters, digits, hyphens.
+#                  Never rename one: a new short_name is a new restaurant.
+#   name           display name
+#   stars          1, 2 or 3
+#   platform       resy | tock | opentable | sevenrooms | phone | unknown
+#                  Only resy is checked; every other platform is an Offline Restaurant.
+#   resy_venue_id  required for resy: the numeric Resy venue id
+#   booking_url    how to book (required for non-resy unless phone is given)
+#   phone          how to book by phone (optional)
+
+restaurants:
+  - short_name: le-bernardin
+    name: Le Bernardin
+    stars: 3
+    platform: resy
+    resy_venue_id: 1387
+
+  - short_name: eleven-madison-park
+    name: Eleven Madison Park
+    stars: 3
+    platform: resy
+    resy_venue_id: 1388
+
+  - short_name: gabriel-kreuther
+    name: Gabriel Kreuther
+    stars: 2
+    platform: resy
+    resy_venue_id: 1389
+
+  - short_name: crown-shy
+    name: Crown Shy
+    stars: 1
+    platform: resy
+    resy_venue_id: 1390
+
+  - short_name: per-se
+    name: Per Se
+    stars: 3
+    platform: tock
+    booking_url: https://www.exploretock.com/perse
+
+  - short_name: casa-mono
+    name: Casa Mono
+    stars: 1
+    platform: opentable
+    phone: 212-253-2773

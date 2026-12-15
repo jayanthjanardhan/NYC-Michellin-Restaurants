@@ -1,0 +1,1 @@
+"""NYC Michelin availability tracker."""
