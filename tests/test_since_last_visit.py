@@ -161,3 +161,14 @@ def test_mark_all_seen_clears_the_cards_and_the_count_until_the_next_alert(track
     _alert_at(t, date(2026, 12, 19), "19:00")
     page = t.page(last_visit=shown.mark_seen_at)
     assert page.unseen_alert_count == 1
+
+
+def test_with_the_party_size_filter_only_cells_showing_the_unseen_slot_are_marked(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00", party_size=2)  # Baseline
+    t.check()
+    t.advance(minutes=5)
+    _alert_at(t, date(2026, 12, 18), "19:00", party_size=3)
+
+    assert _marked_days(t.page(party_size=3), "le-bernardin") == [date(2026, 12, 18)]
+    assert _marked_days(t.page(party_size=2), "le-bernardin") == []

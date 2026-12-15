@@ -6,15 +6,34 @@
   <title>{% if page.unseen_alert_count %}({{ page.unseen_alert_count }}) {% endif %}NYC Michelin</title>
   <style>
     body { font: 14px/1.4 system-ui, sans-serif; margin: 1.5rem; color: #1a1a1a; }
-    table.board { border-collapse: collapse; }
-    .board th, .board td { border: 1px solid #ddd; padding: 0.3rem 0.5rem; text-align: center; }
-    .board th.name { text-align: left; white-space: nowrap; }
-    .board td.empty { color: #bbb; }
-    .board td.open { background: #e3f1e5; font-weight: 600; }
-    .board td.has-unseen-alert { outline: 2px solid #2563eb; outline-offset: -2px; }
+    a { color: inherit; }
     .muted { color: #6b7280; }
+    .stars { color: #b91c1c; letter-spacing: -1px; font-size: 12px; }
+    .btn { border: 1px solid #e5e7eb; background: #fff; border-radius: 6px; padding: 4px 10px; text-decoration: none; }
+    .btn:hover { border-color: #1a1a1a; }
+    .btn.disabled { color: #ccc; pointer-events: none; }
+    .board-nav { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+    .board-nav .party a { margin-left: 4px; }
+    .board-nav .party a.on { font-weight: 700; text-decoration: none; }
+    table.board { border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; }
+    .board th, .board td { border-bottom: 1px solid #e5e7eb; padding: 4px; text-align: center; font-size: 12px; min-width: 48px; }
+    .board thead th { color: #6b7280; font-weight: 600; }
+    .board thead th.weekend { color: #1a1a1a; }
+    .board .name { text-align: left; white-space: nowrap; min-width: 210px; padding-left: 12px; }
+    .board .cell { display: block; border-radius: 6px; padding: 6px 0; font-weight: 600; text-decoration: none; }
+    .board .c1 { background: #dcfce7; } .board .c2 { background: #86efac; } .board .c3 { background: #22c55e; color: #fff; }
+    .board .cell.selected { box-shadow: 0 0 0 2px #1a1a1a; }
+    .board tr.offline td, .board tr.offline th { color: #6b7280; background: #fafafa; }
+    .board tr.offline td { text-align: left; }
+    .board .book { font-weight: 600; color: #2563eb; text-decoration: none; }
+    .cell-detail { margin: 0 0 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; }
+    .chip { display: inline-block; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 999px; background: #f3f4f6; text-decoration: none; font-variant-numeric: tabular-nums; font-size: 13px; border: 1px solid transparent; }
+    .chip:hover { border-color: #1a1a1a; }
+    .chip.pref { background: #fef3c7; }
+    .board .cell.has-unseen-alert { outline: 2px solid #2563eb; }
     .since { margin-bottom: 1.5rem; }
     .since-bar { display: flex; gap: 0.75rem; align-items: center; }
+    .since summary { cursor: pointer; display: inline-block; }
     .strip { display: flex; gap: 0.6rem; overflow-x: auto; padding: 0.6rem 0; }
     .alert-card { min-width: 250px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0.6rem 0.75rem; background: #fff; }
     .alert-card.unseen { border: 2px solid #2563eb; }
@@ -54,7 +73,7 @@
   <section class="since" aria-label="Since your last visit">
     <div class="since-bar">
       <b>Since your last visit</b>
-      {% if page.alert_cards %}<button type="button" id="mark-all-seen" data-mark-seen-at="{{ page.mark_seen_at.isoformat() }}">Mark all seen</button>{% endif %}
+      {% if page.alert_cards %}<button type="button" class="btn" id="mark-all-seen" data-mark-seen-at="{{ page.mark_seen_at.isoformat() }}">Mark all seen</button>{% endif %}
     </div>
     <div class="strip">
       {% for card in page.alert_cards %}{{ alert_card(card) }}{% else %}<span class="muted">Nothing new since your last visit.</span>{% endfor %}
@@ -67,22 +86,67 @@
     </details>
   </section>
 
+  {% set party = page.party_size %}
+  {% set platform_names = {"tock": "Tock", "opentable": "OpenTable", "sevenrooms": "SevenRooms", "phone": "phone only", "unknown": "platform unknown"} %}
+  {% macro board_url(offset, cell=None) -%}
+    {{ url_for("board", page=offset, party=party, cell=cell) }}
+  {%- endmacro %}
+  <nav class="board-nav" aria-label="Board">
+    <a class="btn{{ '' if page.has_previous_page else ' disabled' }}" href="{{ board_url(page.page_offset - 1) }}" aria-label="Previous 14 days">&larr;</a>
+    <b>{{ page.days[0].strftime("%a %b %-d") }} &ndash; {{ page.days[-1].strftime("%a %b %-d") }}</b>
+    {% if page.page_offset == 0 %}<span class="muted">(Alert Window)</span>{% endif %}
+    <a class="btn{{ '' if page.has_next_page else ' disabled' }}" href="{{ board_url(page.page_offset + 1) }}" aria-label="Next 14 days">&rarr;</a>
+    <span class="party muted">Party:
+      {% for value, label in [(None, "2 or 3"), (2, "2"), (3, "3")] %}
+      <a class="{{ 'on' if party == value else '' }}" href="{{ url_for('board', page=page.page_offset, party=value) }}">{{ label }}</a>
+      {% endfor %}
+    </span>
+    <span class="muted">Number = Open Slots &middot; blue outline = holds a slot from a new Alert &middot; click a cell for times</span>
+  </nav>
+
+  {% if selected %}
+  {% set sel_row, sel_cell = selected %}
+  <section class="cell-detail" aria-label="Times">
+    <b>{{ sel_row.name }}</b> <span class="stars">{{ "★" * sel_row.stars }}</span> &middot; {{ sel_cell.day.strftime("%a %b %-d") }}
+    &nbsp;
+    {% for t in sel_cell.times %}
+    <a class="chip{{ ' pref' if t.is_preferred else '' }}" href="{{ t.book_url }}" target="_blank" rel="noopener"{% if t.is_preferred %} title="Preferred Seating"{% endif %}>{{ t.seating_time.strftime("%-I:%M %p") }} &middot; {{ t.party_size }} ppl</a>
+    {% else %}
+    <span class="muted">No open times.</span>
+    {% endfor %}
+    <a class="btn" href="{{ board_url(page.page_offset) }}" aria-label="Close">&times;</a>
+  </section>
+  {% endif %}
+
   <table class="board">
     <thead>
       <tr>
         <th class="name">Restaurant</th>
         {% for day in page.days %}
-        <th>{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
+        <th class="{{ 'weekend' if day.weekday() >= 5 else '' }}">{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
         {% endfor %}
       </tr>
     </thead>
     <tbody>
       {% for row in page.rows %}
       <tr data-restaurant="{{ row.short_name }}">
-        <th class="name">{{ row.name }} {{ "★" * row.stars }}</th>
+        <th class="name">{{ row.name }} <span class="stars">{{ "★" * row.stars }}</span></th>
         {% for cell in row.cells %}
-        <td class="{{ 'open' if cell.count else 'empty' }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
+        <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
+          {%- if cell.count -%}
+          <a class="cell c{{ cell.shade }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}{{ ' selected' if selected and selected[0] is sameas row and selected[1] is sameas cell else '' }}" href="{{ board_url(page.page_offset, row.short_name ~ '/' ~ cell.day.isoformat()) }}">{{ cell.count }}</a>
+          {%- endif -%}
+        </td>
         {% endfor %}
+      </tr>
+      {% endfor %}
+      {% for o in page.offline_rows %}
+      <tr class="offline" data-restaurant="{{ o.short_name }}">
+        <th class="name">{{ o.name }} <span class="stars">{{ "★" * o.stars }}</span></th>
+        <td colspan="{{ page.days | length }}">Not checked ({{ platform_names.get(o.platform, o.platform) }})
+          {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in ("tock", "opentable", "sevenrooms") %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
+          {%- if o.phone %} &middot; &#9742; <a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% endif %}
+        </td>
       </tr>
       {% endfor %}
     </tbody>
