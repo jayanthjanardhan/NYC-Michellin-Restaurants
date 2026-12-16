@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta
 from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
 from .resy import booking_link
 from .store import from_db, to_db
-from .windows import ALERT_WINDOW_DAYS, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
+from .windows import ALERT_WINDOW_DAYS, NEW_YORK, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
 
 # The Board shows 14 days per page (the Alert Window first) through the 90-day
 # Tracking Window; the last page is short (days 84-89).
@@ -83,7 +83,7 @@ class AlertSlot:
     seating_time: time  # New York wall-clock
     party_size: int
     is_open: bool  # False once the slot has closed: shown as "gone" (#32)
-    book_url: str | None  # None if the restaurant is no longer on the list
+    book_url: str | None  # None if the restaurant is no longer on the list or no longer on Resy
 
 
 @dataclass(frozen=True)
@@ -112,8 +112,10 @@ class PageView:
     alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
     unseen_alert_count: int
     alert_list: list[AlertCard]  # "Show all Alerts, 15 days": every Alert in the Alert list, newest first
-    # What "Mark all seen" stores as the browser's last visit: the moment this page was built,
-    # so an Alert written after the page was shown stays unseen.
+    # What "Mark all seen" stores as the browser's last visit: the newest Alert this page shows
+    # (or the moment it was built, if it shows none). Not the build time: a Check writes its
+    # Alert as of a Read made before the Check commits, so an Alert committed after the page
+    # was built can be older than the build time, and would be marked seen unshown.
     mark_seen_at: datetime
     resy_failing: bool  # the red banner: Resy failed for the last 3 Checks
     status: StatusLine  # the header's status line
@@ -168,7 +170,7 @@ def build_page(
         alert_cards=unseen,
         unseen_alert_count=len(unseen),
         alert_list=alert_list,
-        mark_seen_at=now,
+        mark_seen_at=max((card.created_at for card in unseen), default=now).astimezone(NEW_YORK),
         resy_failing=_resy_failing(db),
         status=_status_line(db, restaurants, now),
     )
@@ -295,7 +297,11 @@ def _alert_slots(
                 seating_time=time.fromisoformat(row["seating_time"]),
                 party_size=row["party_size"],
                 is_open=row["gone_at"] is None,
-                book_url=booking_link(restaurant.resy_venue_id, day, row["party_size"]) if restaurant else None,
+                book_url=(
+                    booking_link(restaurant.resy_venue_id, day, row["party_size"])
+                    if restaurant and restaurant.is_checked
+                    else None
+                ),
             )
         )
     return slots

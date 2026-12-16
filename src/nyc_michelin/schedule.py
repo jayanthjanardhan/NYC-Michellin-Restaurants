@@ -77,8 +77,9 @@ def run_checks(
 ) -> None:
     """Run `check` now and then every `every` seconds, one at a time.
 
-    A Check that raises is logged and the schedule goes on (its Reads, if any,
-    are already in the Read log; the page's status line shows the staleness).
+    A Check that raises is logged and the schedule goes on. A Check is one
+    database transaction, so a Check that raises records nothing, not even its
+    Reads; the page's status line shows the staleness.
     """
     while keep_going():
         started = clock()

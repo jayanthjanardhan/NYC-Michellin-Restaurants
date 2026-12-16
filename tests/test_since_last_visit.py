@@ -172,3 +172,21 @@ def test_with_the_party_size_filter_only_cells_showing_the_unseen_slot_are_marke
 
     assert _marked_days(t.page(party_size=3), "le-bernardin") == [date(2026, 12, 18)]
     assert _marked_days(t.page(party_size=2), "le-bernardin") == []
+
+
+def test_an_alert_committed_after_the_page_was_built_stays_unseen_after_mark_all_seen(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    t.advance(minutes=5)
+    _alert_at(t, date(2026, 12, 18), "19:00")  # 10:05
+    t.now = ny(2026, 12, 14, 10, 12)
+    shown = t.page()  # built while the next Check is still running
+
+    # That Check's Alert is as of its Read at 10:11, before the page was built,
+    # but it is committed only when the Check ends, after the page was shown.
+    t.now = ny(2026, 12, 14, 10, 11)
+    _alert_at(t, date(2026, 12, 19), "19:00")
+    t.now = ny(2026, 12, 14, 10, 13)
+    page = t.page(last_visit=shown.mark_seen_at)
+
+    assert [slots(card) for card in page.alert_cards] == [[("le-bernardin", date(2026, 12, 19), "19:00", 2)]]

@@ -62,9 +62,12 @@ LATER_TIMES_EVERY = timedelta(minutes=60)
 # rule 7) instead of being read for the first time after midnight and alerting.
 TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
 # After this many failed Reads in a row, a Check makes no more requests: Resy
-# is refusing (blocked), and more requests dig the block deeper. One failing
-# restaurant gives at most 2 in a row (its two calendar Reads), so it can't trip this.
+# is refusing (blocked), and more requests dig the block deeper. The run must
+# span at least BLOCK_AFTER_FAILING_RESTAURANTS restaurants: one restaurant whose
+# times Reads all fail (its calendar Reads fine) is that restaurant's problem,
+# not a block, and must not stop the restaurants after it being read.
 BLOCK_AFTER_FAILED_READS = 6
+BLOCK_AFTER_FAILING_RESTAURANTS = 2
 
 log = logging.getLogger(__name__)
 
@@ -137,25 +140,33 @@ class _BlockGuard:
     def __init__(self, reader: ResyReader):
         self._reader = reader
         self._failed_in_a_row = 0
+        self._failing_venues: set[int] = set()  # the restaurants in that run of failures
+        self._blocked = False
 
     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
-        return self._read(self._reader.read_calendar, venue_id, party_size, start, end)
+        return self._read(self._reader.read_calendar, venue_id, venue_id, party_size, start, end)
 
     def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
-        return self._read(self._reader.read_times, venue_id, day, party_size)
+        return self._read(self._reader.read_times, venue_id, venue_id, day, party_size)
 
-    def _read(self, read, *args):
-        if self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS:
-            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
+    def _read(self, read, venue_id: int, *args):
+        if self._blocked:
+            raise ReadFailed(f"not read: Resy refused {self._failed_in_a_row} requests in a row")
         try:
             result = read(*args)
         except ReadFailed:
             self._failed_in_a_row += 1
-            if self._failed_in_a_row == BLOCK_AFTER_FAILED_READS:
+            self._failing_venues.add(venue_id)
+            if (
+                self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS
+                and len(self._failing_venues) >= BLOCK_AFTER_FAILING_RESTAURANTS
+            ):
+                self._blocked = True
                 log.warning("Resy refused %d requests in a row: no more requests this Check",
-                            BLOCK_AFTER_FAILED_READS)
+                            self._failed_in_a_row)
             raise
         self._failed_in_a_row = 0
+        self._failing_venues.clear()
         return result
 
 

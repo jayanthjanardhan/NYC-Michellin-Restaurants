@@ -127,3 +127,16 @@ def test_a_new_slot_found_at_3_am_still_alerts(tracker):
     [card] = t.page().alert_cards
     assert card.created_at == ny(2026, 12, 15, 3, 0)
     assert slots(card) == [("le-bernardin", date(2026, 12, 18), "19:00", 2)]
+
+
+def test_an_alert_slot_of_a_restaurant_no_longer_on_resy_has_no_book_link(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    t.advance(minutes=5)
+    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
+    t.check()
+    t.restaurants = [restaurant("le-bernardin", stars=3, platform="tock", booking_url="https://exploretock.com/x")]
+
+    (slot,) = t.page().alert_list[0].slots
+
+    assert slot.book_url is None
