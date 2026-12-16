@@ -16,14 +16,14 @@ import logging
 import random
 import threading
 import time
+from collections.abc import Callable
 from datetime import date, datetime
 from pathlib import Path
-from typing import Callable
 
 from . import store
 from .checker import run_check
-from .resy import ResyReader
 from .restaurants import Restaurant
+from .resy import ResyReader
 
 CHECK_EVERY = 5 * 60.0  # seconds between Check starts
 MIN_GAP, MAX_GAP = 1.0, 2.0  # seconds between Resy requests

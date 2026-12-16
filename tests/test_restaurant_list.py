@@ -88,9 +88,9 @@ def test_the_shipped_restaurant_list_loads():
             "'short_name' must be lowercase letters, digits and hyphens",
         ),
         (
-            "restaurants:\n"
+            ("restaurants:\n"
             "  - {short_name: lb, name: A, stars: 3, platform: resy, resy_venue_id: 1}\n"
-            "  - {short_name: lb, name: B, stars: 2, platform: resy, resy_venue_id: 2}",
+            "  - {short_name: lb, name: B, stars: 2, platform: resy, resy_venue_id: 2}"),
             "restaurant #2 (lb): duplicate 'short_name'",
         ),
     ],

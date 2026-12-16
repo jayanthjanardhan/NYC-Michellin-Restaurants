@@ -6,9 +6,9 @@ Monday 2026-12-14 is "today" unless a test says otherwise. Fri 12-18, Sat 12-19,
 from datetime import date, time
 
 import pytest
+from seam1 import counts, ny, restaurant, slots
 
 from nyc_michelin.checker import AlertDecision, decide_alert
-from seam1 import counts, ny, restaurant, slots
 
 
 def test_today_and_today_plus_13_alert_but_today_plus_14_does_not_and_is_still_tracked(tracker):

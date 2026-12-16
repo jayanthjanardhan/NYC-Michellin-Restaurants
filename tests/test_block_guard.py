@@ -9,8 +9,9 @@ the rest of its Reads are logged as failed, and failed Reads change nothing.
 
 from datetime import date
 
-from nyc_michelin.checker import BLOCK_AFTER_FAILED_READS
 from seam1 import counts, ny, restaurant
+
+from nyc_michelin.checker import BLOCK_AFTER_FAILED_READS
 
 DAY = date(2026, 12, 20)
 COL = 6  # DAY's Board column: today is 2026-12-14

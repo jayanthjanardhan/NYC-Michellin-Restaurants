@@ -3,8 +3,9 @@
 import re
 from datetime import date
 
-from nyc_michelin.web import create_app
 from seam1 import ny, restaurant
+
+from nyc_michelin.web import create_app
 
 
 def test_web_app_serves_the_board(tracker):
@@ -111,7 +112,7 @@ def test_web_app_pages_filters_and_shows_a_cells_times_and_offline_rows(tracker)
     assert 'data-day="2026-12-29" data-count="1"' in html
     assert 'href="/?page=0&amp;party=3"' in html and 'href="/?page=2&amp;party=3"' in html
     assert f'href="https://resy.com/link?venue_id={venue_id}&amp;date=2026-12-29&amp;seats=3"' in html
-    assert f"seats=2" not in html.split('class="cell-detail"')[1].split("</section>")[0]
+    assert "seats=2" not in html.split('class="cell-detail"')[1].split("</section>")[0]
     assert "https://www.exploretock.com/perse" in html and "718-349-6500" in html
     assert html.index("Le Bernardin") < html.index("Per Se") < html.index("Oxomoco")
 

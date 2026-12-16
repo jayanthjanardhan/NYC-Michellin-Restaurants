@@ -4,8 +4,11 @@ requests spaced 1-2 s apart; the page still served while a Check runs.
 Time is faked: nothing here really sleeps.
 """
 
+import itertools
 import threading
 from datetime import date, timedelta
+
+from seam1 import FakeResy, ny, restaurant
 
 from nyc_michelin import store
 from nyc_michelin.__main__ import main
@@ -14,7 +17,6 @@ from nyc_michelin.restaurants import load_restaurants
 from nyc_michelin.schedule import SpacedReader, run_checks
 from nyc_michelin.web import create_app, ny_now
 from nyc_michelin.windows import ny_today
-from seam1 import FakeResy, ny, restaurant
 
 
 class FakeClock:
@@ -49,7 +51,7 @@ def test_requests_to_resy_are_spaced_1_to_2_seconds_apart(tracker):
     with store.connect(t.db_path) as db:
         run_check(db, t.restaurants, SpacedReader(Timed(), clock=clock, sleep=clock.sleep), lambda: t.now)
 
-    gaps = [b - a for a, b in zip(sent_at, sent_at[1:])]
+    gaps = [b - a for a, b in itertools.pairwise(sent_at)]
     assert len(sent_at) == 8
     assert all(1.0 <= gap <= 2.0 for gap in gaps), gaps
 

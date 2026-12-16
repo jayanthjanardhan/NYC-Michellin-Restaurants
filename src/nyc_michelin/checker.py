@@ -22,12 +22,12 @@ from __future__ import annotations
 import logging
 import sqlite3
 import zlib
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
-from typing import Callable, Collection
 from datetime import date, datetime, time, timedelta
 
-from .resy import ReadFailed, ResyReader
 from .restaurants import Restaurant
+from .resy import ReadFailed, ResyReader
 from .store import from_db, to_db
 from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
 

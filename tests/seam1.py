@@ -13,17 +13,17 @@ file per test). Tests assert on the Page view only, never on tables.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
-from typing import Callable
 from zoneinfo import ZoneInfo
 
 from nyc_michelin import store
 from nyc_michelin.checker import run_check
 from nyc_michelin.page import PageView, build_page
-from nyc_michelin.resy import ReadFailed
 from nyc_michelin.restaurants import Restaurant
+from nyc_michelin.resy import ReadFailed
 
 NY = ZoneInfo("America/New_York")
 
