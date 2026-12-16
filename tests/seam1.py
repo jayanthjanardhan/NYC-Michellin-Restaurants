@@ -68,6 +68,7 @@ class FakeResy:
     slots: set[tuple[int, date, time, int]] = field(default_factory=set)
     failing: set[int] = field(default_factory=set)
     failing_times: set[tuple[int, date]] = field(default_factory=set)
+    failing_once: set[tuple[int, int]] = field(default_factory=set)  # (venue, party size): next calendar Read
     requests: list[tuple] = field(default_factory=list)
     on_request: Callable[[], None] = lambda: None  # called after each request: lets it take time
 
@@ -95,6 +96,10 @@ class FakeResy:
         """Make only that date's times Reads fail (both party sizes); the calendar still works."""
         self.failing_times.add((self._venue(short_name), day))
 
+    def fail_calendar_once(self, short_name: str, party_size: int = 2) -> None:
+        """Make only the next calendar Read for that party size fail, like a single timeout."""
+        self.failing_once.add((self._venue(short_name), party_size))
+
     # --- ResyReader interface ---
 
     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
@@ -102,6 +107,9 @@ class FakeResy:
         self.on_request()
         if venue_id in self.failing:
             raise ReadFailed("fake Resy: restaurant failing")
+        if (venue_id, party_size) in self.failing_once:
+            self.failing_once.discard((venue_id, party_size))
+            raise ReadFailed("fake Resy: one failed request")
         return {
             d for (v, d, _, p) in self.slots if v == venue_id and p == party_size and start <= d <= end
         }

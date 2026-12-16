@@ -61,13 +61,17 @@ LATER_TIMES_EVERY = timedelta(minutes=60)
 # at the next midnight, so its slots are already seen when it does (SPEC §7.2
 # rule 7) instead of being read for the first time after midnight and alerting.
 TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
+# After this many failed Reads in a row at one restaurant, the rest of that
+# restaurant's Reads this Check are skipped: it is broken or Resy is blocking,
+# and either way more requests to it won't help. So one restaurant gives at most
+# this many failures in a row, and a block that starts partway through one
+# can't send it all its remaining dates' requests.
+SKIP_RESTAURANT_AFTER_FAILED_READS = 3
 # After this many failed Reads in a row, a Check makes no more requests: Resy
-# is refusing (blocked), and more requests dig the block deeper. The run must
-# span at least BLOCK_AFTER_FAILING_RESTAURANTS restaurants: one restaurant whose
-# times Reads all fail (its calendar Reads fine) is that restaurant's problem,
-# not a block, and must not stop the restaurants after it being read.
+# is refusing (blocked), and more requests dig the block deeper. Being more than
+# SKIP_RESTAURANT_AFTER_FAILED_READS, the run always spans 2+ restaurants, so
+# one broken restaurant (plus a stray failure) never stops the restaurants after it.
 BLOCK_AFTER_FAILED_READS = 6
-BLOCK_AFTER_FAILING_RESTAURANTS = 2
 
 log = logging.getLogger(__name__)
 
@@ -132,16 +136,17 @@ class _BlockGuard:
 
     Resy's bot protection answers every request with an error once it blocks an
     address (seen live on 2026-12-15: empty HTTP 500s), and more requests only
-    dig the block deeper. After BLOCK_AFTER_FAILED_READS failed Reads in a row,
-    every further Read in this Check fails at once without a request. Failed
+    dig the block deeper. After SKIP_RESTAURANT_AFTER_FAILED_READS failed Reads
+    in a row at one restaurant, its other Reads fail at once without a request;
+    after BLOCK_AFTER_FAILED_READS in a row, every further Read in this Check does. Failed
     Reads change nothing (SPEC §7.2 rule 3), and the next Check tries again.
     """
 
     def __init__(self, reader: ResyReader):
         self._reader = reader
         self._failed_in_a_row = 0
-        self._failing_venues: set[int] = set()  # the restaurants in that run of failures
-        self._blocked = False
+        self._venue: int | None = None  # the restaurant being read
+        self._venue_failed_in_a_row = 0
 
     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
         return self._read(self._reader.read_calendar, venue_id, venue_id, party_size, start, end)
@@ -150,23 +155,25 @@ class _BlockGuard:
         return self._read(self._reader.read_times, venue_id, venue_id, day, party_size)
 
     def _read(self, read, venue_id: int, *args):
-        if self._blocked:
-            raise ReadFailed(f"not read: Resy refused {self._failed_in_a_row} requests in a row")
+        if self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS:
+            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
+        if venue_id != self._venue:
+            self._venue, self._venue_failed_in_a_row = venue_id, 0
+        if self._venue_failed_in_a_row >= SKIP_RESTAURANT_AFTER_FAILED_READS:
+            raise ReadFailed(
+                f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed"
+            )
         try:
             result = read(*args)
         except ReadFailed:
             self._failed_in_a_row += 1
-            self._failing_venues.add(venue_id)
-            if (
-                self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS
-                and len(self._failing_venues) >= BLOCK_AFTER_FAILING_RESTAURANTS
-            ):
-                self._blocked = True
+            self._venue_failed_in_a_row += 1
+            if self._failed_in_a_row == BLOCK_AFTER_FAILED_READS:
                 log.warning("Resy refused %d requests in a row: no more requests this Check",
-                            self._failed_in_a_row)
+                            BLOCK_AFTER_FAILED_READS)
             raise
         self._failed_in_a_row = 0
-        self._failing_venues.clear()
+        self._venue_failed_in_a_row = 0
         return result
 
 
