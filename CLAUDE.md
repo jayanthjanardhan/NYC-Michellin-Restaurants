@@ -19,3 +19,7 @@ Follow `codingstandards.md`. Its top half is written for TypeScript; the "In thi
 ## Checks before every commit
 
 Commits run `.githooks/pre-commit`: `ruff check`, then the test suite, which must finish within 5 seconds (`scripts/pre_commit.py`). Turn it on in a fresh clone with `git config core.hooksPath .githooks`. Don't skip it with `--no-verify`; fix the lint or the tests, and keep new tests fast.
+
+## Software factory
+
+Agents in GitHub Actions explore, build and review issues when you label them (`agent:explore`, `agent:implement`, `agent:review`, `agent:implement-spec`). See `docs/agents/software-factory.md`. `package.json` is for the factory's tooling only; the app is Python.
