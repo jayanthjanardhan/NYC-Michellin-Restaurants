@@ -30,7 +30,8 @@ The tool only tracks. The user books every reservation themselves through the li
 | Web page | Read-only "Board": new-Alert cards on top, then a restaurant × day grid of every current Open Slot with booking links per time. Layout in §7.4. |
 | Offline Restaurants | Shown on the web page with their booking link or phone number, but not checked. |
 | Booking | Not automated. Links only. |
-| Hosting budget | About $10/month all-in. Current: $6/mo DigitalOcean Droplet. |
+| Hosting budget | About $10/month all-in. Current: $0, running on the owner's MacBook (§5). |
+| Checking hours | Only while the MacBook is awake. After more than an hour asleep, the next Read is a silent Baseline (§7.2 rule 4), so missed openings are lost, not falsely alerted. |
 
 ## 3. Restaurant list
 
@@ -75,9 +76,9 @@ Source: [docs/research/hosting-and-email.md](docs/research/hosting-and-email.md)
 
 - **Proposed host:** one small always-on server running its own scheduler, with **SQLite** on local disk. DigitalOcean Droplet ($4–6/mo) or Fly.io's smallest machine (~$2–4/mo plus a small volume).
 - **Rejected:** GitHub Actions and Railway cron (5-minute minimum, runs can be late or dropped; GitHub Actions would cost ~$52/mo in a private repo), Fly scheduled machines (hourly at most), Cloudflare Workers free (too few requests per run), Render free (sleeps).
-- **Chosen host:** DigitalOcean Droplet, $6/mo, nyc3 ([#19](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/19)).
+- **Chosen host (2026-12-15): the owner's MacBook**, as a login service (LaunchAgent), with the page at `http://127.0.0.1:8000`. How to run and redeploy it: [docs/running-on-the-mac.md](docs/running-on-the-mac.md). The DigitalOcean Droplet chosen first ([#19](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/19)) was deleted because Resy blocked it (below, [#37](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/37)). The owner has no always-on machine at home, so the tracker checks only while the MacBook is awake.
 - **No email in v1.** Alerts are page-only. For a later version: DigitalOcean blocks outgoing SMTP (ports 587 and 465), so email would go through the Gmail API over HTTPS; see the research on branch [`research/droplet-email`](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/blob/research/droplet-email/docs/research/droplet-email.md) ([#22](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/22)).
-- **Cloud IP blocking (Resy): tested, not blocked.** On 2026-12-12 the DigitalOcean Droplet (nyc3) and a home connection got identical responses from Resy ([#21](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/21)). Blocking under sustained polling is still possible; §7.6 detects it, and the fallback is an always-on machine at home.
+- **Cloud IP blocking (Resy): blocked.** On 2026-12-12 a few spaced requests from the DigitalOcean Droplet (nyc3) got the same answers as from home ([#21](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/21)). But on 2026-12-15 the first real Check from the Droplet was blocked by Resy's bot protection (Imperva) after about 8 requests at 1.5 s spacing: every later request got an empty HTTP 500, still so 20 minutes later, while the home connection kept working. Data-center addresses get far less leeway than a home one. To protect the home address, a Check skips the rest of a restaurant after 3 of its Reads fail in a row, and stops making requests after 6 failed Reads in a row ([ADR 0006](docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md)).
 
 ## 6. Out of scope for v1
 
@@ -126,13 +127,13 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has about 30 checked rows and 39 offline rows.
 
 **7.5 Access to the web page.**
-*Decided:* reachable only over **Tailscale** (free personal plan) between the owner's laptop and the Droplet, with HTTPS from Tailscale. The page is not on the public internet and needs no password.
+*Decided:* the page is served on the MacBook itself at `127.0.0.1` only, so it is not reachable from any network and needs no password. (While the tracker ran on the Droplet, the page was reachable only over **Tailscale**.)
 
 **7.6 Detecting blocking.**
 *Decided:* if a platform fails for 3 checks in a row, show a red banner at the top of the web page until it works again. Show the last successful check time per platform on the page. If the whole checker or server is down, that time is the only sign.
 
 **7.7 Tech stack.**
-*Decided (accepted with the spec review, 2026-12-12):* Python (requests + SQLite + a minimal web framework such as FastAPI or Flask) in one process with a built-in scheduler, deployed to the DigitalOcean Droplet.
+*Decided (accepted with the spec review, 2026-12-12):* Python (requests + SQLite + a minimal web framework such as FastAPI or Flask) in one process with a built-in scheduler, running on the owner's MacBook (§5). The app uses Flask.
 
 **7.8 Pre-build checks.**
 *Recommendation:* before coding, (a) make one Resy calendar request from the chosen host to confirm it isn't blocked, and (b) update the restaurant list after the 14 Dec 2026 announcement.
@@ -146,4 +147,4 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
 5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed or missed Reads (§7.2 rule 4), and the last successful check times.
 6. **Retention:** Appearances and Alerts for 1 year; the Read log for 15 days. No raw platform responses are stored.
 7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
-8. **No backups in v1** (DigitalOcean backups off). If the disk is lost, the checker restarts from a fresh Baseline.
+8. **No backups in v1.** If the database is lost, the checker restarts from a fresh Baseline.

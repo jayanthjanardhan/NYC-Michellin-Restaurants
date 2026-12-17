@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Lint and test before every commit, the tests within 5 seconds (scripts/pre_commit.py).
+# Turned on per clone with: git config core.hooksPath .githooks
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+exec uv run --quiet python scripts/pre_commit.py

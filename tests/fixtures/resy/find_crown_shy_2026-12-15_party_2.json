@@ -1,0 +1,3513 @@
+{
+ "query": {
+  "day": "2026-12-15",
+  "party_size": 2,
+  "time_filter": null
+ },
+ "results": {
+  "venues": [
+   {
+    "venue": {
+     "id": {
+      "resy": 10726
+     },
+     "venue_group": {
+      "id": 196706,
+      "name": "Crown Shy",
+      "venues": [
+       52855,
+       53052,
+       59533,
+       81675,
+       84432,
+       85780,
+       86125,
+       89896
+      ]
+     },
+     "name": "Crown Shy",
+     "type": "American",
+     "url_slug": "crown-shy",
+     "price_range": 3,
+     "average_bill_size": 125.0,
+     "currency_symbol": "$",
+     "hospitality_included": 0,
+     "resy_select": 0,
+     "is_gdc": 1,
+     "is_global_dining_access": true,
+     "is_global_dining_access_only": false,
+     "requires_reservation_transfers": 0,
+     "is_gns": 0,
+     "transaction_processor": "stripe",
+     "hide_allergy_question": false,
+     "hide_occasion_question": false,
+     "hide_special_request_question": false,
+     "gda_concierge_booking": false,
+     "tax_included": false,
+     "feature_recaptcha": false,
+     "rating": 4.63308,
+     "total_ratings": 15401,
+     "inventory": {
+      "type": {
+       "id": 2
+      }
+     },
+     "reopen": {
+      "date": "2020-10-27"
+     },
+     "location": {
+      "time_zone": "EST5EDT",
+      "neighborhood": "Financial District",
+      "geo": {
+       "lat": 40.706471,
+       "lon": -74.007711
+      },
+      "code": "ny",
+      "name": "New York",
+      "url_slug": "new-york-ny"
+     },
+     "source": {
+      "name": null,
+      "logo": null,
+      "terms_of_service": null,
+      "privacy_policy": null
+     },
+     "service_types": {
+      "2": {},
+      "3": {}
+     },
+     "top": true,
+     "ticket": {
+      "average": 125.0,
+      "average_str": "$125"
+     },
+     "currency": {
+      "symbol": "$",
+      "code": "USD"
+     },
+     "is_rga": true,
+     "is_rga_only": false,
+     "default_template": "788590",
+     "responsive_images": {
+      "originals": {
+       "311f3d7a03129ac6383f79da91bea8d3f252dcd2": {
+        "url": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg"
+       },
+       "cac8aeed948d887e36dbbbaea96f20cf8c66489a": {
+        "url": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg"
+       },
+       "7de49dd5c9c51ee636f2fda32c974ec61934e5c0": {
+        "url": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg"
+       },
+       "6a89d064c7d77091b0617e5db0f90e72d0f6a33e": {
+        "url": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg"
+       },
+       "e546bd99c7df02aa21cc9f29928cdae1fbb23dd0": {
+        "url": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg"
+       },
+       "21debfdb2eb607d6f003ab311d2848a730db73f7": {
+        "url": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg"
+       },
+       "73e1afb27b200276a0c26d4d03237cbe50099af1": {
+        "url": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg"
+       },
+       "7294cafe7609b0cfbb42a18d53820869cac4a94c": {
+        "url": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg"
+       }
+      },
+      "urls": {
+       "311f3d7a03129ac6383f79da91bea8d3f252dcd2": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/4:3/800",
+         "1600": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/4:3/1600"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/16:9/1600"
+        }
+       },
+       "cac8aeed948d887e36dbbbaea96f20cf8c66489a": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/800",
+         "1600": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/1600"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/4:3/800",
+         "1600": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/4:3/1600"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/16:9/1600"
+        }
+       },
+       "7de49dd5c9c51ee636f2fda32c974ec61934e5c0": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/4:3/800"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/16:9/1600"
+        }
+       },
+       "6a89d064c7d77091b0617e5db0f90e72d0f6a33e": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/4:3/800"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/16:9/1600"
+        }
+       },
+       "e546bd99c7df02aa21cc9f29928cdae1fbb23dd0": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/4:3/800",
+         "1600": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/4:3/1600"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/16:9/1600"
+        }
+       },
+       "21debfdb2eb607d6f003ab311d2848a730db73f7": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/4:3/800"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/16:9/1600"
+        }
+       },
+       "73e1afb27b200276a0c26d4d03237cbe50099af1": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/4:3/800"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/16:9/800"
+        }
+       },
+       "7294cafe7609b0cfbb42a18d53820869cac4a94c": {
+        "1:1": {
+         "200": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/1:1/200",
+         "400": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/1:1/400",
+         "800": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/1:1/800"
+        },
+        "4:3": {
+         "400": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/4:3/400",
+         "800": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/4:3/800",
+         "1600": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/4:3/1600"
+        },
+        "16:9": {
+         "400": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/16:9/400",
+         "800": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/16:9/800",
+         "1600": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/16:9/1600"
+        }
+       }
+      },
+      "urls_by_resolution": {
+       "311f3d7a03129ac6383f79da91bea8d3f252dcd2": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/16:9/800"
+        },
+        "1600": {
+         "4:3": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/4:3/1600",
+         "16:9": "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/16:9/1600"
+        }
+       },
+       "cac8aeed948d887e36dbbbaea96f20cf8c66489a": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/16:9/800"
+        },
+        "1600": {
+         "1:1": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/1:1/1600",
+         "4:3": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/4:3/1600",
+         "16:9": "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/16:9/1600"
+        }
+       },
+       "7de49dd5c9c51ee636f2fda32c974ec61934e5c0": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/16:9/800"
+        },
+        "1600": {
+         "16:9": "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/16:9/1600"
+        }
+       },
+       "6a89d064c7d77091b0617e5db0f90e72d0f6a33e": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/16:9/800"
+        },
+        "1600": {
+         "16:9": "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/16:9/1600"
+        }
+       },
+       "e546bd99c7df02aa21cc9f29928cdae1fbb23dd0": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/16:9/800"
+        },
+        "1600": {
+         "4:3": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/4:3/1600",
+         "16:9": "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/16:9/1600"
+        }
+       },
+       "21debfdb2eb607d6f003ab311d2848a730db73f7": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/16:9/800"
+        },
+        "1600": {
+         "16:9": "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/16:9/1600"
+        }
+       },
+       "73e1afb27b200276a0c26d4d03237cbe50099af1": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/16:9/800"
+        }
+       },
+       "7294cafe7609b0cfbb42a18d53820869cac4a94c": {
+        "200": {
+         "1:1": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/1:1/200"
+        },
+        "400": {
+         "1:1": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/1:1/400",
+         "4:3": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/4:3/400",
+         "16:9": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/16:9/400"
+        },
+        "800": {
+         "1:1": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/1:1/800",
+         "4:3": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/4:3/800",
+         "16:9": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/16:9/800"
+        },
+        "1600": {
+         "4:3": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/4:3/1600",
+         "16:9": "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/16:9/1600"
+        }
+       }
+      },
+      "file_names": [
+       "311f3d7a03129ac6383f79da91bea8d3f252dcd2",
+       "cac8aeed948d887e36dbbbaea96f20cf8c66489a",
+       "7de49dd5c9c51ee636f2fda32c974ec61934e5c0",
+       "6a89d064c7d77091b0617e5db0f90e72d0f6a33e",
+       "e546bd99c7df02aa21cc9f29928cdae1fbb23dd0",
+       "21debfdb2eb607d6f003ab311d2848a730db73f7",
+       "73e1afb27b200276a0c26d4d03237cbe50099af1",
+       "7294cafe7609b0cfbb42a18d53820869cac4a94c"
+      ],
+      "aspect_ratios": {
+       "1:1": {
+        "200": "200x200",
+        "400": "400x400",
+        "800": "800x800",
+        "1600": "1600x1600"
+       },
+       "4:3": {
+        "400": "400x300",
+        "800": "800x600",
+        "1600": "1600x1200"
+       },
+       "16:9": {
+        "400": "400x225",
+        "800": "800x450",
+        "1600": "1600x900"
+       }
+      }
+     },
+     "notify_options": [
+      {
+       "service_type_id": 2,
+       "min_request_datetime": "2026-12-15 17:30:00",
+       "max_request_datetime": "2026-12-15 21:30:00",
+       "step_minutes": 30
+      },
+      {
+       "service_type_id": 3,
+       "min_request_datetime": "2026-12-15 11:30:00",
+       "max_request_datetime": "2026-12-15 14:00:00",
+       "step_minutes": 30
+      }
+     ],
+     "favorite": null,
+     "waitlist": {
+      "available": 0,
+      "label": "Join Wait List",
+      "current": null
+     },
+     "supports_pickups": 0,
+     "collections": [
+      {
+       "id": 4,
+       "type_id": 1,
+       "file_name": "staff-picks",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/staff-picks.svg",
+       "name": "Resy Staff Picks in New York",
+       "short_name": "Staff Picks",
+       "description": "If there\u2019s one thing you must know about the people who work at Resy, it\u2019s that we genuinely love restaurants. Here are our New York picks.",
+       "collection_slug": "resy-staff-picks-in-new-york"
+      },
+      {
+       "id": 878,
+       "type_id": 1,
+       "file_name": "groups",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/groups.svg",
+       "name": "Where to Dine with a Crew in New York",
+       "short_name": "Good for Groups",
+       "description": "Tables with enough elbow room for parties of 6 and more.",
+       "collection_slug": "where-to-dine-with-a-crew-in-new-york"
+      },
+      {
+       "id": 879,
+       "type_id": 1,
+       "file_name": "award",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/award.svg",
+       "name": "New York\u2019s Critically Acclaimed Restaurants",
+       "short_name": "Critically Acclaimed",
+       "description": "The very deserving restaurants that have gotten awards, acclaims, or the critics\u2019 stamp of approval.",
+       "collection_slug": "the-award-winning-restaurants-of-new-york"
+      },
+      {
+       "id": 880,
+       "type_id": 1,
+       "file_name": "women",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/women.svg",
+       "name": "The Women of Food: New York",
+       "short_name": "Women-Operated",
+       "description": "The acclaimed, women-owned and operated restaurants that shape New York\u2019s food scene.",
+       "collection_slug": "the-women-of-food-new-york"
+      },
+      {
+       "id": 1148,
+       "type_id": 1,
+       "file_name": "dessert",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/dessert.svg",
+       "name": "Save Room for Dessert in New York",
+       "short_name": "Don\u2019t Skip Dessert",
+       "description": "From full-blown pastry programs to signature sweets, these are the places where ordering dessert is a non-negotiable.",
+       "collection_slug": "save-room-for-dessert-in-new-york"
+      },
+      {
+       "id": 1194,
+       "type_id": 1,
+       "file_name": "restaurateurpicks",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/restaurateurpicks.svg",
+       "name": "New York\u2019s 2025 Michelin Winners",
+       "short_name": "Michelin Winners",
+       "description": "From Michelin stars to Bib Gourmand, say hello to the 2025 class of Michelin honorees in New York.",
+       "collection_slug": "new-yorks-2024-michelin-winners"
+      },
+      {
+       "id": 888,
+       "type_id": 2,
+       "file_name": "book-tonight",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/book-tonight.svg",
+       "name": "Book Tonight",
+       "short_name": "Book Tonight",
+       "description": "Book these venues tonight.",
+       "collection_slug": "book-tonight"
+      },
+      {
+       "id": 889,
+       "type_id": 3,
+       "file_name": "climbing",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/climbing.svg",
+       "name": "Climbing",
+       "short_name": "Climbing",
+       "description": "You dine, the restaurant climbs. Climbing on Resy is the only data-driven list powered by your reservations. Consider it a curated guide by locals, for locals.",
+       "collection_slug": "climbing"
+      },
+      {
+       "id": 14,
+       "type_id": 10,
+       "file_name": "rga",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/rga.svg",
+       "name": "Global Dining Access",
+       "short_name": "Global Dining Access",
+       "description": "Global Dining Access by Resy gives eligible American Express\u00ae Card Members access to sought-after chefs and restaurants across the globe. To learn more, visit resy.com/globaldiningaccess.",
+       "collection_slug": "global-dining-access"
+      },
+      {
+       "id": 1031,
+       "type_id": 11,
+       "file_name": "events",
+       "image": "https://s3.amazonaws.com/resy.com/images/lists/events.svg",
+       "name": "Events",
+       "short_name": "Events",
+       "description": "A link to the events discovery page.",
+       "collection_slug": "events"
+      }
+     ],
+     "content": [
+      {
+       "attribution": null,
+       "body": "If you find yourself in FiDi, or New York, period, Crown Shy is a must. Within the walls of this art-deco skyscraper, you'll find the late James Kent's vision of New American dining, overdelivered every step of the way by a talented team of chefs. You only need to look at their pull-apart loaf, the creation of pastry chef Renata Ameni, \u2014 maybe the most talked-about bread of 2019. The wine list, Ameni\u2019s desserts, and the perfect roast chicken are also unforgettable.",
+       "display": {
+        "type": "text"
+       },
+       "icon": {
+        "url": "https://s3.amazonaws.com/resy.com/images/icons/heart.svg"
+       },
+       "locale": {
+        "language": "en-us"
+       },
+       "name": "why_we_like_it",
+       "title": null
+      }
+     ],
+     "allow_bypass_payment_method": 1,
+     "events": []
+    },
+    "templates": {
+     "788590": {
+      "is_paid": false,
+      "venue_share": null,
+      "restriction_id": null,
+      "payment_structure": null,
+      "cancellation_fee": null,
+      "secs_cancel_cut_off": null,
+      "time_cancel_cut_off": null,
+      "secs_change_cut_off": null,
+      "time_change_cut_off": null,
+      "large_party_size_cancel": null,
+      "large_party_cancellation_fee": null,
+      "large_party_secs_cancel_cut_off": null,
+      "large_party_time_cancel_cut_off": null,
+      "large_party_secs_change_cut_off": null,
+      "large_party_time_change_cut_off": null,
+      "deposit_fee": null,
+      "service_charge": null,
+      "service_charge_options": [],
+      "images": [
+       "https://image.resy.com/3/003/2/10726/311f3d7a03129ac6383f79da91bea8d3f252dcd2/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/cac8aeed948d887e36dbbbaea96f20cf8c66489a/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/7de49dd5c9c51ee636f2fda32c974ec61934e5c0/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/6a89d064c7d77091b0617e5db0f90e72d0f6a33e/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/e546bd99c7df02aa21cc9f29928cdae1fbb23dd0/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/21debfdb2eb607d6f003ab311d2848a730db73f7/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/73e1afb27b200276a0c26d4d03237cbe50099af1/jpg/640x360",
+       "https://image.resy.com/3/003/2/10726/7294cafe7609b0cfbb42a18d53820869cac4a94c/jpg/640x360"
+      ],
+      "raw_image_names": [
+       "311f3d7a03129ac6383f79da91bea8d3f252dcd2",
+       "cac8aeed948d887e36dbbbaea96f20cf8c66489a",
+       "7de49dd5c9c51ee636f2fda32c974ec61934e5c0",
+       "6a89d064c7d77091b0617e5db0f90e72d0f6a33e",
+       "e546bd99c7df02aa21cc9f29928cdae1fbb23dd0",
+       "21debfdb2eb607d6f003ab311d2848a730db73f7",
+       "73e1afb27b200276a0c26d4d03237cbe50099af1",
+       "7294cafe7609b0cfbb42a18d53820869cac4a94c"
+      ],
+      "image_dimensions": [
+       [
+        1600,
+        1200
+       ],
+       [
+        2041,
+        2046
+       ],
+       [
+        2047,
+        1100
+       ],
+       [
+        1600,
+        1069
+       ],
+       [
+        2047,
+        1326
+       ],
+       [
+        1600,
+        1067
+       ],
+       [
+        1292,
+        1600
+       ],
+       [
+        1600,
+        1200
+       ]
+      ],
+      "is_default": 1,
+      "is_event": 0,
+      "is_pickup": 0,
+      "pickup_highlight": 0,
+      "venue_id": 10726,
+      "reservation_config": {
+       "badge": null,
+       "type": "",
+       "secs_off_market": null,
+       "time_off_market": null
+      },
+      "turn_times": [
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 1,
+         "min": 1
+        }
+       },
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 2,
+         "min": 2
+        }
+       },
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 3,
+         "min": 3
+        }
+       },
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 4,
+         "min": 4
+        }
+       },
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": null,
+         "min": 5
+        }
+       }
+      ],
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "content": {
+       "en-us": {
+        "about": {
+         "attribution": null,
+         "body": "Crown Shy is the first solo project from the late Chef James Kent. Located on the ground floor of Art Deco masterpiece 70 Pine Street, the restaurant was awarded a Michelin star just six months after opening, as well as the highest score given by The Infatuation in 2019.\n\nLunch Service\nJoin us for lunch service starting October 9th Monday through Friday from 11:30 AM to 2:00 PM!\n\nChef's Family-Style Menu at The Nook\nAt Crown Shy's semi-private Nook area, we can accommodate 11-18 people maximum seated in the Nook. The restaurant would still be in service around you, but the Nook corner section would be dedicated to your group.\n\nWe can reserve the Nook for a large party either at 5:30/6 pm or at 8/8:30 pm, Sunday \u2013 Thursday evenings. We offer a family-style 4-course pre-fixe food menu for $145 per person, not including beverages and tax. All beverages are billed on consumption. There is an automatic 20% gratuity added for these bookings.\n\n\nLarge Parties \n\nReservations for parties of 8 guests or more will be served a prix fixe family-style menu for $145 per guest.\n\n\nReservations are available 28 days in advance to book, and look out for new reservations released every day at 10 am EST. ",
+         "enhanced_body": null,
+         "title": null
+        },
+        "need_to_know": {
+         "attribution": null,
+         "body": "Our bar has 14 seats that we exclusively use to accommodate walk-ins on a first-come, first-served basis. We reserve a portion of our dining room for walk-ins. ",
+         "enhanced_body": null,
+         "title": null
+        },
+        "why_we_like_it": {
+         "attribution": null,
+         "body": "If you find yourself in FiDi, or New York, period, Crown Shy is a must. Within the walls of this art-deco skyscraper, you'll find the late James Kent's vision of New American dining, overdelivered every step of the way by a talented team of chefs. You only need to look at their pull-apart loaf, the creation of pastry chef Renata Ameni, \u2014 maybe the most talked-about bread of 2019. The wine list, Ameni\u2019s desserts, and the perfect roast chicken are also unforgettable.",
+         "enhanced_body": null,
+         "title": null
+        }
+       }
+      },
+      "id": 788590,
+      "menu": {},
+      "name": "UPDATED_DEFAULT_TEMPLATE",
+      "item_ids": [],
+      "menu_ids": []
+     },
+     "3729877": {
+      "is_paid": true,
+      "venue_share": null,
+      "restriction_id": null,
+      "payment_structure": null,
+      "cancellation_fee": 25.0,
+      "secs_cancel_cut_off": 21600,
+      "time_cancel_cut_off": null,
+      "secs_change_cut_off": 21600,
+      "time_change_cut_off": null,
+      "large_party_size_cancel": null,
+      "large_party_cancellation_fee": null,
+      "large_party_secs_cancel_cut_off": null,
+      "large_party_time_cancel_cut_off": null,
+      "large_party_secs_change_cut_off": null,
+      "large_party_time_change_cut_off": null,
+      "deposit_fee": null,
+      "service_charge": null,
+      "service_charge_options": [],
+      "images": null,
+      "raw_image_names": null,
+      "image_dimensions": null,
+      "is_default": 0,
+      "is_event": 0,
+      "is_pickup": 0,
+      "pickup_highlight": 0,
+      "venue_id": 10726,
+      "reservation_config": {
+       "badge": null,
+       "type": "Dining Room",
+       "secs_off_market": 1800,
+       "time_off_market": null
+      },
+      "turn_times": [
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 1,
+         "min": 1
+        }
+       },
+       {
+        "secs_amount": 7200,
+        "size": {
+         "max": 2,
+         "min": 2
+        }
+       },
+       {
+        "secs_amount": 9000,
+        "size": {
+         "max": 4,
+         "min": 3
+        }
+       },
+       {
+        "secs_amount": 10800,
+        "size": {
+         "max": 6,
+         "min": 5
+        }
+       },
+       {
+        "secs_amount": 12600,
+        "size": {
+         "max": null,
+         "min": 7
+        }
+       }
+      ],
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "content": {
+       "en-us": {
+        "about": {
+         "attribution": null,
+         "body": "Reservations are available 28 days in advance to book, and lookout for new reservations releasing every day at 10 am EST.",
+         "enhanced_body": null,
+         "title": null
+        },
+        "need_to_know": {
+         "attribution": null,
+         "body": "Our bar has 14 seats that we exclusively use to accommodate walk-ins on a first come, first served basis. ",
+         "enhanced_body": null,
+         "title": null
+        },
+        "why_we_like_it": {
+         "attribution": null,
+         "body": "If you find yourself in FiDi, or New York, period, Crown Shy is a must. Within the walls of this art-deco skyscraper, you'll find the late James Kent's vision of New American dining, overdelivered every step of the way by a talented team of chefs. You only need to look at their pull-apart loaf, the creation of pastry chef Renata Ameni, \u2014 maybe the most talked-about bread of 2019. The wine list, Ameni\u2019s desserts, and the perfect roast chicken are also unforgettable.",
+         "enhanced_body": null,
+         "title": null
+        }
+       }
+      },
+      "id": 3729877,
+      "menu": {
+       "en-us": []
+      },
+      "name": "3729877",
+      "item_ids": [],
+      "menu_ids": []
+     },
+     "3729879": {
+      "is_paid": true,
+      "venue_share": null,
+      "restriction_id": null,
+      "payment_structure": null,
+      "cancellation_fee": 50.0,
+      "secs_cancel_cut_off": 21600,
+      "time_cancel_cut_off": null,
+      "secs_change_cut_off": 21600,
+      "time_change_cut_off": null,
+      "large_party_size_cancel": null,
+      "large_party_cancellation_fee": null,
+      "large_party_secs_cancel_cut_off": null,
+      "large_party_time_cancel_cut_off": null,
+      "large_party_secs_change_cut_off": null,
+      "large_party_time_change_cut_off": null,
+      "deposit_fee": null,
+      "service_charge": null,
+      "service_charge_options": [],
+      "images": null,
+      "raw_image_names": null,
+      "image_dimensions": null,
+      "is_default": 0,
+      "is_event": 0,
+      "is_pickup": 0,
+      "pickup_highlight": 0,
+      "venue_id": 10726,
+      "reservation_config": {
+       "badge": null,
+       "type": "Large Party",
+       "secs_off_market": 1800,
+       "time_off_market": null
+      },
+      "turn_times": [
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 1,
+         "min": 1
+        }
+       },
+       {
+        "secs_amount": 7200,
+        "size": {
+         "max": 2,
+         "min": 2
+        }
+       },
+       {
+        "secs_amount": 8100,
+        "size": {
+         "max": 3,
+         "min": 3
+        }
+       },
+       {
+        "secs_amount": 9000,
+        "size": {
+         "max": 4,
+         "min": 4
+        }
+       },
+       {
+        "secs_amount": 9900,
+        "size": {
+         "max": 5,
+         "min": 5
+        }
+       },
+       {
+        "secs_amount": 10800,
+        "size": {
+         "max": 6,
+         "min": 6
+        }
+       },
+       {
+        "secs_amount": 12600,
+        "size": {
+         "max": null,
+         "min": 7
+        }
+       }
+      ],
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "content": {
+       "en-us": {
+        "about": {
+         "attribution": null,
+         "body": "Reservations for parties of 8 guests or more will be served a prix fixe family-style menu for $145 per guest. Reservations are available 28 days in advance to book, and look out for new reservations released every day at 10 am EST.",
+         "enhanced_body": null,
+         "title": null
+        },
+        "need_to_know": {
+         "attribution": null,
+         "body": "Please know that this reservation is considered a large group reservation and we'll offer a prix fixe menu for $145 per person. \n\nOur bar has 14 seats that we exclusively use to accommodate walk-ins on a first come, first served basis. ",
+         "enhanced_body": null,
+         "title": null
+        },
+        "why_we_like_it": {
+         "attribution": null,
+         "body": "If you find yourself in FiDi, or New York, period, Crown Shy is a must. Within the walls of this art-deco skyscraper, you'll find the late James Kent's vision of New American dining, overdelivered every step of the way by a talented team of chefs. You only need to look at their pull-apart loaf, the creation of pastry chef Renata Ameni, \u2014 maybe the most talked-about bread of 2019. The wine list, Ameni\u2019s desserts, and the perfect roast chicken are also unforgettable.",
+         "enhanced_body": null,
+         "title": null
+        }
+       }
+      },
+      "id": 3729879,
+      "menu": {
+       "en-us": []
+      },
+      "name": "3729879",
+      "item_ids": [],
+      "menu_ids": []
+     },
+     "3882600": {
+      "is_paid": true,
+      "venue_share": null,
+      "restriction_id": null,
+      "payment_structure": null,
+      "cancellation_fee": 25.0,
+      "secs_cancel_cut_off": 21600,
+      "time_cancel_cut_off": null,
+      "secs_change_cut_off": 21600,
+      "time_change_cut_off": null,
+      "large_party_size_cancel": null,
+      "large_party_cancellation_fee": null,
+      "large_party_secs_cancel_cut_off": null,
+      "large_party_time_cancel_cut_off": null,
+      "large_party_secs_change_cut_off": null,
+      "large_party_time_change_cut_off": null,
+      "deposit_fee": null,
+      "service_charge": null,
+      "service_charge_options": [],
+      "images": null,
+      "raw_image_names": null,
+      "image_dimensions": null,
+      "is_default": 0,
+      "is_event": 0,
+      "is_pickup": 0,
+      "pickup_highlight": 0,
+      "venue_id": 10726,
+      "reservation_config": {
+       "badge": null,
+       "type": "",
+       "secs_off_market": 1800,
+       "time_off_market": null
+      },
+      "turn_times": [
+       {
+        "secs_amount": 3600,
+        "size": {
+         "max": 1,
+         "min": 1
+        }
+       },
+       {
+        "secs_amount": 4500,
+        "size": {
+         "max": 2,
+         "min": 2
+        }
+       },
+       {
+        "secs_amount": 5400,
+        "size": {
+         "max": 4,
+         "min": 3
+        }
+       },
+       {
+        "secs_amount": 6300,
+        "size": {
+         "max": 5,
+         "min": 5
+        }
+       },
+       {
+        "secs_amount": 7200,
+        "size": {
+         "max": null,
+         "min": 6
+        }
+       }
+      ],
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "content": {
+       "en-us": {
+        "about": {
+         "attribution": null,
+         "body": "Crown Shy is the first solo project from the late Chef James Kent. Located on the ground floor of Art Deco masterpiece 70 Pine Street, the restaurant was awarded a Michelin star just six months after opening, as well as the highest score given by The Infatuation in 2019.\n\nLunch Service\nJoin us for lunch service starting October 9th Monday through Friday from 11:30 AM to 2:00 PM!\n\nChef's Family-Style Menu at The Nook\nAt Crown Shy's semi-private Nook area, we can accommodate 11-18 people maximum seated in the Nook. The restaurant would still be in service around you, but the Nook corner section would be dedicated to your group.\n\nWe can reserve the Nook for a large party either at 5:30/6 pm or at 8/8:30 pm, Sunday \u2013 Thursday evenings. We offer a family-style 4-course pre-fixe food menu for $145 per person, not including beverages and tax. All beverages are billed on consumption. There is an automatic 20% gratuity added for these bookings.\n\n\nLarge Parties \n\nReservations for parties of 8 guests or more will be served a prix fixe family-style menu for $145 per guest.\n\n\nReservations are available 28 days in advance to book, and look out for new reservations released every day at 10 am EST. ",
+         "enhanced_body": null,
+         "title": null
+        },
+        "need_to_know": {
+         "attribution": null,
+         "body": "Our bar has 14 seats that we exclusively use to accommodate walk-ins on a first-come, first-served basis. We reserve a portion of our dining room for walk-ins. ",
+         "enhanced_body": null,
+         "title": null
+        },
+        "why_we_like_it": {
+         "attribution": null,
+         "body": "If you find yourself in FiDi, or New York, period, Crown Shy is a must. Within the walls of this art-deco skyscraper, you'll find the late James Kent's vision of New American dining, overdelivered every step of the way by a talented team of chefs. You only need to look at their pull-apart loaf, the creation of pastry chef Renata Ameni, \u2014 maybe the most talked-about bread of 2019. The wine list, Ameni\u2019s desserts, and the perfect roast chicken are also unforgettable.",
+         "enhanced_body": null,
+         "title": null
+        }
+       }
+      },
+      "id": 3882600,
+      "menu": {},
+      "name": "3882600",
+      "item_ids": [],
+      "menu_ids": []
+     }
+    },
+    "slots": [
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 647865,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/11:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 12:45:00",
+       "start": "2026-12-15 11:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797350400,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        503722
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 647865,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/11:45:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 13:00:00",
+       "start": "2026-12-15 11:45:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797351300,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        503722
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 774328,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/12:00:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 13:15:00",
+       "start": "2026-12-15 12:00:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797352200,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        610833
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 3,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 774328,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/12:15:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 13:30:00",
+       "start": "2026-12-15 12:15:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797353100,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        610833
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 3,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 774328,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/12:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 13:45:00",
+       "start": "2026-12-15 12:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797354000,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        610833
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 3,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 774328,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/12:45:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 14:00:00",
+       "start": "2026-12-15 12:45:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797354900,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        610833
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 3,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 774328,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/13:00:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 14:15:00",
+       "start": "2026-12-15 13:00:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797355800,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        610833
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 3,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 864278,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/13:15:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 14:30:00",
+       "start": "2026-12-15 13:15:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797356700,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        682220
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/13:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 14:45:00",
+       "start": "2026-12-15 13:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797357600,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 7,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3882600/3/2026-12-15/2026-12-15/13:45:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 15:00:00",
+       "start": "2026-12-15 13:45:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797358500,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 3124739,
+       "service": {
+        "type": {
+         "id": 3
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3882600
+      },
+      "time": {
+       "turn": {
+        "actual": 4500,
+        "estimated": 4500
+       }
+      },
+      "quantity": 7,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 780879,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/17:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 19:30:00",
+       "start": "2026-12-15 17:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797372000,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 1
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        616310
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 780879,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/17:45:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 19:45:00",
+       "start": "2026-12-15 17:45:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797372900,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 1
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        616310
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 780879,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/18:00:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 20:00:00",
+       "start": "2026-12-15 18:00:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797373800,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 1
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        616310
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 780879,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/18:15:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 20:15:00",
+       "start": "2026-12-15 18:15:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797374700,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 1
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        616310
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 780879,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/19:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 21:30:00",
+       "start": "2026-12-15 19:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797379200,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 1
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        616310
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 780879,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/19:45:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 21:45:00",
+       "start": "2026-12-15 19:45:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797380100,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 1
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        616310
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 5,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/20:00:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 22:00:00",
+       "start": "2026-12-15 20:00:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797381000,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 6,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/20:15:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 22:15:00",
+       "start": "2026-12-15 20:15:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797381900,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 10,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/20:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 22:30:00",
+       "start": "2026-12-15 20:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797382800,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 12,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/20:45:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 22:45:00",
+       "start": "2026-12-15 20:45:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797383700,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 12,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/21:00:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 23:00:00",
+       "start": "2026-12-15 21:00:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797384600,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 12,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/21:15:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 23:15:00",
+       "start": "2026-12-15 21:15:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797385500,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 13,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     },
+     {
+      "availability": {
+       "id": 3
+      },
+      "config": {
+       "id": 779936,
+       "custom_config_name": null,
+       "token": "rgs://resy/10726/3729877/2/2026-12-15/2026-12-15/21:30:00/2/Dining Room",
+       "type": "Dining Room",
+       "is_visible": false
+      },
+      "custom_config": {
+       "object_id": null,
+       "name": null
+      },
+      "date": {
+       "end": "2026-12-15 23:30:00",
+       "start": "2026-12-15 21:30:00"
+      },
+      "exclusive": {
+       "id": 0,
+       "is_eligible": true
+      },
+      "is_global_dining_access": false,
+      "floorplan": {
+       "id": 52609
+      },
+      "id": null,
+      "market": {
+       "date": {
+        "off": 1797386400,
+        "on": 1794927600
+       }
+      },
+      "meta": {
+       "size": {
+        "assumed": 2
+       },
+       "type": {
+        "id": 1
+       }
+      },
+      "lock": null,
+      "pacing": {
+       "beyond": false
+      },
+      "score": {
+       "total": 100.0
+      },
+      "shift": {
+       "id": 2726504,
+       "service": {
+        "type": {
+         "id": 2
+        }
+       },
+       "day": "2026-12-15"
+      },
+      "size": {
+       "max": 2,
+       "min": 2
+      },
+      "status": {
+       "id": 1
+      },
+      "table": {
+       "id": [
+        615533
+       ]
+      },
+      "template": {
+       "id": 3729877
+      },
+      "time": {
+       "turn": {
+        "actual": 7200,
+        "estimated": 7200
+       }
+      },
+      "quantity": 14,
+      "display_config": {
+       "color": {
+        "background": null,
+        "font": null
+       }
+      },
+      "reservation_config": {
+       "badge": null
+      },
+      "gdc_perk": null,
+      "has_add_ons": false,
+      "payment": {
+       "is_paid": true,
+       "is_add_on_required": false,
+       "cancellation_fee": 25.0,
+       "deposit_fee": null,
+       "service_charge": null,
+       "venue_share": null,
+       "payment_structure": null,
+       "secs_cancel_cut_off": 21600,
+       "time_cancel_cut_off": null,
+       "secs_change_cut_off": 21600,
+       "time_change_cut_off": null,
+       "service_charge_options": []
+      }
+     }
+    ],
+    "gating_errors": {},
+    "notifies": [],
+    "pickups": {
+     "slots": [],
+     "service_types": {}
+    }
+   }
+  ],
+  "meta": {
+   "offset": 1,
+   "limit": null
+  }
+ },
+ "platinum_night": null
+}
