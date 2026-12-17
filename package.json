@@ -4,11 +4,13 @@
   "description": "Tooling for the software factory's agent workflows only (.sandcastle/agent-workflows). The app itself is Python: see pyproject.toml.",
   "type": "module",
   "scripts": {
-    "factory:typecheck": "tsc -p .sandcastle/agent-workflows"
+    "factory:typecheck": "tsc -p .sandcastle/agent-workflows",
+    "cherry-pick": "ai-hero-cli cherry-pick --branch=live-run-through --upstream=https://github.com/ai-hero-dev/cohort-005-project.git"
   },
   "devDependencies": {
     "@ai-hero/sandcastle": "^0.14.0",
     "@types/node": "^22",
+    "ai-hero-cli": "0.13.0",
     "tsx": "^4.23.13",
     "typescript": "^5.9.3",
     "zod": "^3.25.36"
