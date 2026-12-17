@@ -1,12 +1,8 @@
 """Start-up: the hand-maintained restaurant list (#25 test 50)."""
 
-from pathlib import Path
-
 import pytest
 
 from nyc_michelin.restaurants import RestaurantListError, load_restaurants
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
 def write(tmp_path, text):
@@ -52,10 +48,8 @@ restaurants:
     assert casa_mono.phone == "212-253-2773"
 
 
-def test_the_shipped_restaurant_list_loads():
-    restaurants = load_restaurants(REPO_ROOT / "restaurants.yaml")
-
-    assert any(r.is_checked for r in restaurants)
+def test_the_shipped_restaurant_list_loads(shipped_restaurants):
+    assert any(r.is_checked for r in shipped_restaurants)
 
 
 @pytest.mark.parametrize(
