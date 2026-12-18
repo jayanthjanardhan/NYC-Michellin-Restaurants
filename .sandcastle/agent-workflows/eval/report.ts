@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { TraceResult } from "./case-run";
+import { totalTokens } from "./prices";
 import type { ReviewRecord } from "./review-run";
 import type { ImplementRecord } from "./run";
 import { type Cells, HEADLINES, headlines, type Metrics, type ScoreRow, describeRun, showValue } from "./scoreboard";
@@ -50,6 +51,17 @@ const readIf = (file: string): string | null => (fs.existsSync(file) ? fs.readFi
 
 const traced = (trace: TraceResult | undefined) => (trace === undefined || "error" in trace ? undefined : trace);
 
+const text = (sort: string, shown: string, className = "") =>
+  `<td data-sort="${esc(sort)}"${className ? ` class="${esc(className)}"` : ""}>${shown}</td>`;
+
+const num = (n: number | undefined, shown: (n: number) => string) =>
+  n === undefined ? `<td data-sort="">–</td>` : `<td data-sort="${n}">${esc(shown(n))}</td>`;
+
+const tokensOf = (r: AnyRecord): number | undefined => {
+  const t = traced(r.trace);
+  return t ? totalTokens(t.tokens) : undefined;
+};
+
 const resultOf = (r: AnyRecord): string => (r.outcome === "error" ? `error (${r.infra})` : r.outcome);
 
 export const renderReport = <R extends AnyRecord>({ row, current, previous, records, metricsOf }: ReportInput<R>): string => {
@@ -78,34 +90,37 @@ export const renderReport = <R extends AnyRecord>({ row, current, previous, reco
   const options = (values: readonly string[]) =>
     [...new Set(values)].sort().map((v) => `<option>${esc(v)}</option>`).join("");
 
+  // The case table's columns: each one's header, whether it sorts as a
+  // number, and its cell. One list, so a column can't come out of step.
+  const columns: { label: string; numeric: boolean; cell: (r: R) => string }[] = [
+    { label: "case", numeric: false, cell: (r) => text(r.caseId, `<a href="#case-${esc(r.caseId)}">${esc(r.caseId)}</a>`) },
+    { label: "result", numeric: false, cell: (r) => text(resultOf(r), esc(resultOf(r)), r.outcome) },
+    { label: "provenance", numeric: false, cell: (r) => text(r.provenance, esc(r.provenance)) },
+    { label: "kind", numeric: false, cell: (r) => text(r.kind, esc(r.kind)) },
+    { label: "dollars", numeric: true, cell: (r) => num(traced(r.trace)?.dollars, (n) => `$${n.toFixed(2)}`) },
+    { label: "tokens", numeric: true, cell: (r) => num(tokensOf(r), (n) => n.toLocaleString("en-US")) },
+    { label: "latency", numeric: true, cell: (r) => num(r.outcome === "error" ? undefined : r.timing.agentMs, (n) => `${(n / 1000).toFixed(0)}s`) },
+    { label: "turns", numeric: true, cell: (r) => num(traced(r.trace)?.turns, String) },
+    { label: "tool errors", numeric: true, cell: (r) => num(traced(r.trace)?.toolErrors, String) },
+    {
+      label: "Resy",
+      numeric: true,
+      cell: (r) => {
+        const n = r.resyViolations.length;
+        return `<td data-sort="${n}" class="${n > 0 ? "error" : ""}">${n > 0 ? `✗ ${n}` : "✓"}</td>`;
+      },
+    },
+  ];
   const caseRows = records
-    .map((r) => {
-      const t = traced(r.trace);
-      const agentMs = r.outcome === "error" ? undefined : r.timing.agentMs;
-      const tokens = t ? t.tokens.input + t.tokens.cacheWrite5m + t.tokens.cacheWrite1h + t.tokens.cacheRead + t.tokens.output : undefined;
-      const num = (n: number | undefined, shown: (n: number) => string) =>
-        n === undefined ? `<td data-sort="">–</td>` : `<td data-sort="${n}">${esc(shown(n))}</td>`;
-      return (
+    .map(
+      (r) =>
         `<tr data-provenance="${esc(r.provenance)}" data-kind="${esc(r.kind)}" data-result="${esc(r.outcome)}">` +
-        `<td data-sort="${esc(r.caseId)}"><a href="#case-${esc(r.caseId)}">${esc(r.caseId)}</a></td>` +
-        `<td data-sort="${esc(resultOf(r))}" class="${esc(r.outcome)}">${esc(resultOf(r))}</td>` +
-        `<td data-sort="${esc(r.provenance)}">${esc(r.provenance)}</td>` +
-        `<td data-sort="${esc(r.kind)}">${esc(r.kind)}</td>` +
-        num(t?.dollars, (n) => `$${n.toFixed(2)}`) +
-        num(tokens, (n) => n.toLocaleString("en-US")) +
-        num(agentMs, (n) => `${(n / 1000).toFixed(0)}s`) +
-        num(t?.turns, String) +
-        num(t?.toolErrors, String) +
-        `<td data-sort="${r.resyViolations.length}" class="${r.resyViolations.length > 0 ? "error" : ""}">${r.resyViolations.length > 0 ? `✗ ${r.resyViolations.length}` : "✓"}</td>` +
+        columns.map((c) => c.cell(r)).join("") +
         `</tr>`
-      );
-    })
+    )
     .join("");
-
-  const columns = ["case", "result", "provenance", "kind", "dollars", "tokens", "latency", "turns", "tool errors", "Resy"];
-  const numeric = new Set(["dollars", "tokens", "latency", "turns", "tool errors", "Resy"]);
   const header = columns
-    .map((c, i) => `<th><button type="button" data-col="${i}" data-numeric="${numeric.has(c)}">${esc(c)}</button></th>`)
+    .map((c, i) => `<th><button type="button" data-col="${i}" data-numeric="${c.numeric}">${esc(c.label)}</button></th>`)
     .join("");
 
   return `<!DOCTYPE html>
@@ -164,7 +179,14 @@ const drillDown = (r: AnyRecord): string => {
   if (r.outcome === "error") parts.push(`<p class="error">${esc(r.error)}</p>`);
   if (r.set === "implement") {
     parts.push(block("ticket", readIf(path.join(io, "ticket.md"))));
-    parts.push(block("the agent's diff", readIf(path.join(r.workspace, "change.diff"))));
+    const diff = readIf(path.join(r.workspace, "change.diff"));
+    parts.push(
+      diff === null
+        ? `<p class="sub">No diff: the case stopped before the agent's change was taken.</p>`
+        : diff === ""
+          ? `<p class="sub">The agent changed nothing.</p>`
+          : block("the agent's diff", diff)
+    );
     if (r.grade) {
       parts.push(
         `<p>hidden tests ${mark(r.grade.hiddenTests.passed)} · suite ${mark(r.grade.suite.passed)} · ruff ${mark(r.grade.lint.passed)}</p>`
@@ -182,7 +204,8 @@ const drillDown = (r: AnyRecord): string => {
     parts.push(block("the PR", readIf(path.join(r.workspace, "pr.patch"))));
     parts.push(block("the review's verdict", readIf(path.join(io, "review-verdict.md"))));
     if (r.verdict !== undefined) {
-      parts.push(`<p>verdict <strong>${esc(r.verdict)}</strong>, expected ${esc(r.expectedVerdict ?? "")} ${mark(r.verdictCorrect === true)}</p>`);
+      const expected = r.expectedVerdict === undefined ? "" : `, expected ${esc(r.expectedVerdict)} ${mark(r.verdictCorrect === true)}`;
+      parts.push(`<p>verdict <strong>${esc(r.verdict)}</strong>${expected}</p>`);
     }
     if (r.outcome !== "error") {
       const defects = r.defects

@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import { z } from "zod/v4";
 import type { TraceResult } from "./case-run";
+import { totalTokens } from "./prices";
 import type { EvalSet } from "./cases";
 import type { CaseFilter, FactoryVersion, InfraCounts } from "./controls";
 
@@ -150,7 +151,7 @@ export const costMetrics = (records: readonly Costed[]): Metrics => {
   const graded = records.flatMap((r) => (r.outcome === "error" ? [] : [{ trace: r.trace, agentMs: r.timing.agentMs }]));
   const traced = graded.flatMap((g) => ("error" in g.trace ? [] : [g.trace]));
   const dollars = traced.map((t) => t.dollars);
-  const tokens = traced.map((t) => t.tokens.input + t.tokens.cacheWrite5m + t.tokens.cacheWrite1h + t.tokens.cacheRead + t.tokens.output);
+  const tokens = traced.map((t) => totalTokens(t.tokens));
   const latency = graded.map((g) => g.agentMs);
   return {
     totalDollars: sum(dollars),
@@ -270,7 +271,7 @@ export const scoreRun = (file: string, row: ScoreRow, log: (line: string) => voi
   return recorded;
 };
 
-export const show = (kind: Headline["kind"], n: number): string => {
+const show = (kind: Headline["kind"], n: number): string => {
   switch (kind) {
     case "rate":
       return `${Math.round(n * 100)}%`;
