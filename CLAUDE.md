@@ -23,3 +23,7 @@ Commits run `.githooks/pre-commit`: `ruff check`, then the test suite, which mus
 ## Software factory
 
 Agents in GitHub Actions explore, build and review issues when you label them (`agent:explore`, `agent:implement`, `agent:review`, `agent:implement-spec`). See `docs/agents/software-factory.md`. `package.json` is for the factory's tooling only; the app is Python.
+
+## Factory evals
+
+`evals/` holds the offline eval of the factory (#48): its cases, hidden tests and reference solutions. Leave it untouched unless the ticket is about evals. `npm run eval -- run implement` runs it; `npm run eval:test` tests the harness. See `evals/README.md`.

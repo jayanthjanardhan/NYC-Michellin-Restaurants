@@ -5,7 +5,9 @@
   "type": "module",
   "scripts": {
     "factory:typecheck": "tsc -p .sandcastle/agent-workflows",
-    "cherry-pick": "ai-hero-cli cherry-pick --branch=live-run-through --upstream=https://github.com/ai-hero-dev/cohort-005-project.git"
+    "cherry-pick": "ai-hero-cli cherry-pick --branch=live-run-through --upstream=https://github.com/ai-hero-dev/cohort-005-project.git",
+    "eval": "tsx .sandcastle/agent-workflows/eval/cli.ts",
+    "eval:test": "tsx --test .sandcastle/agent-workflows/eval/*.test.ts"
   },
   "devDependencies": {
     "@ai-hero/sandcastle": "^0.14.0",

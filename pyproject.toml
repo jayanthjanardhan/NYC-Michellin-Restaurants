@@ -30,3 +30,5 @@ pythonpath = ["tests"]
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+# The factory's eval cases: hidden tests and reference solutions, not app code.
+extend-exclude = ["evals"]

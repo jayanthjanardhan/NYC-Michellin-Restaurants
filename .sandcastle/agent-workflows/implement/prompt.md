@@ -25,6 +25,8 @@ applies), GLOSSARY.md, and any ADR in docs/adr/ the ticket touches.
   pushes and opens the pull request.
 - Leave `.github/`, `.sandcastle/`, `package.json` and `package-lock.json`
   untouched.
+- Leave `evals/` untouched unless the ticket is about evals: it holds the
+  factory's eval cases, their hidden tests and reference solutions.
 
 Write {{IO_DIR}}/pr-body.md in the voice of the `pr` skill
 (.claude/skills/pr/SKILL.md): what the ticket asked for, what you built, what
