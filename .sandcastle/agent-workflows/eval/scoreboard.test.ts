@@ -86,6 +86,14 @@ describe("eval scoreboard", () => {
     assert.equal(readScoreboard(file).length, 4);
   });
 
+  test("a change too small to show reads as ±0, whatever its sign", () => {
+    const file = tmpFile();
+    recordRun(file, row("implement", { medianLatencyMs: 10_200, medianDollars: 1.234 }));
+    const { lines } = recordRun(file, row("implement", { medianLatencyMs: 10_100, medianDollars: 1.231 }));
+    assert.match(lines.join("\n"), /median agent time\s+10s\s+\(±0s\)/);
+    assert.match(lines.join("\n"), /median \$ per case\s+\$1\.23\s+\(±\$0\.00\)/);
+  });
+
   test("a metric one of the runs couldn't measure shows no change", () => {
     const file = tmpFile();
     recordRun(file, row("implement", { strictPass: null }));

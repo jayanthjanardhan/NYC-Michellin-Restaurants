@@ -29,6 +29,9 @@ export type Tokens = {
 
 export const NO_TOKENS: Tokens = { input: 0, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 0 };
 
+/** Every token, of every kind: what "tokens" means in a summary. */
+export const totalTokens = (t: Tokens): number => t.input + t.cacheWrite5m + t.cacheWrite1h + t.cacheRead + t.output;
+
 export const addTokens = (a: Tokens, b: Tokens): Tokens => ({
   input: a.input + b.input,
   cacheWrite5m: a.cacheWrite5m + b.cacheWrite5m,
