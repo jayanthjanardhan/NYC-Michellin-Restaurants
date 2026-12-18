@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import { must } from "./proc";
+import { touchedPaths } from "./cases";
+import { must, proc } from "./proc";
 
 export type Workspace = {
   /** The case's folder in the run: the clone, its io folder and its logs. */
@@ -36,10 +37,14 @@ export const createWorkspace = ({
   sourceRepo,
   baseCommit,
   root,
+  keepFromBase = [],
 }: {
   readonly sourceRepo: string;
   readonly baseCommit: string;
   readonly root: string;
+  /** Paths that stay as they are at the base commit even inside the factory's
+   *  context: the files a Review case's PR changes, so its patch applies. */
+  readonly keepFromBase?: readonly string[];
 }): Workspace => {
   const clone = path.join(root, "repo");
   const ioDir = path.join(root, "io");
@@ -57,6 +62,15 @@ export const createWorkspace = ({
     if (!fs.existsSync(from)) throw new Error(`The factory's ${rel} is missing from ${sourceRepo}`);
     fs.rmSync(path.join(clone, rel), { recursive: true, force: true });
     fs.cpSync(from, path.join(clone, rel), { recursive: true });
+  }
+  for (const kept of keepFromBase.filter((p) => FACTORY_CONTEXT.some((c) => p === c || p.startsWith(`${c}/`)))) {
+    const dest = path.join(clone, kept);
+    fs.rmSync(dest, { force: true });
+    const atBase = proc("git", ["-C", sourceRepo, "show", `${baseCommit}:${kept}`], { cwd: root });
+    if (atBase.code === 0) {
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, atBase.output);
+    }
   }
 
   const git = (...args: string[]) => must("git", args, { cwd: clone });
@@ -108,7 +122,12 @@ export const createReviewWorkspace = ({
   readonly root: string;
   readonly prPatch: string;
 }): ReviewWorkspace => {
-  const ws = createWorkspace({ sourceRepo, baseCommit, root });
+  const ws = createWorkspace({
+    sourceRepo,
+    baseCommit,
+    root,
+    keepFromBase: touchedPaths(fs.readFileSync(prPatch, "utf8")),
+  });
   const baseRef = "main";
   const branch = "pr";
   const origin = path.join(root, "origin.git");

@@ -7,6 +7,17 @@ import type { Workspace } from "./workspace";
 // What every set's run loop shares: the run folder, timing, traces, the Resy
 // log and the error message.
 
+/** What every record says about its case. */
+export type RecordBase<S extends EvalSet> = {
+  readonly caseId: string;
+  readonly set: S;
+  readonly provenance: "history" | "history+planted" | "synthetic";
+  readonly kind: string;
+  readonly baseCommit: string;
+  /** The case's folder in the run: clone, io folder, logs, sessions. */
+  readonly workspace: string;
+};
+
 /** A trace, or why it couldn't be read. A failed read never undoes a grade. */
 export type TraceResult = CaseTrace | { readonly error: string };
 

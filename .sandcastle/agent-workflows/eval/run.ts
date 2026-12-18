@@ -5,6 +5,7 @@ import { implementStage } from "../implement/stage";
 import {
   costLabel,
   errorMessage,
+  type RecordBase,
   resyLabel,
   resyViolations,
   startRun,
@@ -21,19 +22,9 @@ import { must } from "./proc";
 import { defaultProjectsDir } from "./trace";
 import { createWorkspace, type Workspace } from "./workspace";
 
-type RecordBase = {
-  readonly caseId: string;
-  readonly set: "implement";
-  readonly provenance: ImplementCase["provenance"];
-  readonly kind: string;
-  readonly baseCommit: string;
-  /** The case's folder in the run: clone, io folder, agent log. */
-  readonly workspace: string;
-};
-
 // A graded case carries its grade; an errored one carries only why it errored
 // (the harness or the agent run failed before grading). Nothing else exists.
-export type ImplementRecord = RecordBase &
+export type ImplementRecord = RecordBase<"implement"> &
   (
     | {
         /** Strict: `correct` and `meetsSpec` both. */
