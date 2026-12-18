@@ -3,7 +3,6 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, test } from "node:test";
-import { STAGE_MODEL } from "../shared/common";
 import {
   applyFilter,
   type CaseFilter,
@@ -14,8 +13,7 @@ import {
   UnknownCase,
 } from "./controls";
 import { type FakeTurn, fakeAgent, ioDirFromPrompt } from "./fake-agent";
-import { CHECKLIST, git, type ImplementFixture, makeImplementEvals, REPO } from "./fixture";
-import { JUDGE_MODEL } from "./judge";
+import { CHECKLIST, FAKE_MODELS, git, type ImplementFixture, makeImplementEvals, REPO } from "./fixture";
 import { must } from "./proc";
 import { runImplementSet } from "./run";
 
@@ -45,6 +43,7 @@ const runSet = async (
     log: () => {},
     projectsDir: path.join(evalsDir, "claude-projects"),
     filter,
+    models: FAKE_MODELS,
   });
 };
 
@@ -104,6 +103,8 @@ describe("eval run controls", () => {
     assert.deepEqual(ids({ smoke: false }), ["a", "b", "c", "d"]);
     assert.deepEqual(ids({ kind: ["board-ui"], provenance: ["history"] }), ["c"]);
     assert.throws(() => ids({ cases: ["a", "zz"] }), UnknownCase);
+    assert.throws(() => ids({ kind: ["board-ui", "bord-ui"] }), /No case has kind bord-ui/, "a typo is never dropped");
+    assert.throws(() => ids({ provenance: ["history", "history+planted", "synthetic"], kind: ["nope"] }), NoCasesMatch);
     assert.throws(() => ids({ kind: ["data-yaml"], smoke: true, provenance: ["synthetic"] }), NoCasesMatch);
   });
 
@@ -150,7 +151,7 @@ describe("eval run controls", () => {
     const { records, summary } = await runSet({ stamped: {} }, () => "true");
     const factory = records[0]?.factory;
     assert.equal(factory?.commit, git("rev-parse", "HEAD").trim());
-    assert.deepEqual(factory?.models, { stage: STAGE_MODEL, judge: JUDGE_MODEL });
+    assert.deepEqual(factory?.models, FAKE_MODELS, "the models the caller named with its agents");
     assert.deepEqual(summary.factory, factory);
   });
 

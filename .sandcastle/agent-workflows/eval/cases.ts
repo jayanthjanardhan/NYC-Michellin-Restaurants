@@ -14,10 +14,13 @@ import { errorMessage } from "./case-run";
 //
 // `checklist` is the spec, as yes/no items the judge answers about the
 // agent's change: what the ticket asks for that tests can't see.
+export const provenanceSchema = z.enum(["history", "history+planted", "synthetic"]);
+export type Provenance = z.infer<typeof provenanceSchema>;
+
 // What every case's case.json has, whatever its set.
 const caseBaseSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
-  provenance: z.enum(["history", "history+planted", "synthetic"]),
+  provenance: provenanceSchema,
   kind: z.string().min(1),
   baseCommit: z.string().regex(/^[0-9a-f]{7,40}$/),
   smoke: z.boolean().default(false),

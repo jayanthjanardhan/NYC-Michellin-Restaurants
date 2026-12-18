@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import type { Provenance } from "./cases";
 import { must } from "./proc";
 
 // What makes a run practical to start and trustworthy to read: which cases
@@ -13,7 +14,7 @@ export const CONCURRENCY = 4;
 /** Every filter given must match; within one, any value may. */
 export type CaseFilter = {
   readonly cases?: readonly string[];
-  readonly provenance?: readonly string[];
+  readonly provenance?: readonly Provenance[];
   readonly kind?: readonly string[];
   /** Only the cases flagged `smoke` in their case.json. */
   readonly smoke?: boolean;
@@ -39,6 +40,11 @@ export class NoCasesMatch extends Error {}
 export const applyFilter = <C extends Filterable>(cases: readonly C[], filter: CaseFilter = {}): C[] => {
   const unknown = (filter.cases ?? []).filter((id) => !cases.some((c) => c.id === id));
   if (unknown.length > 0) throw new UnknownCase(unknown);
+  // A value no case has is a typo or a stale name: say so, don't drop it.
+  for (const by of ["provenance", "kind"] as const) {
+    const missing = (filter[by] ?? []).filter((v) => !cases.some((c) => c[by] === v));
+    if (missing.length > 0) throw new NoCasesMatch(`No case has ${by} ${missing.join(", ")}`);
+  }
   const within = (values: readonly string[] | undefined, value: string) =>
     values === undefined || values.length === 0 || values.includes(value);
   const picked = cases.filter(
@@ -74,8 +80,10 @@ export const mapLimit = async <T, R>(
 
 /**
  * Why a case errored, when the agent's work isn't to blame: the API's rate or
- * usage limits, or the harness itself (setup, a crash, the judge). Infra
- * errors are counted apart and never enter a rate as a failure.
+ * usage limits, or the harness itself (setup, the judge). Infra errors are
+ * counted apart and never enter a rate as a failure. The agent's own failure
+ * (a crash, a non-zero exit, a timeout) is not one: that case is graded as
+ * the agent left it, and fails.
  */
 export type InfraError = "rate-limit" | "harness";
 
@@ -86,10 +94,29 @@ export const classifyError = (message: string): InfraError =>
 
 export type InfraCounts = { readonly rateLimit: number; readonly harness: number };
 
-export const countInfra = (records: readonly { readonly infra?: InfraError }[]): InfraCounts => ({
-  rateLimit: records.filter((r) => r.infra === "rate-limit").length,
-  harness: records.filter((r) => r.infra === "harness").length,
+export const countInfra = (records: readonly { readonly outcome: string; readonly infra?: InfraError }[]): InfraCounts => ({
+  rateLimit: records.filter((r) => r.outcome === "error" && r.infra === "rate-limit").length,
+  harness: records.filter((r) => r.outcome === "error" && r.infra === "harness").length,
 });
+
+export const describeInfra = (c: InfraCounts): string =>
+  `${c.rateLimit + c.harness} infra errors (${c.rateLimit} rate limit, ${c.harness} harness)`;
+
+/**
+ * Runs the agent's stage. Its own failure is returned, for the case to be
+ * graded as the agent left it; a rate limit is rethrown, as an infra error.
+ */
+export const agentStage = async <T>(
+  run: () => Promise<T>
+): Promise<{ readonly ok: T; readonly agentError?: undefined } | { readonly ok?: undefined; readonly agentError: string }> => {
+  try {
+    return { ok: await run() };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (classifyError(message) === "rate-limit") throw error;
+    return { agentError: message };
+  }
+};
 
 /** The factory a run measured: the working copy, uncommitted edits included. */
 export type FactoryVersion = {
@@ -108,18 +135,19 @@ export const factoryVersion = (
   models: FactoryVersion["models"]
 ): FactoryVersion => {
   const git = (...args: string[]) => must("git", args, { cwd: sourceRepo });
+  const commit = git("rev-parse", "HEAD").trim();
   const tracked = git("diff", "HEAD", "--binary", "--", ...FACTORY_PATHS);
   const untracked = git("ls-files", "--others", "--exclude-standard", "-z", "--", ...FACTORY_PATHS)
     .split("\0")
     .filter((f) => f !== "")
     .sort();
   if (tracked === "" && untracked.length === 0) {
-    return { commit: git("rev-parse", "HEAD").trim(), dirtyHash: null, models };
+    return { commit, dirtyHash: null, models };
   }
   const hash = createHash("sha256").update(tracked);
   for (const file of untracked) {
     hash.update(`\0${file}\0`);
     hash.update(fs.readFileSync(path.join(sourceRepo, file)));
   }
-  return { commit: git("rev-parse", "HEAD").trim(), dirtyHash: hash.digest("hex"), models };
+  return { commit, dirtyHash: hash.digest("hex"), models };
 };

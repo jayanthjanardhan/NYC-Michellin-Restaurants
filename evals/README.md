@@ -19,13 +19,13 @@ npm run eval -- run implement --case joo-ok-offline   # by id
 npm run eval -- run review --provenance synthetic --kind board-ui
 ```
 
-A case or filter that matches nothing is a usage error (exit 2).
+An unknown case, a provenance or kind no case has (a typo), or filters that match nothing are a usage error (exit 2).
 
 Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>.json` record per case, the run's `summary.json`, and a `cases/<case-id>/` folder with the case's clone, its `io/` folder, the agent's log, and the stage's and the judge's session files.
 
 Every record and summary carries the **factory version** it measured: the source repo's commit, a `dirtyHash` (sha256 of uncommitted changes under `.sandcastle/agent-workflows/`, `.claude/skills/` and `codingstandards.md`, null when there are none), and the stage and judge model IDs. Two runs with the same version measured the same factory.
 
-A case that errors is an **infra error**, `rate-limit` (the API's rate or usage limits, overloaded) or `harness` (setup, a crash, the judge). It never counts as a failure: it is left out of every rate it couldn't measure and counted apart in `summary.json`. A case whose judge failed still counts where its measurement is complete: correctness for Implement, verdict accuracy for Review.
+A case that errors is an **infra error**, `rate-limit` (the API's rate or usage limits, overloaded) or `harness` (setup, the judge). It never counts as a failure: it is left out of every rate it couldn't measure and counted apart in `summary.json`. The agent's own failure (a crash, a non-zero exit, a timeout) is not an infra error: the case is judged and graded as the agent left it, records `agentError`, and fails, as it would in the factory, where a crashed stage opens no PR. A case whose judge failed still counts where its measurement is complete: correctness for Implement, verdict accuracy for Review.
 
 ### Every case
 

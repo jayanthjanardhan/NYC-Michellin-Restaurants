@@ -1,7 +1,9 @@
 import * as path from "node:path";
 import { parseArgs } from "node:util";
-import { claudeAgent } from "../shared/common";
-import { judgeAgent } from "./judge";
+import { z } from "zod/v4";
+import { claudeAgent, STAGE_MODEL } from "../shared/common";
+import { provenanceSchema } from "./cases";
+import { JUDGE_MODEL, judgeAgent } from "./judge";
 import { must } from "./proc";
 import { runReviewSet } from "./review-run";
 import { runImplementSet } from "./run";
@@ -68,9 +70,14 @@ if (validating) {
     process.exit(valid === checks.length ? 0 : 1);
   });
 } else {
+  const provenance = z.array(provenanceSchema).optional().safeParse(values.provenance);
+  if (!provenance.success) {
+    console.error(`--provenance is one of ${provenanceSchema.options.join(", ")}\n${USAGE}`);
+    process.exit(2);
+  }
   const filter: CaseFilter = {
     cases: values.case,
-    provenance: values.provenance,
+    provenance: provenance.data,
     kind: values.kind,
     smoke: values.smoke,
   };
@@ -78,8 +85,9 @@ if (validating) {
     sourceRepo: repo,
     evalsDir,
     runsDir: path.resolve(values["runs-dir"] ?? path.join(evalsDir, "runs")),
-    agent: claudeAgent(),
+    agent: claudeAgent(STAGE_MODEL),
     judge: judgeAgent(),
+    models: { stage: STAGE_MODEL, judge: JUDGE_MODEL },
     filter,
   };
   await usageErrors(async () => {

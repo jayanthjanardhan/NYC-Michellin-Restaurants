@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { InvalidCase, loadImplementCases } from "./cases";
 import { type FakeTurn, fakeAgent, ioDirFromPrompt, sessionLines } from "./fake-agent";
 import { JUDGE_MODEL, judgeAgent } from "./judge";
-import { CHECKLIST, FIX, git, makeImplementEvals, REPO } from "./fixture";
+import { CHECKLIST, FAKE_MODELS, FIX, git, makeImplementEvals, REPO } from "./fixture";
 import { proc } from "./proc";
 import { type ImplementRecord, runImplementSet } from "./run";
 import { sessionDirFor } from "./trace";
@@ -63,6 +63,7 @@ const runRaw = async (script: Script, judgeScript: JudgeScript = judgeSaysYes): 
     judge: fakeAgent((prompt) => judgeScript({ prompt, projectsDir }), { name: "fake-judge" }),
     log: () => {},
     projectsDir,
+    models: FAKE_MODELS,
   });
   assert.equal(records.length, 1);
   const [record] = records;
@@ -87,6 +88,14 @@ describe("eval run implement", () => {
     assert.equal(record.meetsSpec, true);
     assert.equal(record.agentCommits.length, 1);
     assert.deepEqual(record.grade.hiddenTestFiles, ["tests/test_restaurant_list_2026.py"]);
+  });
+
+  test("an agent that crashes fails, even with a correct diff: its work is graded, not dropped as infra", async () => {
+    const record = await runRaw(({ patch }) => `git apply "${patch}"\n${commit}\necho "agent blew up" >&2\nexit 3`);
+    if (record.outcome !== "fail") throw new Error(`expected a fail: ${JSON.stringify(record)}`);
+    assert.ok(record.agentError, "the agent's failure is recorded");
+    assert.equal(record.agentCommits.length, 1, "its commits still count");
+    assert.equal(record.correct, true, "and are graded");
   });
 
   test("a diff that leaves the hidden tests failing is a fail", async () => {
@@ -170,7 +179,7 @@ describe("eval run implement", () => {
 
   test("a case whose agent crashes after trying Resy keeps the violation", async () => {
     const record = await runRaw(() => [`uv run --quiet python -c "import requests; requests.get('https://api.resy.com/')" || true`, "exit 3"].join("\n"));
-    assert.equal(record.outcome, "error");
+    assert.equal(record.outcome, "fail", "the agent's own crash is a fail, not an infra error");
     assert.deepEqual(record.resyViolations, ["api.resy.com"]);
   });
 
