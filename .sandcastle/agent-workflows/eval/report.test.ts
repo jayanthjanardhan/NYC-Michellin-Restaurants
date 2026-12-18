@@ -16,7 +16,7 @@ const commit = 'git add --all && git commit --quiet --no-verify -m "fake agent"'
 const verdict = (met: boolean) =>
   `<verdict>${JSON.stringify({ items: CHECKLIST.map((_, i) => ({ n: i + 1, met, reason: met ? "The diff does it." : "It doesn't." })) })}</verdict>`;
 
-const runSet = async (evalsDir: string, fixes: (caseId: string) => boolean) => {
+const runSet = async (evalsDir: string, fixes: (caseId: string) => boolean, judgeFailsOn = "") => {
   const patchOf = (id: string) => path.join(evalsDir, "implement", id, "reference.patch");
   const caseOf = (prompt: string) => {
     const match = /cases\/([^/]+)\/io\/ticket\.md/.exec(prompt);
@@ -31,7 +31,7 @@ const runSet = async (evalsDir: string, fixes: (caseId: string) => boolean) => {
       const id = caseOf(prompt);
       return fixes(id) ? `git apply "${patchOf(id)}"\n${commit}` : "true";
     }),
-    judge: fakeAgent(() => ({ result: verdict(true) }), { name: "fake-judge" }),
+    judge: fakeAgent((prompt) => ({ result: judgeFailsOn && prompt.includes(judgeFailsOn) ? "no verdict" : verdict(true) }), { name: "fake-judge" }),
     log: () => {},
     projectsDir: path.join(evalsDir, "claude-projects"),
     models: FAKE_MODELS,
@@ -136,6 +136,12 @@ describe("eval report", () => {
     assert.match(fixed, /diff --git a\/restaurants\.yaml/, "the agent's diff");
     assert.match(fixed, /hidden-test output[\s\S]*passed/, "the hidden-test output");
     assert.match(fixed, /Joo Ok is an Offline Restaurant, not a Resy one\.<\/strong><br><span class="reason">The diff does it\./, "each checklist item");
+  });
+
+  test("the header flags the cases whose judge failed", async () => {
+    const { html } = await runSet(makeImplementEvals(cases), () => false, "missed");
+    assert.match(html, /infra errors<\/dt><dd>1 \(0 rate limit, 0 harness, 1 judge\)/);
+    assert.match(html, /<p class="warning error">⚠ The judge failed on 1 case, left out of every score: missed\. Rerun with --case missed<\/p>/);
   });
 
   test("the case table sorts by each column and filters by provenance, kind and result", async () => {

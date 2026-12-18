@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import type { TraceResult } from "./case-run";
+import { flagJudgeFailures, infraTotal, judgeFailures } from "./controls";
 import { totalTokens } from "./prices";
 import type { ReviewRecord } from "./review-run";
 import type { ImplementRecord } from "./run";
@@ -141,8 +142,9 @@ export const renderReport = <R extends AnyRecord>({ row, current, previous, reco
     <div><dt>models</dt><dd>${esc(factory.models.stage)} · judge ${esc(factory.models.judge)}</dd></div>
     <div><dt>filters</dt><dd>${esc(row.filters)}</dd></div>
     <div><dt>cases</dt><dd>${row.cases} run, ${row.graded} graded</dd></div>
-    <div><dt>infra errors</dt><dd>${row.infra.rateLimit + row.infra.harness} (${row.infra.rateLimit} rate limit, ${row.infra.harness} harness)</dd></div>
+    <div><dt>infra errors</dt><dd>${infraTotal(row.infra)} (${row.infra.rateLimit} rate limit, ${row.infra.harness} harness, ${row.infra.judge} judge)</dd></div>
   </dl>
+  ${flagJudgeFailures(judgeFailures(records)).map((line) => `<p class="warning error">${esc(line)}</p>`).join("")}
   <p class="compared">${previous ? `Changes are since the last ${esc(set)} run: ${esc(describeRun(previous))}.` : `The first ${esc(set)} run on the scoreboard: nothing to compare with.`}</p>
 </header>
 <main>
