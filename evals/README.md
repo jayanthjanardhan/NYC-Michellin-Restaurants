@@ -15,7 +15,7 @@ Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>
 
 ### Every case
 
-1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them.
+1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them. A file a Review case's `pr.patch` changes stays at its base version, so the patch applies.
 2. Resy is blocked for every Python process in the case: `*.resy.com` lookups fail at once and are logged. The record lists them in `resyViolations`.
 3. Every session file the stage started (sub-agents included) is copied into `cases/<case-id>/sessions/`, the judge's into `judge-sessions/`. The record has, per session and per case: tokens (input, cache writes, cache reads, output), API-equivalent dollars from the dated price table in `.sandcastle/agent-workflows/eval/prices.ts`, turns, tool calls and tool errors. Setup, agent and judge time are recorded separately; agent time is the latency.
 
@@ -62,7 +62,7 @@ One folder per case, `evals/review/<id>/`:
 
 | File | What it is |
 |---|---|
-| `case.json` | `id`, `set: "review"`, `provenance`, `kind`, `baseCommit`, `defects`, optional `smoke` and `sources`. Each defect: `file`, `line` (on the new side of `pr.patch`, inside a hunk), `category` (`logic`, `standards`, `spec` or `docs`), `severity` (`high`, `medium` or `low`), `description`. No defects means a clean case. |
+| `case.json` | `id`, `set: "review"`, `provenance`, `kind`, `baseCommit`, `defects`, optional `smoke` and `sources`. Each defect: `file`, `line` (a line `pr.patch` adds or changes, numbered on the new side), `category` (`logic`, `standards`, `spec` or `docs`), `severity` (`high`, `medium` or `low`), `description`. No defects means a clean case. |
 | `ticket.md` | The PR's ticket or spec, as the review would read it. |
 | `pr.patch` | The PR's diff, applied with `git apply` at the base commit. |
 
