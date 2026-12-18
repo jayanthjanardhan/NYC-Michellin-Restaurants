@@ -65,7 +65,6 @@ class BoardRow:
     short_name: str
     name: str
     address: str
-    maps_url: str  # Google Maps on the restaurant
     stars: int
     cells: list[Cell]
 
@@ -77,7 +76,6 @@ class OfflineRow:
     short_name: str
     name: str
     address: str
-    maps_url: str  # Google Maps on the restaurant
     stars: int
     platform: str  # tock, opentable, sevenrooms, phone or unknown
     booking_url: str | None
@@ -153,7 +151,6 @@ def build_page(
             short_name=r.short_name,
             name=r.name,
             address=r.address,
-            maps_url=maps_link(r.name, r.address),
             stars=r.stars,
             platform=r.platform,
             booking_url=r.booking_url,
@@ -175,7 +172,6 @@ def build_page(
             short_name=r.short_name,
             name=r.name,
             address=r.address,
-            maps_url=maps_link(r.name, r.address),
             stars=r.stars,
             cells=[_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days],
         )

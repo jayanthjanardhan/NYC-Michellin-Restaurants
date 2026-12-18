@@ -90,6 +90,9 @@
   </section>
 
   {% set party = page.party_size %}
+  {% macro address_cell(r) -%}
+    <td class="address"><a href="{{ maps_link(r.name, r.address) }}" target="_blank" rel="noopener">{{ r.address }}</a></td>
+  {%- endmacro %}
   {% macro board_url(offset, cell=None) -%}
     {{ url_for("board", page=offset, party=party, cell=cell) }}
   {%- endmacro %}
@@ -134,7 +137,7 @@
       {% for row in page.rows %}
       <tr data-restaurant="{{ row.short_name }}">
         <th class="name">{{ row.name }} <span class="stars">{{ "★" * row.stars }}</span></th>
-        <td class="address"><a href="{{ row.maps_url }}" target="_blank" rel="noopener">{{ row.address }}</a></td>
+        {{ address_cell(row) }}
         {% for cell in row.cells %}
         <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
           {%- if cell.count -%}
@@ -147,7 +150,7 @@
       {% for o in page.offline_rows %}
       <tr class="offline" data-restaurant="{{ o.short_name }}">
         <th class="name">{{ o.name }} <span class="stars">{{ "★" * o.stars }}</span></th>
-        <td class="address"><a href="{{ o.maps_url }}" target="_blank" rel="noopener">{{ o.address }}</a></td>
+        {{ address_cell(o) }}
         <td colspan="{{ page.days | length }}">Not checked ({{ platform_names.get(o.platform, o.platform) }})
           {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in unchecked_booking_platforms %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
           {%- if o.phone %} &middot; &#9742; <a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% endif %}
