@@ -27,6 +27,7 @@ import {
   type InfraCounts,
   type InfraError,
 } from "./controls";
+import { costMetrics, describeFilter, recordRun } from "./scoreboard";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
 import { type DefectResult, type FlagResult, JUDGE_MODEL, judgeReview, type LeftComment } from "./judge";
 import { must } from "./proc";
@@ -109,6 +110,8 @@ export type RunReviewOptions = {
   readonly filter?: CaseFilter;
   /** The models the reviewer and the judge run on, for the factory stamp. */
   readonly models?: FactoryVersion["models"];
+  /** The committed CSV each run appends a row to. Default: <evalsDir>/scoreboard.csv. */
+  readonly scoreboard?: string;
 };
 
 // Runs the Review set's cases (all, or those the filter picks) once each,
@@ -126,10 +129,12 @@ export async function runReviewSet({
   projectsDir = defaultProjectsDir(),
   filter,
   models = { stage: STAGE_MODEL, judge: JUDGE_MODEL },
+  scoreboard = path.join(evalsDir, "scoreboard.csv"),
 }: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewSummary }> {
   const cases = applyFilter(loadReviewCases(evalsDir), filter);
   const factory = factoryVersion(sourceRepo, models);
-  const runDir = startRun(runsDir, "review", now());
+  const started = now();
+  const runDir = startRun(runsDir, "review", started);
   const records = await runCases(
     cases,
     (evalCase) => runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
@@ -138,6 +143,27 @@ export async function runReviewSet({
   const scores = { ...reviewScores(records), factory };
   writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
+  const graded = records.flatMap((r) => (r.outcome === "error" ? [] : [{ trace: r.trace, agentMs: r.timing.agentMs }]));
+  const recall = scores.recallByCategory;
+  const lines = recordRun(scoreboard, {
+    date: started.toISOString(),
+    set: "review",
+    filters: describeFilter(filter),
+    factory,
+    cases: records.length,
+    graded: scores.cases,
+    infra: scores.infra,
+    metrics: {
+      recallLogic: recall.logic.recall,
+      recallStandards: recall.standards.recall,
+      recallSpec: recall.spec.recall,
+      recallDocs: recall.docs.recall,
+      verdictAccuracy: scores.verdictAccuracy.rate,
+      falseAlarmsPerCleanCase: scores.falseAlarms.perCleanCase,
+      ...costMetrics(graded),
+    },
+  });
+  for (const line of lines) log(line);
   log(`Records in ${runDir}`);
   return { runDir, records, scores };
 }

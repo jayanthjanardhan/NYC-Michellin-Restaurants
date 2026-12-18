@@ -27,6 +27,12 @@ Every record and summary carries the **factory version** it measured: the source
 
 A case that errors is an **infra error**, `rate-limit` (the API's rate or usage limits, overloaded) or `harness` (setup, a crash, the judge). It never counts as a failure: it is left out of every rate it couldn't measure and counted apart in `summary.json`. A case whose judge failed still counts where its measurement is complete: correctness for Implement, verdict accuracy for Review.
 
+### The scoreboard
+
+Every run appends one row to `evals/scoreboard.csv`, which is committed: the trend line of the factory. A row holds the date, set, filters, factory version, case and infra-error counts, and every headline metric. For Implement that's strict pass, correct and meets spec. For Review it's recall per category, verdict accuracy and false alarms per clean case. Both sets add total and median dollars, tokens and agent time over graded cases, from the stage's sessions; the judge's cost isn't the factory's.
+
+At the end of a run, the terminal shows each headline metric and its change since the last run of the same set on the scoreboard. Implement and Review runs are never compared with each other. Commit the new row with the change it measured.
+
 ### Every case
 
 1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them. A file a Review case's `pr.patch` changes stays at its base version, so the patch applies.

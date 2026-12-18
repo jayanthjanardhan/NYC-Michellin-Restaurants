@@ -28,6 +28,7 @@ import {
   type InfraError,
 } from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
+import { costMetrics, describeFilter, recordRun } from "./scoreboard";
 import { gradeImplement, type ImplementGrade } from "./grade";
 import { type ChecklistResult, JUDGE_MODEL, judgeImplement } from "./judge";
 import { must } from "./proc";
@@ -100,6 +101,8 @@ export type RunImplementOptions = {
   readonly filter?: CaseFilter;
   /** The models the agent and the judge run on, for the factory stamp. */
   readonly models?: FactoryVersion["models"];
+  /** The committed CSV each run appends a row to. Default: <evalsDir>/scoreboard.csv. */
+  readonly scoreboard?: string;
 };
 
 export type Rate = { readonly n: number; readonly total: number; readonly rate: number | null };
@@ -133,10 +136,12 @@ export async function runImplementSet({
   projectsDir = defaultProjectsDir(),
   filter,
   models = { stage: STAGE_MODEL, judge: JUDGE_MODEL },
+  scoreboard = path.join(evalsDir, "scoreboard.csv"),
 }: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[]; summary: ImplementSummary }> {
   const cases = applyFilter(loadImplementCases(evalsDir), filter);
   const factory = factoryVersion(sourceRepo, models);
-  const runDir = startRun(runsDir, "implement", now());
+  const started = now();
+  const runDir = startRun(runsDir, "implement", started);
 
   const records = await runCases(
     cases,
@@ -152,6 +157,23 @@ export async function runImplementSet({
       (infra > 0 ? `, ${infra} infra errors (${summary.infra.rateLimit} rate limit, ${summary.infra.harness} harness)` : "") +
       `. Records in ${runDir}`
   );
+  const graded = records.flatMap((r) => (r.outcome === "error" ? [] : [{ trace: r.trace, agentMs: r.timing.agentMs }]));
+  const lines = recordRun(scoreboard, {
+    date: started.toISOString(),
+    set: "implement",
+    filters: describeFilter(filter),
+    factory,
+    cases: summary.cases,
+    graded: summary.graded,
+    infra: summary.infra,
+    metrics: {
+      strictPass: summary.rates.strictPass.rate,
+      correct: summary.rates.correct.rate,
+      meetsSpec: summary.rates.meetsSpec.rate,
+      ...costMetrics(graded),
+    },
+  });
+  for (const line of lines) log(line);
   return { runDir, records, summary };
 }
 
