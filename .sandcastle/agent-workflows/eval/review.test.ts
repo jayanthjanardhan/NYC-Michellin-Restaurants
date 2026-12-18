@@ -216,6 +216,10 @@ describe("eval run review", () => {
     assert.ok(record.judge?.error);
     assert.deepEqual(scores.verdictAccuracy, { correct: 1, total: 1, rate: 1 });
     assert.equal(scores.recallByCategory.logic.total, 0, "no reading, so no recall");
+    assert.equal(record.infra, "harness");
+    assert.deepEqual(scores.infra, { rateLimit: 0, harness: 1 });
+    assert.equal(record.factory.commit, git("rev-parse", "HEAD").trim());
+    assert.deepEqual(scores.factory, record.factory);
   });
 
   test("a PR that changes the factory's own context still applies, at its base version", async () => {

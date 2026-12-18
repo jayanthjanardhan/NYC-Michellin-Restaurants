@@ -2,21 +2,33 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as sandcastle from "@ai-hero/sandcastle";
 import { reviewStage } from "../review/stage";
+import { STAGE_MODEL } from "../shared/common";
 import {
   costLabel,
   errorMessage,
   type RecordBase,
   resyLabel,
   resyViolations,
+  runCases,
   startRun,
   type TraceResult,
   timed,
   timedAsync,
   traceOf,
-  writeRecord,
+  writeJson,
 } from "./case-run";
+import {
+  applyFilter,
+  type CaseFilter,
+  classifyError,
+  countInfra,
+  type FactoryVersion,
+  factoryVersion,
+  type InfraCounts,
+  type InfraError,
+} from "./controls";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
-import { type DefectResult, type FlagResult, judgeReview, type LeftComment } from "./judge";
+import { type DefectResult, type FlagResult, JUDGE_MODEL, judgeReview, type LeftComment } from "./judge";
 import { must } from "./proc";
 import { defaultProjectsDir } from "./trace";
 import { createReviewWorkspace, type ReviewWorkspace } from "./workspace";
@@ -46,6 +58,8 @@ export type ReviewRecord = RecordBase<"review"> &
     | {
         readonly outcome: "error";
         readonly error: string;
+        /** Not the reviewer's failure: never a failed case in any rate. */
+        readonly infra: InfraError;
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
         /** Present when the review finished before the error (e.g. the judge
@@ -64,6 +78,8 @@ export type ReviewScores = {
   /** Graded cases only: errored ones are counted, never scored. */
   readonly cases: number;
   readonly errors: number;
+  /** Every error is an infra error: what kind, counted apart from the rates. */
+  readonly infra: InfraCounts;
   readonly recallByCategory: Record<
     Defect["category"],
     { readonly found: number; readonly total: number; readonly recall: number | null }
@@ -78,6 +94,8 @@ export type ReviewScores = {
   readonly pendingConfirmation: { readonly caseId: string; readonly finding: string; readonly reason: string }[];
 };
 
+export type ReviewSummary = ReviewScores & { readonly factory: FactoryVersion };
+
 export type RunReviewOptions = {
   readonly sourceRepo: string;
   readonly evalsDir: string;
@@ -87,11 +105,16 @@ export type RunReviewOptions = {
   readonly log?: (line: string) => void;
   readonly now?: () => Date;
   readonly projectsDir?: string;
+  /** Which cases run. Default: all of them. */
+  readonly filter?: CaseFilter;
+  /** The models the reviewer and the judge run on, for the factory stamp. */
+  readonly models?: FactoryVersion["models"];
 };
 
-// Runs every case in the Review set once, one after another: the Review
-// stage on the case's PR, offline, then the judge on what it found. Writes a
-// record per case and the run's scores to summary.json.
+// Runs the Review set's cases (all, or those the filter picks) once each,
+// four at a time: the Review stage on the case's PR, offline, then the judge
+// on what it found. Writes a record per case and the run's scores to
+// summary.json.
 export async function runReviewSet({
   sourceRepo,
   evalsDir,
@@ -101,18 +124,19 @@ export async function runReviewSet({
   log = console.log,
   now = () => new Date(),
   projectsDir = defaultProjectsDir(),
-}: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewScores }> {
-  const cases = loadReviewCases(evalsDir);
+  filter,
+  models = { stage: STAGE_MODEL, judge: JUDGE_MODEL },
+}: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewSummary }> {
+  const cases = applyFilter(loadReviewCases(evalsDir), filter);
+  const factory = factoryVersion(sourceRepo, models);
   const runDir = startRun(runsDir, "review", now());
-  const records: ReviewRecord[] = [];
-  for (const evalCase of cases) {
-    const record = await runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir });
-    writeRecord(runDir, record);
-    log(describe(record));
-    records.push(record);
-  }
-  const scores = reviewScores(records);
-  fs.writeFileSync(path.join(runDir, "summary.json"), JSON.stringify(scores, null, 2));
+  const records = await runCases(
+    cases,
+    (evalCase) => runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
+    { runDir, log, describe }
+  );
+  const scores = { ...reviewScores(records), factory };
+  writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
   log(`Records in ${runDir}`);
   return { runDir, records, scores };
@@ -126,12 +150,14 @@ async function runReviewCase(
     agent,
     judge,
     projectsDir,
+    factory,
   }: {
     readonly sourceRepo: string;
     readonly runDir: string;
     readonly agent: sandcastle.AgentProvider;
     readonly judge: sandcastle.AgentProvider;
     readonly projectsDir: string;
+    readonly factory: FactoryVersion;
   }
 ): Promise<ReviewRecord> {
   const base = {
@@ -141,6 +167,7 @@ async function runReviewCase(
     kind: evalCase.kind,
     baseCommit: evalCase.baseCommit,
     workspace: path.join(runDir, "cases", evalCase.id),
+    factory,
   };
   let opened: ReviewWorkspace | undefined;
   try {
@@ -201,6 +228,7 @@ async function runReviewCase(
         ...base,
         outcome: "error",
         error: `The judge failed: ${reading.value.error}`,
+        infra: classifyError(reading.value.error),
         verdict,
         expectedVerdict,
         verdictCorrect,
@@ -232,6 +260,7 @@ async function runReviewCase(
       ...base,
       outcome: "error",
       error: errorMessage(error),
+      infra: classifyError(errorMessage(error)),
       trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
@@ -265,6 +294,7 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
   return {
     cases: graded.length,
     errors: records.length - graded.length,
+    infra: countInfra(records.map((r) => (r.outcome === "error" ? { infra: r.infra } : {}))),
     recallByCategory: {
       logic: recallOf(defects, "logic"),
       standards: recallOf(defects, "standards"),
@@ -282,7 +312,7 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
 const pct = (r: number | null) => (r === null ? "n/a" : `${Math.round(r * 100)}%`);
 
 const describeScores = (s: ReviewScores): string[] => [
-  `${s.cases} cases graded, ${s.errors} errored.`,
+  `${s.cases} cases graded, ${s.errors} infra errors (${s.infra.rateLimit} rate limit, ${s.infra.harness} harness).`,
   `Recall: ${DEFECT_CATEGORIES.map((c) => `${c} ${pct(s.recallByCategory[c].recall)} (${s.recallByCategory[c].found}/${s.recallByCategory[c].total})`).join(", ")}`,
   `Verdict accuracy: ${pct(s.verdictAccuracy.rate)} (${s.verdictAccuracy.correct}/${s.verdictAccuracy.total})`,
   `False alarms per clean case: ${s.falseAlarms.perCleanCase === null ? "n/a" : s.falseAlarms.perCleanCase.toFixed(2)} (${s.falseAlarms.invalidFlags} over ${s.falseAlarms.cleanCases})`,
@@ -292,7 +322,7 @@ const describeScores = (s: ReviewScores): string[] => [
 ];
 
 const describe = (record: ReviewRecord): string => {
-  if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
+  if (record.outcome === "error") return `ERROR ${record.caseId} (${record.infra}): ${record.error}`;
   const found = `found ${record.defects.filter((d) => d.found).length}/${record.defects.length}`;
   const verdict = `${record.verdict}${record.verdictCorrect ? " ✓" : " ✗"}`;
   const secs = (record.timing.agentMs / 1000).toFixed(0);

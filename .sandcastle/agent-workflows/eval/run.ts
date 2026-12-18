@@ -2,22 +2,34 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as sandcastle from "@ai-hero/sandcastle";
 import { implementStage } from "../implement/stage";
+import { STAGE_MODEL } from "../shared/common";
 import {
   costLabel,
   errorMessage,
   type RecordBase,
   resyLabel,
   resyViolations,
+  runCases,
   startRun,
   type TraceResult,
   timed,
   timedAsync,
   traceOf,
-  writeRecord,
+  writeJson,
 } from "./case-run";
+import {
+  applyFilter,
+  type CaseFilter,
+  classifyError,
+  countInfra,
+  type FactoryVersion,
+  factoryVersion,
+  type InfraCounts,
+  type InfraError,
+} from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
 import { gradeImplement, type ImplementGrade } from "./grade";
-import { type ChecklistResult, judgeImplement } from "./judge";
+import { type ChecklistResult, JUDGE_MODEL, judgeImplement } from "./judge";
 import { must } from "./proc";
 import { defaultProjectsDir } from "./trace";
 import { createWorkspace, type Workspace } from "./workspace";
@@ -45,6 +57,8 @@ export type ImplementRecord = RecordBase<"implement"> &
     | {
         readonly outcome: "error";
         readonly error: string;
+        /** Not the agent's failure: never a failed case in any rate. */
+        readonly infra: InfraError;
         /** Whatever the case got to: a failed case keeps its evidence. */
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
@@ -82,11 +96,32 @@ export type RunImplementOptions = {
   readonly now?: () => Date;
   /** Where Claude Code writes session files. Default: ~/.claude/projects. */
   readonly projectsDir?: string;
+  /** Which cases run. Default: all of them. */
+  readonly filter?: CaseFilter;
+  /** The models the agent and the judge run on, for the factory stamp. */
+  readonly models?: FactoryVersion["models"];
 };
 
-// Runs every case in the Implement set once, one after another, and grades
-// each. Writes one JSON record per case into the run folder and prints one
-// line per case.
+export type Rate = { readonly n: number; readonly total: number; readonly rate: number | null };
+
+export type ImplementSummary = {
+  readonly cases: number;
+  /** Cases with a grade and a spec verdict. */
+  readonly graded: number;
+  readonly infra: InfraCounts;
+  readonly rates: {
+    /** Correct and meets the spec, over graded cases. */
+    readonly strictPass: Rate;
+    /** Over every case whose tests ran, including those whose judge then failed. */
+    readonly correct: Rate;
+    readonly meetsSpec: Rate;
+  };
+  readonly factory: FactoryVersion;
+};
+
+// Runs the Implement set's cases (all, or those the filter picks) once each,
+// four at a time, and grades each. Writes one JSON record per case and
+// summary.json into the run folder, and prints one line per case.
 export async function runImplementSet({
   sourceRepo,
   evalsDir,
@@ -96,22 +131,47 @@ export async function runImplementSet({
   log = console.log,
   now = () => new Date(),
   projectsDir = defaultProjectsDir(),
-}: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[] }> {
-  const cases = loadImplementCases(evalsDir);
+  filter,
+  models = { stage: STAGE_MODEL, judge: JUDGE_MODEL },
+}: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[]; summary: ImplementSummary }> {
+  const cases = applyFilter(loadImplementCases(evalsDir), filter);
+  const factory = factoryVersion(sourceRepo, models);
   const runDir = startRun(runsDir, "implement", now());
 
-  const records: ImplementRecord[] = [];
-  for (const evalCase of cases) {
-    const record = await runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir });
-    writeRecord(runDir, record);
-    log(describe(record));
-    records.push(record);
-  }
-
-  const passed = records.filter((r) => r.outcome === "pass").length;
-  log(`${passed}/${records.length} passed. Records in ${runDir}`);
-  return { runDir, records };
+  const records = await runCases(
+    cases,
+    (evalCase) => runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
+    { runDir, log, describe }
+  );
+  const summary = implementSummary(records, factory);
+  writeJson(runDir, "summary.json", summary);
+  const { strictPass } = summary.rates;
+  const infra = summary.infra.rateLimit + summary.infra.harness;
+  log(
+    `${strictPass.n}/${strictPass.total} passed` +
+      (infra > 0 ? `, ${infra} infra errors (${summary.infra.rateLimit} rate limit, ${summary.infra.harness} harness)` : "") +
+      `. Records in ${runDir}`
+  );
+  return { runDir, records, summary };
 }
+
+const rateOf = (n: number, total: number): Rate => ({ n, total, rate: total === 0 ? null : n / total });
+
+export const implementSummary = (records: readonly ImplementRecord[], factory: FactoryVersion): ImplementSummary => {
+  const graded = records.filter((r) => r.outcome !== "error");
+  const tested = records.flatMap((r) => (r.correct === undefined ? [] : [r.correct]));
+  return {
+    cases: records.length,
+    graded: graded.length,
+    infra: countInfra(records.map((r) => (r.outcome === "error" ? { infra: r.infra } : {}))),
+    rates: {
+      strictPass: rateOf(graded.filter((r) => r.outcome === "pass").length, graded.length),
+      correct: rateOf(tested.filter((ok) => ok).length, tested.length),
+      meetsSpec: rateOf(graded.filter((r) => r.meetsSpec).length, graded.length),
+    },
+    factory,
+  };
+};
 
 async function runImplementCase(
   evalCase: ImplementCase,
@@ -121,12 +181,14 @@ async function runImplementCase(
     agent,
     judge,
     projectsDir,
+    factory,
   }: {
     readonly sourceRepo: string;
     readonly runDir: string;
     readonly agent: sandcastle.AgentProvider;
     readonly judge: sandcastle.AgentProvider;
     readonly projectsDir: string;
+    readonly factory: FactoryVersion;
   }
 ): Promise<ImplementRecord> {
   const base = {
@@ -136,6 +198,7 @@ async function runImplementCase(
     kind: evalCase.kind,
     baseCommit: evalCase.baseCommit,
     workspace: path.join(runDir, "cases", evalCase.id),
+    factory,
   };
   // Set once the workspace exists, so a failure after that keeps its evidence.
   let opened: Workspace | undefined;
@@ -190,6 +253,7 @@ async function runImplementCase(
         ...base,
         outcome: "error",
         error: `The judge failed: ${judged.value.error}`,
+        infra: classifyError(judged.value.error),
         correct,
         grade: grading.value,
         judge: { error: judged.value.error, trace: judgeTrace() },
@@ -216,6 +280,7 @@ async function runImplementCase(
       ...base,
       outcome: "error",
       error: errorMessage(error),
+      infra: classifyError(errorMessage(error)),
       trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
@@ -229,7 +294,7 @@ const changeOf = (ws: Workspace): string => {
 };
 
 const describe = (record: ImplementRecord): string => {
-  if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
+  if (record.outcome === "error") return `ERROR ${record.caseId} (${record.infra}): ${record.error}`;
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
   const { hiddenTests, suite, lint } = record.grade;
   const spec = `spec ${record.judge.checklist.filter((c) => c.met).length}/${record.judge.checklist.length}`;
