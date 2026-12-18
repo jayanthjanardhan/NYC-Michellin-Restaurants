@@ -1,0 +1,55 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { EvalSet } from "./cases";
+import { type CaseTrace, collectTrace } from "./trace";
+import type { Workspace } from "./workspace";
+
+// What every set's run loop shares: the run folder, timing, traces, the Resy
+// log and the error message.
+
+/** A trace, or why it couldn't be read. A failed read never undoes a grade. */
+export type TraceResult = CaseTrace | { readonly error: string };
+
+export const errorMessage = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error);
+
+/** A new, timestamped folder for one run of one set. */
+export const startRun = (runsDir: string, set: EvalSet, now: Date): string => {
+  const runDir = path.join(runsDir, `${now.toISOString().replace(/[:.]/g, "-")}-${set}`);
+  fs.mkdirSync(runDir, { recursive: true });
+  return runDir;
+};
+
+export const writeRecord = (runDir: string, record: { readonly caseId: string }) =>
+  fs.writeFileSync(path.join(runDir, `${record.caseId}.json`), JSON.stringify(record, null, 2));
+
+export const timed = <T>(f: () => T): { value: T; ms: number } => {
+  const start = Date.now();
+  const value = f();
+  return { value, ms: Date.now() - start };
+};
+
+export const timedAsync = async <T>(f: () => Promise<T>): Promise<{ value: T; ms: number }> => {
+  const start = Date.now();
+  const value = await f();
+  return { value, ms: Date.now() - start };
+};
+
+export const traceOf = (cwd: string, caseDir: string, projectsDir: string, folder: string): TraceResult => {
+  try {
+    return collectTrace({ projectsDir, cwd, caseDir, folder });
+  } catch (error) {
+    return { error: errorMessage(error) };
+  }
+};
+
+export const resyViolations = (ws: Workspace): string[] =>
+  fs.existsSync(ws.resyLog)
+    ? fs.readFileSync(ws.resyLog, "utf8").split("\n").filter((line) => line !== "")
+    : [];
+
+export const costLabel = (trace: TraceResult): string =>
+  "error" in trace ? "trace ✗" : `$${trace.dollars.toFixed(2)}`;
+
+export const resyLabel = (violations: readonly string[]): string =>
+  violations.length > 0 ? `  RESY ×${violations.length}` : "";

@@ -2,11 +2,22 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as sandcastle from "@ai-hero/sandcastle";
 import { implementStage } from "../implement/stage";
+import {
+  costLabel,
+  errorMessage,
+  resyLabel,
+  resyViolations,
+  startRun,
+  type TraceResult,
+  timed,
+  traceOf,
+  writeRecord,
+} from "./case-run";
 import { type ImplementCase, loadImplementCases } from "./cases";
 import { gradeImplement, type ImplementGrade } from "./grade";
 import { type ChecklistResult, judgeImplement } from "./judge";
 import { must } from "./proc";
-import { type CaseTrace, collectTrace, defaultProjectsDir } from "./trace";
+import { defaultProjectsDir } from "./trace";
 import { createWorkspace, type Workspace } from "./workspace";
 
 type RecordBase = {
@@ -35,7 +46,7 @@ export type ImplementRecord = RecordBase &
         readonly agentCommits: string[];
         readonly timing: Timing;
         /** What the agent's sessions cost and did, or why they couldn't be read. */
-        readonly trace: CaseTrace | { readonly error: string };
+        readonly trace: TraceResult;
         /** Every Resy host something in the case tried to reach. Empty is good. */
         readonly resyViolations: string[];
       }
@@ -43,7 +54,7 @@ export type ImplementRecord = RecordBase &
         readonly outcome: "error";
         readonly error: string;
         /** Whatever the case got to: a failed case keeps its evidence. */
-        readonly trace?: CaseTrace | { readonly error: string };
+        readonly trace?: TraceResult;
         readonly resyViolations: string[];
       }
   );
@@ -59,7 +70,7 @@ export type Timing = {
 export type JudgeRecord = {
   readonly checklist: ChecklistResult[];
   /** The judge's own cost, kept apart from the stage's. */
-  readonly trace: CaseTrace | { readonly error: string };
+  readonly trace: TraceResult;
 };
 
 export type RunImplementOptions = {
@@ -91,17 +102,12 @@ export async function runImplementSet({
   projectsDir = defaultProjectsDir(),
 }: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[] }> {
   const cases = loadImplementCases(evalsDir);
-  const stamp = now().toISOString().replace(/[:.]/g, "-");
-  const runDir = path.join(runsDir, `${stamp}-implement`);
-  fs.mkdirSync(runDir, { recursive: true });
+  const runDir = startRun(runsDir, "implement", now());
 
   const records: ImplementRecord[] = [];
   for (const evalCase of cases) {
     const record = await runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir });
-    fs.writeFileSync(
-      path.join(runDir, `${evalCase.id}.json`),
-      JSON.stringify(record, null, 2)
-    );
+    writeRecord(runDir, record);
     log(describe(record));
     records.push(record);
   }
@@ -194,18 +200,12 @@ async function runImplementCase(
     return {
       ...base,
       outcome: "error",
-      error: error instanceof Error ? error.message : String(error),
+      error: errorMessage(error),
       trace: opened ? traceOf(opened.clone, opened.root, projectsDir, "sessions") : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
   }
 }
-
-const timed = <T>(f: () => T): { value: T; ms: number } => {
-  const start = Date.now();
-  const value = f();
-  return { value, ms: Date.now() - start };
-};
 
 // The agent's change against the base, new files included.
 const changeOf = (ws: Workspace): string => {
@@ -213,32 +213,13 @@ const changeOf = (ws: Workspace): string => {
   return must("git", ["diff", ws.baseSha], { cwd: ws.clone });
 };
 
-// A trace that can't be read doesn't undo the grade: the record says why.
-const traceOf = (
-  cwd: string,
-  caseDir: string,
-  projectsDir: string,
-  folder: string
-): CaseTrace | { error: string } => {
-  try {
-    return collectTrace({ projectsDir, cwd, caseDir, folder });
-  } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
-  }
-};
-
-const resyViolations = (ws: Workspace): string[] =>
-  fs.existsSync(ws.resyLog)
-    ? fs.readFileSync(ws.resyLog, "utf8").split("\n").filter((line) => line !== "")
-    : [];
-
 const describe = (record: ImplementRecord): string => {
   if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
   const { hiddenTests, suite, lint } = record.grade;
   const spec = `spec ${record.judge.checklist.filter((c) => c.met).length}/${record.judge.checklist.length}`;
-  const cost = "error" in record.trace ? "trace ✗" : `$${record.trace.dollars.toFixed(2)}`;
-  const resy = record.resyViolations.length > 0 ? `  RESY ×${record.resyViolations.length}` : "";
+  const cost = costLabel(record.trace);
+  const resy = resyLabel(record.resyViolations);
   const secs = (record.timing.agentMs / 1000).toFixed(0);
   return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}  ${spec}  ${cost}  ${secs}s${resy}`;
 };

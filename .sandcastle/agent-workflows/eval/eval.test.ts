@@ -379,7 +379,7 @@ describe("the spec judge", () => {
       () => ({ result: verdict([true]) })
     );
     assert.equal(record.outcome, "error");
-    if (record.outcome === "error") assert.match(record.error, /checklist has 2/);
+    if (record.outcome === "error") assert.match(record.error, /checklist items 1; the case has 2/);
   });
 });
 
@@ -395,7 +395,7 @@ describe("the case store", () => {
 
   test("an evals folder with no Implement set stops the load", () => {
     const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
-    assert.throws(() => loadImplementCases(evalsDir), /No Implement set/);
+    assert.throws(() => loadImplementCases(evalsDir), /No implement set/);
     fs.mkdirSync(path.join(evalsDir, "implement"));
     assert.throws(() => loadImplementCases(evalsDir), /No cases in/);
   });
