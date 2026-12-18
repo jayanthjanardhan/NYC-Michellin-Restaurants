@@ -365,7 +365,8 @@ describe("the spec judge", () => {
     assert.equal(record.outcome, "error");
     if (record.outcome !== "error") return;
     assert.match(record.error, /The judge failed: .*answered .*1; the \w+ has 2/);
-    assert.equal(record.correct, true, "grading still ran");
+    assert.equal(record.correct, true, "grading still ran, for the record");
+    assert.equal(record.infra, "judge");
     assert.equal(record.grade?.hiddenTests.passed, true);
     assert.match(record.judge?.error ?? "", /has 2/);
   });
