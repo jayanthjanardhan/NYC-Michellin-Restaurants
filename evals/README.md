@@ -33,6 +33,8 @@ Every run appends one row to `evals/scoreboard.csv`, which is committed: the tre
 
 At the end of a run, the terminal shows each headline metric and its change since the last run of the same set on the scoreboard. Implement and Review runs are never compared with each other. Commit the new row with the change it measured.
 
+The row is written once every case has finished. A run that crashes partway writes no row. So does a run that finds `scoreboard.csv` with columns other than the current ones: the harness refuses to append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case.
+
 ### Every case
 
 1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them. A file a Review case's `pr.patch` changes stays at its base version, so the patch applies.
