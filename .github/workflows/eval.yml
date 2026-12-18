@@ -14,8 +14,8 @@ name: Eval — Run A Set On GitHub
 # WHAT IT LEAVES
 #   One artifact, eval-<set>-<run id>: the run folder (records, summary,
 #   report.html, sessions), the scoreboard and labels files the run updated,
-#   and the Resy DNS log. Nothing is committed: to keep the scoreboard row or
-#   labels, download them and commit them yourself.
+#   and what the Resy block saw. Nothing is committed: to keep the scoreboard
+#   row or labels, download them and commit them yourself.
 #
 # WHAT IT NEVER DOES
 #   It writes no issue, PR, comment or label, pushes nothing and starts no
@@ -23,14 +23,18 @@ name: Eval — Run A Set On GitHub
 #   other GitHub token. So it can't start the factory either.
 #
 # RESY
-#   Resy is unreachable for every process on the runner while the eval runs:
-#   block-resy.sh puts a local DNS resolver in front that answers 0.0.0.0 for
-#   resy.com and everything under it, then checks the block from getent,
-#   Python, Node and curl, and stops the run if any check fails. Every lookup
-#   of a Resy name is logged and shipped in the artifact.
+#   Resy is unreachable for every process on the runner while the eval runs.
+#   block-resy.sh blocks it twice: a local DNS resolver answers 0.0.0.0 for
+#   resy.com and every name under it, and logs every lookup; and the firewall
+#   resets any outbound HTTP or TLS connection that names Resy, however it
+#   found the address. Then it checks both layers and stops the run if any
+#   check fails. After the eval, the lookups and the stopped packets go in the
+#   artifact, and a warning says if there were any.
 #
 #   The same script runs on its own, no eval and no secrets, on any pull
-#   request that changes it or this file: the check that the block works.
+#   request that changes it or this file. A workflow_dispatch workflow can't
+#   run before it is on the default branch, so this is how a change to the
+#   block is tested on a real runner before it merges.
 #
 # WHAT IT NEEDS
 #   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's and the judge's auth token.
@@ -142,13 +146,18 @@ jobs:
           echo "npm run eval -- ${args[*]}"
           npm run eval -- "${args[@]}"
 
-      - name: Collect the Resy lookups
+      - name: Report what the Resy block saw
         if: always()
         run: |
+          set -euo pipefail
           mkdir -p evals/runs
-          .sandcastle/agent-workflows/eval/block-resy.sh resy-queries > evals/runs/resy-dns-queries.log
-          if [ -s evals/runs/resy-dns-queries.log ]; then
-            echo "::warning::Something on the runner looked up Resy $(wc -l < evals/runs/resy-dns-queries.log) times; every lookup was answered 0.0.0.0. See resy-dns-queries.log in the artifact."
+          block=.sandcastle/agent-workflows/eval/block-resy.sh
+          "$block" lookups > evals/runs/resy-lookups.log
+          lookups=$(wc -l < evals/runs/resy-lookups.log)
+          packets=$("$block" blocked-packets)
+          echo "Resy lookups: $lookups; packets stopped: $packets" | tee evals/runs/resy-block.txt
+          if [ "$lookups" -gt 0 ] || [ "$packets" -gt 0 ]; then
+            echo "::warning::Something in the eval tried to reach Resy: $lookups lookups (each answered 0.0.0.0), $packets packets stopped. See resy-lookups.log in the artifact."
           fi
 
       - name: Upload the run
