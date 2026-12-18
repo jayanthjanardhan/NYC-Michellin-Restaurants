@@ -1,0 +1,290 @@
+import * as fs from "node:fs";
+import * as path from "node:path";
+import type { TraceResult } from "./case-run";
+import type { ReviewRecord } from "./review-run";
+import type { ImplementRecord } from "./run";
+import { type Cells, HEADLINES, headlines, type Metrics, type ScoreRow, describeRun, showValue } from "./scoreboard";
+
+// One report.html per run: the owner opens it in a browser, offline. Every
+// part is rendered here, into static HTML; the small inline script only sorts
+// and filters the case table. The run's records are embedded as JSON too, so
+// the report carries its own data.
+
+export const REPORT_FILE = "report.html";
+
+type AnyRecord = ImplementRecord | ReviewRecord;
+
+export type ReportInput<R extends AnyRecord> = {
+  readonly runDir: string;
+  readonly row: ScoreRow;
+  /** The run's scoreboard row, and the previous one of its set. */
+  readonly current: Cells;
+  readonly previous: Cells | undefined;
+  readonly records: readonly R[];
+  /** The set's headline metrics over any group of its records. */
+  readonly metricsOf: (records: readonly R[]) => Metrics;
+};
+
+/** Writes report.html into the run folder and returns its path. */
+export const writeReport = <R extends AnyRecord>(input: ReportInput<R>): string => {
+  const file = path.join(input.runDir, REPORT_FILE);
+  fs.writeFileSync(file, renderReport(input));
+  return file;
+};
+
+/** The records a report embeds, as it embeds them. */
+export const embeddedRecords = (html: string): unknown => {
+  const match = /<script type="application\/json" id="eval-records">([\s\S]*?)<\/script>/.exec(html);
+  if (!match?.[1]) throw new Error("The report embeds no records");
+  return JSON.parse(match[1]);
+};
+
+const esc = (s: string): string =>
+  s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
+
+/** JSON that can sit inside a <script> element. */
+const scriptJson = (value: unknown): string =>
+  JSON.stringify(value).replaceAll("<", "\\u003c").replaceAll("\u2028", "\\u2028").replaceAll("\u2029", "\\u2029");
+
+const readIf = (file: string): string | null => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null);
+
+const traced = (trace: TraceResult | undefined) => (trace === undefined || "error" in trace ? undefined : trace);
+
+const resultOf = (r: AnyRecord): string => (r.outcome === "error" ? `error (${r.infra})` : r.outcome);
+
+export const renderReport = <R extends AnyRecord>({ row, current, previous, records, metricsOf }: ReportInput<R>): string => {
+  const { set, factory } = row;
+  const tiles = headlines(set, current, previous)
+    .map(
+      (h) => `<div class="tile"><div class="label">${esc(h.label)}</div><div class="value">${esc(h.value)}</div>` +
+        `<div class="change">${h.change === null ? "first run" : esc(h.change)}</div></div>`
+    )
+    .join("");
+
+  const breakdown = (by: "provenance" | "kind") => {
+    const groups = [...new Set(records.map((r) => r[by]))].sort();
+    const head = HEADLINES[set].map((h) => `<th>${esc(h.label)}</th>`).join("");
+    const rows = groups
+      .map((group) => {
+        const inGroup = records.filter((r) => r[by] === group);
+        const metrics = metricsOf(inGroup);
+        const cells = HEADLINES[set].map((h) => `<td>${esc(showValue(h.kind, metrics[h.metric]))}</td>`).join("");
+        return `<tr><th scope="row">${esc(group)}</th><td>${inGroup.length}</td>${cells}</tr>`;
+      })
+      .join("");
+    return `<h3>By ${by}</h3><div class="scroll"><table class="breakdown"><thead><tr><th>${by}</th><th>cases</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  };
+
+  const options = (values: readonly string[]) =>
+    [...new Set(values)].sort().map((v) => `<option>${esc(v)}</option>`).join("");
+
+  const caseRows = records
+    .map((r) => {
+      const t = traced(r.trace);
+      const agentMs = r.outcome === "error" ? undefined : r.timing.agentMs;
+      const tokens = t ? t.tokens.input + t.tokens.cacheWrite5m + t.tokens.cacheWrite1h + t.tokens.cacheRead + t.tokens.output : undefined;
+      const num = (n: number | undefined, shown: (n: number) => string) =>
+        n === undefined ? `<td data-sort="">–</td>` : `<td data-sort="${n}">${esc(shown(n))}</td>`;
+      return (
+        `<tr data-provenance="${esc(r.provenance)}" data-kind="${esc(r.kind)}" data-result="${esc(r.outcome)}">` +
+        `<td data-sort="${esc(r.caseId)}"><a href="#case-${esc(r.caseId)}">${esc(r.caseId)}</a></td>` +
+        `<td data-sort="${esc(resultOf(r))}" class="${esc(r.outcome)}">${esc(resultOf(r))}</td>` +
+        `<td data-sort="${esc(r.provenance)}">${esc(r.provenance)}</td>` +
+        `<td data-sort="${esc(r.kind)}">${esc(r.kind)}</td>` +
+        num(t?.dollars, (n) => `$${n.toFixed(2)}`) +
+        num(tokens, (n) => n.toLocaleString("en-US")) +
+        num(agentMs, (n) => `${(n / 1000).toFixed(0)}s`) +
+        num(t?.turns, String) +
+        num(t?.toolErrors, String) +
+        `<td data-sort="${r.resyViolations.length}" class="${r.resyViolations.length > 0 ? "error" : ""}">${r.resyViolations.length > 0 ? `✗ ${r.resyViolations.length}` : "✓"}</td>` +
+        `</tr>`
+      );
+    })
+    .join("");
+
+  const columns = ["case", "result", "provenance", "kind", "dollars", "tokens", "latency", "turns", "tool errors", "Resy"];
+  const numeric = new Set(["dollars", "tokens", "latency", "turns", "tool errors", "Resy"]);
+  const header = columns
+    .map((c, i) => `<th><button type="button" data-col="${i}" data-numeric="${numeric.has(c)}">${esc(c)}</button></th>`)
+    .join("");
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(`${set} eval · ${row.date}`)}</title>
+<style>${CSS}</style>
+</head>
+<body>
+<header>
+  <h1>${esc(set === "implement" ? "Implement" : "Review")} eval</h1>
+  <dl class="meta">
+    <div><dt>date</dt><dd>${esc(row.date)}</dd></div>
+    <div><dt>commit</dt><dd><code>${esc(factory.commit.slice(0, 12))}</code></dd></div>
+    <div><dt>uncommitted</dt><dd>${factory.dirtyHash ? `<code>${esc(factory.dirtyHash.slice(0, 12))}</code>` : "none"}</dd></div>
+    <div><dt>models</dt><dd>${esc(factory.models.stage)} · judge ${esc(factory.models.judge)}</dd></div>
+    <div><dt>filters</dt><dd>${esc(row.filters)}</dd></div>
+    <div><dt>cases</dt><dd>${row.cases} run, ${row.graded} graded</dd></div>
+    <div><dt>infra errors</dt><dd>${row.infra.rateLimit + row.infra.harness} (${row.infra.rateLimit} rate limit, ${row.infra.harness} harness)</dd></div>
+  </dl>
+  <p class="compared">${previous ? `Changes are since the last ${esc(set)} run: ${esc(describeRun(previous))}.` : `The first ${esc(set)} run on the scoreboard: nothing to compare with.`}</p>
+</header>
+<main>
+<section><h2>Headlines</h2><div class="tiles">${tiles}</div></section>
+<section><h2>Breakdowns</h2>${breakdown("provenance")}${breakdown("kind")}</section>
+<section>
+  <h2>Cases</h2>
+  <div class="filters">
+    <label>provenance <select data-filter="provenance"><option value="">all</option>${options(records.map((r) => r.provenance))}</select></label>
+    <label>kind <select data-filter="kind"><option value="">all</option>${options(records.map((r) => r.kind))}</select></label>
+    <label>result <select data-filter="result"><option value="">all</option>${options(records.map((r) => r.outcome))}</select></label>
+  </div>
+  <div class="scroll"><table id="cases"><thead><tr>${header}</tr></thead><tbody>${caseRows}</tbody></table></div>
+</section>
+<section><h2>Each case</h2>${records.map(drillDown).join("")}</section>
+</main>
+<script type="application/json" id="eval-records">${scriptJson(records)}</script>
+<script>${SCRIPT}</script>
+</body>
+</html>
+`;
+};
+
+const block = (title: string, text: string | null, open = false): string =>
+  text === null || text === ""
+    ? ""
+    : `<details${open ? " open" : ""}><summary>${esc(title)}</summary><pre>${esc(text)}</pre></details>`;
+
+const mark = (ok: boolean) => (ok ? `<span class="pass">✓</span>` : `<span class="fail">✗</span>`);
+
+const drillDown = (r: AnyRecord): string => {
+  const io = path.join(r.workspace, "io");
+  const parts: string[] = [];
+  if (r.outcome === "error") parts.push(`<p class="error">${esc(r.error)}</p>`);
+  if (r.set === "implement") {
+    parts.push(block("ticket", readIf(path.join(io, "ticket.md"))));
+    parts.push(block("the agent's diff", readIf(path.join(r.workspace, "change.diff"))));
+    if (r.grade) {
+      parts.push(
+        `<p>hidden tests ${mark(r.grade.hiddenTests.passed)} · suite ${mark(r.grade.suite.passed)} · ruff ${mark(r.grade.lint.passed)}</p>`
+      );
+      parts.push(block("hidden-test output", r.grade.hiddenTests.output));
+    }
+    if (r.outcome !== "error") {
+      const items = r.judge.checklist
+        .map((c) => `<li>${mark(c.met)} <strong>${esc(c.item)}</strong><br><span class="reason">${esc(c.reason)}</span></li>`)
+        .join("");
+      parts.push(`<h4>Spec checklist</h4><ul class="checklist">${items}</ul>`);
+    }
+  } else {
+    parts.push(block("the PR's spec", readIf(path.join(io, "review-spec.md"))));
+    parts.push(block("the PR", readIf(path.join(r.workspace, "pr.patch"))));
+    parts.push(block("the review's verdict", readIf(path.join(io, "review-verdict.md"))));
+    if (r.verdict !== undefined) {
+      parts.push(`<p>verdict <strong>${esc(r.verdict)}</strong>, expected ${esc(r.expectedVerdict ?? "")} ${mark(r.verdictCorrect === true)}</p>`);
+    }
+    if (r.outcome !== "error") {
+      const defects = r.defects
+        .map(
+          (d) =>
+            `<li>${d.found ? `<span class="pass">found</span>` : `<span class="fail">missed</span>`} ` +
+            `<code>${esc(d.file)}:${d.line}</code> ${esc(d.category)}, ${esc(d.severity)}: ${esc(d.description)}` +
+            (d.matchedComment
+              ? `<blockquote><code>${esc(d.matchedComment.path)}:${d.matchedComment.line}</code> ${esc(d.matchedComment.body)}</blockquote>`
+              : "") +
+            `<br><span class="reason">${esc(d.reason)}</span></li>`
+        )
+        .join("");
+      if (defects !== "") parts.push(`<h4>Known defects</h4><ul class="checklist">${defects}</ul>`);
+      const flags = r.flags
+        .map((f) => `<li>${f.valid ? `<span class="fail">valid</span>` : `<span class="pass">false alarm</span>`} ${esc(f.finding)}<br><span class="reason">${esc(f.reason)}</span></li>`)
+        .join("");
+      if (flags !== "") parts.push(`<h4>The review's findings on a clean case</h4><ul class="checklist">${flags}</ul>`);
+    }
+  }
+  return `<article id="case-${esc(r.caseId)}"><h3>${esc(r.caseId)} <span class="${esc(r.outcome)}">${esc(resultOf(r))}</span></h3>` +
+    `<p class="sub">${esc(r.provenance)} · ${esc(r.kind)} · base <code>${esc(r.baseCommit.slice(0, 7))}</code></p>${parts.join("")}</article>`;
+};
+
+const CSS = `
+:root { color-scheme: light dark; --fg: #1d1d1f; --muted: #6e6e73; --bg: #fff; --panel: #f5f5f7; --line: #d2d2d7; --pass: #1a7f37; --fail: #c62828; --accent: #0b57d0; }
+@media (prefers-color-scheme: dark) { :root { --fg: #f5f5f7; --muted: #a1a1a6; --bg: #161617; --panel: #222224; --line: #3a3a3c; --pass: #4ac26b; --fail: #ff6b6b; --accent: #7cacf8; } }
+* { box-sizing: border-box; }
+body { margin: 0; font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+header, main { max-width: 1200px; margin: 0 auto; padding: 0 24px; }
+header { padding-top: 24px; }
+h1 { margin: 0 0 12px; font-size: 24px; }
+h2 { margin: 32px 0 12px; font-size: 18px; }
+h3 { font-size: 15px; margin: 20px 0 8px; }
+h4 { font-size: 13px; margin: 16px 0 6px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.meta { display: flex; flex-wrap: wrap; gap: 8px 24px; margin: 0; }
+.meta div { display: flex; gap: 6px; }
+.meta dt { color: var(--muted); }
+.meta dd { margin: 0; }
+.compared, .sub, .reason { color: var(--muted); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px; }
+.tile { background: var(--panel); border-radius: 10px; padding: 12px 14px; }
+.tile .label { color: var(--muted); font-size: 12px; }
+.tile .value { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .change { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+thead th { font-weight: 600; font-size: 12px; color: var(--muted); }
+th button { all: unset; cursor: pointer; }
+th button:hover, th button:focus-visible { color: var(--fg); text-decoration: underline; }
+th button[aria-sort="ascending"]::after { content: " ▲"; }
+th button[aria-sort="descending"]::after { content: " ▼"; }
+.filters { display: flex; gap: 16px; margin-bottom: 8px; color: var(--muted); }
+select { font: inherit; }
+a { color: var(--accent); }
+.pass { color: var(--pass); }
+.fail, .error { color: var(--fail); }
+article { border-top: 1px solid var(--line); padding-bottom: 8px; }
+details { margin: 6px 0; }
+summary { cursor: pointer; color: var(--accent); }
+pre { background: var(--panel); padding: 10px 12px; border-radius: 8px; overflow: auto; max-height: 420px; font-size: 12px; }
+ul.checklist { list-style: none; padding: 0; }
+ul.checklist li { margin: 6px 0; }
+blockquote { margin: 4px 0 4px 16px; padding-left: 10px; border-left: 3px solid var(--line); }
+`;
+
+// Sorts the case table by any column (click again to reverse) and filters it
+// by provenance, kind and result. It uses only plain DOM calls, so a test can
+// run it against a stand-in document.
+export const SCRIPT = `
+(() => {
+  const body = document.querySelector("#cases tbody");
+  const rows = () => [...body.querySelectorAll("tr")];
+  const buttons = [...document.querySelectorAll("#cases th button")];
+  for (const button of buttons) {
+    button.addEventListener("click", () => {
+      const col = Number(button.getAttribute("data-col"));
+      const numeric = button.getAttribute("data-numeric") === "true";
+      const dir = button.getAttribute("aria-sort") === "ascending" ? -1 : 1;
+      for (const b of buttons) b.removeAttribute("aria-sort");
+      button.setAttribute("aria-sort", dir === 1 ? "ascending" : "descending");
+      const key = (row) => row.querySelectorAll("td")[col].getAttribute("data-sort");
+      const sorted = rows().sort((a, b) => {
+        const x = key(a), y = key(b);
+        // Unmeasured cells sort last, either way.
+        if (x === "" || y === "") return x === y ? 0 : x === "" ? 1 : -1;
+        return dir * (numeric ? Number(x) - Number(y) : x.localeCompare(y));
+      });
+      for (const row of sorted) body.appendChild(row);
+    });
+  }
+  const selects = [...document.querySelectorAll("select[data-filter]")];
+  const apply = () => {
+    for (const row of rows()) {
+      const hide = selects.some(
+        (s) => s.value !== "" && row.getAttribute("data-" + s.getAttribute("data-filter")) !== s.value
+      );
+      if (hide) row.setAttribute("hidden", "");
+      else row.removeAttribute("hidden");
+    }
+  };
+  for (const s of selects) s.addEventListener("change", apply);
+})();
+`;

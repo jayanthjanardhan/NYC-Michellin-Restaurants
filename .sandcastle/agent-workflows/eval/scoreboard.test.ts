@@ -77,11 +77,11 @@ describe("eval scoreboard", () => {
   test("runs of different sets are not compared with each other", () => {
     const file = tmpFile();
     recordRun(file, row("implement", { strictPass: 0.5 }));
-    const review = recordRun(file, row("review", { verdictAccuracy: 0.8 }));
+    const review = recordRun(file, row("review", { verdictAccuracy: 0.8 })).lines;
     assert.match(review[0] ?? "", /The first review run on the scoreboard/);
-    const implement = recordRun(file, row("implement", { strictPass: 0.75 }));
+    const implement = recordRun(file, row("implement", { strictPass: 0.75 })).lines;
     assert.match(implement.join("\n"), /strict pass\s+75%\s+\(\+25 pts\)/);
-    const again = recordRun(file, row("review", { verdictAccuracy: 0.6 }));
+    const again = recordRun(file, row("review", { verdictAccuracy: 0.6 })).lines;
     assert.match(again.join("\n"), /verdict accuracy\s+60%\s+\(−20 pts\)/);
     assert.equal(readScoreboard(file).length, 4);
   });
@@ -89,7 +89,7 @@ describe("eval scoreboard", () => {
   test("a metric one of the runs couldn't measure shows no change", () => {
     const file = tmpFile();
     recordRun(file, row("implement", { strictPass: null }));
-    const lines = recordRun(file, row("implement", { strictPass: 1 }));
+    const { lines } = recordRun(file, row("implement", { strictPass: 1 }));
     assert.match(lines.join("\n"), /strict pass\s+100%\s+\(no change to show\)/);
   });
 
