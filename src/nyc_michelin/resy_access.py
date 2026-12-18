@@ -103,15 +103,20 @@ class CheckSession:
         self._reader = reader
         self._spaced = spaced
         self._budget = budget
-        self.sent = 0  # requests this Check has sent, failed ones included
+        self._sent = 0
         self._failed_in_a_row = 0
         self._venue: int | None = None  # the restaurant being read
         self._venue_failed_in_a_row = 0
 
     @property
+    def sent(self) -> int:
+        """Requests this Check has sent, failed ones included."""
+        return self._sent
+
+    @property
     def remaining(self) -> int:
         """Requests this Check may still send."""
-        return self._budget - self.sent
+        return self._budget - self._sent
 
     @property
     def blocked(self) -> bool:
@@ -133,7 +138,7 @@ class CheckSession:
             raise ReadFailed(f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed")
         if self.remaining <= 0:
             raise ReadFailed("not read: this Check's request budget is spent")
-        self.sent += 1
+        self._sent += 1
         try:
             result = self._spaced(read)
         except ReadFailed:

@@ -123,17 +123,17 @@ def run_check(
     the later dates of the restaurants it read whose hourly read is due. A
     restaurant not read waits for the next Check; nothing about it changes.
     """
-    check_at = clock()  # tells this Check's Reads apart in the Read log
     session = resy.start_check()
+    check = _CheckReads(db, session, clock, check_at=clock())
     checked = [r for r in restaurants if r.is_checked]
-    read: list[_RestaurantRead] = []
+    read: list[_RestaurantReads] = []
     for restaurant in _least_recently_read_first(db, checked):
         if session.blocked or session.remaining < WHOLE_RESTAURANT_REQUESTS:
             break  # a restaurant not reached waits, as for the budget; it isn't logged as failing
-        read.append(_read_near_dates(db, restaurant, session, clock, check_at))
+        read.append(_read_near_dates(check, restaurant))
     for reading in read:
         if reading.later_due:
-            _read_later_dates(db, reading, session, clock, check_at)
+            _read_later_dates(check, reading)
 
     alerted: list[tuple[int, datetime]] = []  # new Appearances that alert in this Check, and when seen
     for reading in read:
@@ -224,8 +224,39 @@ class _Calendar:
     times_read: set[date] = field(default_factory=set)
 
 
+@dataclass(frozen=True)
+class _CheckReads:
+    """What every Read of one Check goes through: Resy, the Read log, and the clock."""
+
+    db: sqlite3.Connection
+    resy: CheckSession
+    clock: Callable[[], datetime]
+    check_at: datetime  # when the Check started: tells its Reads apart in the Read log
+
+    def log(
+        self, restaurant: Restaurant, kind: str, party_size: int, day: date | None, error: ReadFailed | None
+    ) -> datetime:
+        """Log one Read, as of now; return when that was."""
+        at = self.clock()
+        self.db.execute(
+            """INSERT INTO reads (restaurant, at, check_at, kind, party_size, date, ok, error)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                restaurant.short_name,
+                to_db(at),
+                to_db(self.check_at),
+                kind,
+                party_size,
+                day.isoformat() if day else None,
+                0 if error else 1,
+                str(error) if error else None,
+            ),
+        )
+        return at
+
+
 @dataclass
-class _RestaurantRead:
+class _RestaurantReads:
     """What one Check's Reads of one restaurant showed, gathered over both passes."""
 
     restaurant: Restaurant
@@ -249,47 +280,35 @@ class _RestaurantRead:
         return day not in calendar.available or day in calendar.times_read
 
 
-def _read_near_dates(
-    db: sqlite3.Connection,
-    restaurant: Restaurant,
-    resy: CheckSession,
-    clock: Callable[[], datetime],
-    check_at: datetime,
-) -> _RestaurantRead:
+def _read_near_dates(check: _CheckReads, restaurant: Restaurant) -> _RestaurantReads:
     """Read one restaurant's calendars and the times of its near dates (read every Check)."""
-    now = clock()
+    now = check.clock()
     first, last = tracking_window(now)
-    reading = _RestaurantRead(
+    reading = _RestaurantReads(
         restaurant=restaurant,
         started=now,
-        is_baseline=_needs_baseline(db, restaurant.short_name, now, check_at),
-        later_due=_later_times_due(db, restaurant.short_name, now),
+        is_baseline=_needs_baseline(check.db, restaurant.short_name, now, check.check_at),
+        later_due=_later_times_due(check.db, restaurant.short_name, now),
         first=first,
         last=last,
     )
     reading.later_reads_ok = reading.later_due
     for party_size in PARTY_SIZES:
         try:
-            available = resy.read_calendar(restaurant.resy_venue_id, party_size, first, last)
+            available = check.resy.read_calendar(restaurant.resy_venue_id, party_size, first, last)
         except ReadFailed as error:
-            _log_read(db, restaurant, clock(), check_at, "calendar", party_size, None, error)
+            check.log(restaurant, "calendar", party_size, None, error)
             reading.later_reads_ok = False
             continue
-        _log_read(db, restaurant, clock(), check_at, "calendar", party_size, None, None)
+        check.log(restaurant, "calendar", party_size, None, None)
         reading.calendars[party_size] = _Calendar(available)
         for day in sorted(available):
             if not reading.is_later(day):
-                _read_times(db, reading, resy, clock, check_at, day, party_size)
+                _read_times(check, reading, day, party_size)
     return reading
 
 
-def _read_later_dates(
-    db: sqlite3.Connection,
-    reading: _RestaurantRead,
-    resy: CheckSession,
-    clock: Callable[[], datetime],
-    check_at: datetime,
-) -> None:
+def _read_later_dates(check: _CheckReads, reading: _RestaurantReads) -> None:
     """Read the times of the restaurant's later dates, as far as the budget goes.
 
     A later date left unread keeps its slots as last read, and the restaurant's
@@ -299,38 +318,29 @@ def _read_later_dates(
         for day in sorted(calendar.available):
             if not reading.is_later(day):
                 continue
-            if resy.blocked or resy.remaining <= 0:
+            if check.resy.blocked or check.resy.remaining <= 0:
                 reading.later_reads_ok = False
                 return
-            _read_times(db, reading, resy, clock, check_at, day, party_size)
+            _read_times(check, reading, day, party_size)
 
 
-def _read_times(
-    db: sqlite3.Connection,
-    reading: _RestaurantRead,
-    resy: CheckSession,
-    clock: Callable[[], datetime],
-    check_at: datetime,
-    day: date,
-    party_size: int,
-) -> None:
+def _read_times(check: _CheckReads, reading: _RestaurantReads, day: date, party_size: int) -> None:
     """Read one date's times into `reading`. A failed Read is logged and changes
     nothing, except that a failed later date keeps the later dates due."""
     restaurant = reading.restaurant
     try:
-        times = resy.read_times(restaurant.resy_venue_id, day, party_size)
+        times = check.resy.read_times(restaurant.resy_venue_id, day, party_size)
     except ReadFailed as error:
-        _log_read(db, restaurant, clock(), check_at, "times", party_size, day, error)
+        check.log(restaurant, "times", party_size, day, error)
         if reading.is_later(day):
             reading.later_reads_ok = False
         return
-    read_at = clock()
-    _log_read(db, restaurant, read_at, check_at, "times", party_size, day, None)
+    read_at = check.log(restaurant, "times", party_size, day, None)
     reading.calendars[party_size].times_read.add(day)
     reading.seen.update({(day, t, party_size): read_at for t in times})
 
 
-def _record(db: sqlite3.Connection, reading: _RestaurantRead, clock: Callable[[], datetime]) -> list[tuple[int, datetime]]:
+def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[], datetime]) -> list[tuple[int, datetime]]:
     """Store what a restaurant's Reads showed; return its new Appearances that alert: (id, when seen)."""
     short_name = reading.restaurant.short_name
     ended_at = clock()
@@ -453,16 +463,16 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, chec
     ).fetchone()
     if failed_since and now - last_good_at > OUTAGE_REBASELINE:
         return True
-    return _tracker_stopped_since(db, last_good["check_at"], check_at)
+    return _tracker_stopped_since(db, from_db(last_good["check_at"]), check_at)
 
 
-def _tracker_stopped_since(db: sqlite3.Connection, since_check_at: str, check_at: datetime) -> bool:
+def _tracker_stopped_since(db: sqlite3.Connection, since_check_at: datetime, check_at: datetime) -> bool:
     """Whether, from the Check at `since_check_at` to this one, the tracker stopped for more
     than an hour: from one Check's last Read to the next Check's start."""
     checks = db.execute(
         """SELECT check_at, MAX(at) AS ended FROM reads WHERE check_at >= ? AND check_at < ?
            GROUP BY check_at ORDER BY check_at""",
-        (since_check_at, to_db(check_at)),
+        (to_db(since_check_at), to_db(check_at)),
     ).fetchall()
     starts = [from_db(row["check_at"]) for row in checks[1:]] + [check_at]
     return any(start - from_db(row["ended"]) > OUTAGE_REBASELINE for row, start in zip(checks, starts))
@@ -498,28 +508,3 @@ def _last_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | N
     ).fetchone()[0]
     return from_db(found) if found else None
 
-
-def _log_read(
-    db: sqlite3.Connection,
-    restaurant: Restaurant,
-    at: datetime,
-    check_at: datetime,
-    kind: str,
-    party_size: int,
-    day: date | None,
-    error: Exception | None,
-) -> None:
-    db.execute(
-        """INSERT INTO reads (restaurant, at, check_at, kind, party_size, date, ok, error)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            restaurant.short_name,
-            to_db(at),
-            to_db(check_at),
-            kind,
-            party_size,
-            day.isoformat() if day else None,
-            0 if error else 1,
-            str(error) if error else None,
-        ),
-    )
