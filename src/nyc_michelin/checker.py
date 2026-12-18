@@ -10,8 +10,9 @@ Implemented so far: a restaurant's first successful Read is a silent Baseline
 (#28). `decide_alert` suppresses slots outside the Alert Window or Preferred
 Seating, or starting within 1 hour (#29). An Appearance ends at the first
 successful Read that no longer shows it, failed Reads change nothing, and a
-slot back within 1 hour doesn't alert (#30). A restaurant whose Reads failed
-or didn't run for more than an hour is re-baselined (#31). Restaurants off the
+slot back within 1 hour doesn't alert (#30). A restaurant whose Reads kept failing
+for more than an hour, or after the tracker stopped for more than an hour, is
+re-baselined (#31, #40). Restaurants off the
 list have their open Appearances ended, and history past its retention is
 deleted at the end of every Check (#35). Each Check reads the calendars and
 the Alert Window's times; times beyond the Alert Window are read hourly (#34). A Check sends at most a set number of
@@ -52,9 +53,9 @@ REAPPEAR_QUIET = timedelta(minutes=60)
 # A New Slot alerts only if it starts at least this long after the Check.
 MIN_LEAD_TIME = timedelta(hours=1)
 
-# A restaurant whose Reads failed or didn't run for more than this gets a
-# silent Baseline on its next good Read; exactly this long compares normally
-# (SPEC §7.2 rule 4).
+# A restaurant whose own Reads kept failing, or the tracker stopped, for more
+# than this gets a silent Baseline on its next good Read; exactly this long
+# compares normally, and so does any wait for the request budget (SPEC §7.2 rule 4).
 OUTAGE_REBASELINE = timedelta(minutes=60)
 
 # Times for available dates beyond the Alert Window are read this often
