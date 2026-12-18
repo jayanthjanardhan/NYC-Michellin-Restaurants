@@ -60,6 +60,11 @@ export const createWorkspace = ({
     ioDir,
     resyLog,
     env: {
+      // Sandcastle sets up git "inside the sandbox" with `git config --global`
+      // (safe.directory, and the clone's user.name/email). With noSandbox that
+      // would be the host's own ~/.gitconfig: give the case a global config
+      // of its own instead.
+      GIT_CONFIG_GLOBAL: path.join(root, "gitconfig"),
       // In front of any PYTHONPATH already set, not instead of it.
       PYTHONPATH: [RESY_GUARD, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
       EVAL_RESY_LOG: resyLog,

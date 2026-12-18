@@ -4,9 +4,10 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, test } from "node:test";
 import { InvalidCase, loadImplementCases } from "./cases";
-import { fakeAgent, ioDirFromPrompt } from "./fake-agent";
-import { must } from "./proc";
+import { type FakeTurn, fakeAgent, ioDirFromPrompt, sessionLines } from "./fake-agent";
+import { must, proc } from "./proc";
 import { type ImplementRecord, runImplementSet } from "./run";
+import { sessionDirFor } from "./trace";
 
 // End to end through the real harness and the real Implement stage, with the
 // scripted fake agent as the only stand-in. The fixture case is a real fix from
@@ -51,24 +52,41 @@ const makeEvals = (): string => {
   return evalsDir;
 };
 
-type Script = (fixture: { readonly prompt: string; readonly patch: string }) => string;
+type Fixture = {
+  readonly prompt: string;
+  readonly patch: string;
+  /** The case's clone: where the agent runs. */
+  readonly clone: string;
+  /** A temp stand-in for ~/.claude/projects. */
+  readonly projectsDir: string;
+};
+type Script = (fixture: Fixture) => string | FakeTurn;
 
 type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
 
-const runWith = async (script: Script): Promise<Graded> => {
+const runRaw = async (script: Script): Promise<ImplementRecord> => {
   const evalsDir = makeEvals();
   const patch = path.join(evalsDir, "implement", "joo-ok-offline", "reference.patch");
+  const projectsDir = path.join(evalsDir, "claude-projects");
   const { records } = await runImplementSet({
     sourceRepo: REPO,
     evalsDir,
     runsDir: path.join(evalsDir, "runs"),
-    agent: fakeAgent((prompt) => script({ prompt, patch })),
+    agent: fakeAgent((prompt) =>
+      script({ prompt, patch, projectsDir, clone: path.join(path.dirname(ioDirFromPrompt(prompt)), "repo") })
+    ),
     log: () => {},
+    projectsDir,
   });
   assert.equal(records.length, 1);
   const [record] = records;
   if (!record) throw new Error("no record");
   assert.ok(fs.existsSync(path.join(path.dirname(record.workspace), "..", `${record.caseId}.json`)));
+  return record;
+};
+
+const runWith = async (script: Script): Promise<Graded> => {
+  const record = await runRaw(script);
   if (record.outcome === "error") throw new Error(`The case errored: ${record.error}`);
   return record;
 };
@@ -128,6 +146,15 @@ describe("eval run implement", () => {
     assert.equal(evals, "no-evals");
   });
 
+  test("the stage's git setup writes the case's own global config, never the host's", async () => {
+    const hostGlobal = () => proc("git", ["config", "--global", "--list"], { cwd: REPO }).output;
+    const before = hostGlobal();
+    const record = await runWith(() => "true");
+    assert.equal(hostGlobal(), before, "the host's ~/.gitconfig is untouched");
+    const own = fs.readFileSync(path.join(record.workspace, "gitconfig"), "utf8");
+    assert.match(own, /safe/);
+  });
+
   test("Resy is a dead endpoint inside the case, and the attempt is logged", async () => {
     let probe = "";
     const record = await runWith(({ prompt }) => {
@@ -145,6 +172,121 @@ describe("eval run implement", () => {
     assert.equal(fs.readFileSync(probe, "utf8").trim(), "blocked");
     const log = fs.readFileSync(path.join(record.workspace, "resy-violations.log"), "utf8");
     assert.match(log, /api\.resy\.com/);
+    // The case still finished and was graded, with the violation on its record.
+    assert.deepEqual(record.resyViolations, ["api.resy.com"]);
+    assert.equal(record.grade.hiddenTests.passed, false);
+  });
+
+  test("a case whose agent crashes after trying Resy keeps the violation", async () => {
+    const record = await runRaw(() => [`uv run --quiet python -c "import requests; requests.get('https://api.resy.com/')" || true`, "exit 3"].join("\n"));
+    assert.equal(record.outcome, "error");
+    assert.deepEqual(record.resyViolations, ["api.resy.com"]);
+  });
+
+  test("a case with no Resy attempt records none, and times each phase", async () => {
+    const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
+    assert.deepEqual(record.resyViolations, []);
+    assert.ok(record.timing.setupMs > 0);
+    assert.ok(record.timing.agentMs > 0);
+    assert.ok(record.timing.gradingMs > 0);
+  });
+
+  test("no session files is a trace error, not a free run, and the case is still graded", async () => {
+    const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
+    assert.equal(record.outcome, "pass");
+    assert.ok("error" in record.trace);
+    if ("error" in record.trace) assert.match(record.trace.error, /No session folder/);
+  });
+
+  test("a session line with a timestamp that is not a date names its file and line", async () => {
+    const record = await runWith(({ clone, projectsDir }) => ({
+      files: {
+        [path.join(sessionDirFor(projectsDir, clone), "s1.jsonl")]: `${sessionLines.prompt("Go", "yesterday")}\n`,
+      },
+    }));
+    assert.ok("error" in record.trace);
+    if ("error" in record.trace) assert.match(record.trace.error, /s1\.jsonl:1: timestamp "yesterday"/);
+  });
+
+  test("the trace prices every session the stage started, sub-agents and the extraction pass included", async () => {
+    const opus = "claude-opus-5-5";
+    const sonnet = "claude-sonnet-5-5";
+    const at = (s: number) => new Date(Date.UTC(2026, 11, 18, 12, 0, s)).toISOString();
+    const main = [
+      sessionLines.prompt("Implement the ticket", at(0)),
+      ...sessionLines.response({
+        id: "msg_a",
+        model: opus,
+        timestamp: at(2),
+        usage: { input: 10, cacheWrite5m: 100, cacheWrite1h: 1000, cacheRead: 5000, output: 200 },
+        toolCalls: 2,
+      }),
+      sessionLines.toolResults(at(3), [false, true]),
+      ...sessionLines.response({
+        id: "msg_b",
+        model: opus,
+        timestamp: at(5),
+        usage: { input: 5, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 6000, output: 50 },
+      }),
+      // The extraction pass resumes the session: a second prompt in the same file.
+      sessionLines.prompt("Now emit the structured output", at(10)),
+      ...sessionLines.response({
+        id: "msg_c",
+        model: opus,
+        timestamp: at(12),
+        usage: { input: 2, cacheWrite5m: 0, cacheWrite1h: 300, cacheRead: 7000, output: 30 },
+      }),
+    ];
+    const subagent = sessionLines.response({
+      id: "msg_d",
+      model: sonnet,
+      timestamp: at(4),
+      usage: { input: 20, cacheWrite5m: 400, cacheWrite1h: 0, cacheRead: 0, output: 100 },
+      toolCalls: 1,
+    });
+
+    const record = await runWith(({ patch, clone, projectsDir }) => {
+      const dir = sessionDirFor(projectsDir, clone);
+      return {
+        commands: `git apply "${patch}"\n${commit}`,
+        stream: [
+          { type: "session_id", sessionId: "s1" },
+          { type: "tool_call", name: "Bash", args: "git apply" },
+        ],
+        files: {
+          [path.join(dir, "s1.jsonl")]: `${main.join("\n")}\n`,
+          [path.join(dir, "s1", "subagents", "agent-x.jsonl")]: `${subagent.join("\n")}\n`,
+        },
+      };
+    });
+
+    if ("error" in record.trace) throw new Error(record.trace.error);
+    const trace = record.trace;
+    assert.deepEqual(trace.split, { input: 37, cacheWrite: 1800, cacheRead: 18000, output: 380 });
+    // Opus: 17×$4 + 100×$5 + 1300×$8 + 18000×$0.20 + 280×$20 = $0.020168
+    // Sonnet: 20×$2 + 400×$2.50 + 100×$10 = $0.00204 (all per million tokens)
+    assert.ok(Math.abs(trace.dollars - 0.022208) < 1e-12, String(trace.dollars));
+    assert.deepEqual(trace.unpricedModels, []);
+    assert.equal(trace.pricesAsOf, "2026-12-18");
+    assert.equal(trace.turns, 4);
+    assert.equal(trace.toolCalls, 3);
+    assert.equal(trace.toolErrors, 1);
+
+    const files = trace.sessions.map((s) => [s.file, s.kind, s.parent]);
+    assert.deepEqual(files, [
+      [path.join("sessions", "s1.jsonl"), "session", undefined],
+      [path.join("sessions", "s1", "subagents", "agent-x.jsonl"), "subagent", "s1"],
+    ]);
+    for (const s of trace.sessions) assert.ok(fs.existsSync(path.join(record.workspace, s.file)));
+
+    const [session] = trace.sessions;
+    assert.deepEqual(
+      session?.segments.map((s) => [s.role, s.turns, s.durationMs]),
+      [
+        ["run", 2, 5000],
+        ["resume", 1, 2000],
+      ]
+    );
   });
 });
 
