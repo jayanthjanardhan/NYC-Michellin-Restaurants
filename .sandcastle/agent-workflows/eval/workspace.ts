@@ -38,7 +38,7 @@ export const createWorkspace = ({
 
   must(
     "bash",
-    ["-c", 'git -C "$1" archive --format=tar "$2" | tar -x -C "$3"', "_", sourceRepo, baseCommit, clone],
+    ["-c", 'set -o pipefail; git -C "$1" archive --format=tar "$2" | tar -x -C "$3"', "_", sourceRepo, baseCommit, clone],
     { cwd: root }
   );
   fs.rmSync(path.join(clone, "evals"), { recursive: true, force: true });
@@ -59,6 +59,10 @@ export const createWorkspace = ({
     clone,
     ioDir,
     resyLog,
-    env: { PYTHONPATH: RESY_GUARD, EVAL_RESY_LOG: resyLog },
+    env: {
+      // In front of any PYTHONPATH already set, not instead of it.
+      PYTHONPATH: [RESY_GUARD, process.env.PYTHONPATH].filter(Boolean).join(path.delimiter),
+      EVAL_RESY_LOG: resyLog,
+    },
   };
 };

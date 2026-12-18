@@ -6,23 +6,27 @@ import { type ImplementCase, loadImplementCases } from "./cases";
 import { gradeImplement, type ImplementGrade } from "./grade";
 import { createWorkspace } from "./workspace";
 
-export type CaseOutcome = "pass" | "fail" | "error";
-
-export type ImplementRecord = {
+type RecordBase = {
   readonly caseId: string;
   readonly set: "implement";
   readonly provenance: ImplementCase["provenance"];
   readonly kind: string;
   readonly baseCommit: string;
-  readonly outcome: CaseOutcome;
-  /** Absent when the case errored before it could be graded. */
-  readonly grade?: ImplementGrade;
-  /** Why the case errored: the harness or the agent run failed. */
-  readonly error?: string;
-  readonly agentCommits: string[];
   /** The case's folder in the run: clone, io folder, agent log. */
   readonly workspace: string;
 };
+
+// A graded case carries its grade; an errored one carries only why it errored
+// (the harness or the agent run failed before grading). Nothing else exists.
+export type ImplementRecord = RecordBase &
+  (
+    | {
+        readonly outcome: "pass" | "fail";
+        readonly grade: ImplementGrade;
+        readonly agentCommits: string[];
+      }
+    | { readonly outcome: "error"; readonly error: string }
+  );
 
 export type RunImplementOptions = {
   /** The repo the cases' base commits come from. */
@@ -111,14 +115,13 @@ async function runImplementCase(
       ...base,
       outcome: "error",
       error: error instanceof Error ? error.message : String(error),
-      agentCommits: [],
     };
   }
 }
 
 const describe = (record: ImplementRecord): string => {
+  if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
-  if (!record.grade) return `ERROR ${record.caseId}: ${record.error ?? ""}`;
   const { hiddenTests, suite, lint } = record.grade;
   return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}`;
 };

@@ -42,11 +42,11 @@ export const gradeImplement = ({
     const { code, output } = proc(command, args, { cwd: clone, env });
     return { passed: code === 0, output: output.slice(-OUTPUT_TAIL) };
   };
-  const pytest = ["run", "--quiet", "pytest", "-q", "-p", "no:cacheprovider"];
+  const pytestArgs = ["run", "--quiet", "pytest", "-q", "-p", "no:cacheprovider"];
 
   const tests = hiddenTestFiles(hiddenDir);
-  const hiddenTests = check("uv", [...pytest, ...tests]);
-  const suite = check("uv", pytest);
+  const hiddenTests = check("uv", [...pytestArgs, ...tests]);
+  const suite = check("uv", pytestArgs);
   const lint = check("uv", ["run", "--quiet", "ruff", "check", "."]);
   return {
     pass: hiddenTests.passed && suite.passed && lint.passed,

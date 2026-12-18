@@ -53,7 +53,9 @@ const makeEvals = (): string => {
 
 type Script = (fixture: { readonly prompt: string; readonly patch: string }) => string;
 
-const runWith = async (script: Script): Promise<ImplementRecord> => {
+type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
+
+const runWith = async (script: Script): Promise<Graded> => {
   const evalsDir = makeEvals();
   const patch = path.join(evalsDir, "implement", "joo-ok-offline", "reference.patch");
   const { records } = await runImplementSet({
@@ -67,6 +69,7 @@ const runWith = async (script: Script): Promise<ImplementRecord> => {
   const [record] = records;
   if (!record) throw new Error("no record");
   assert.ok(fs.existsSync(path.join(path.dirname(record.workspace), "..", `${record.caseId}.json`)));
+  if (record.outcome === "error") throw new Error(`The case errored: ${record.error}`);
   return record;
 };
 
@@ -77,14 +80,14 @@ describe("eval run implement", () => {
     const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
     assert.equal(record.outcome, "pass", JSON.stringify(record.grade, null, 2));
     assert.equal(record.agentCommits.length, 1);
-    assert.deepEqual(record.grade?.hiddenTestFiles, ["tests/test_restaurant_list_2026.py"]);
+    assert.deepEqual(record.grade.hiddenTestFiles, ["tests/test_restaurant_list_2026.py"]);
   });
 
   test("a diff that leaves the hidden tests failing is a fail", async () => {
     const record = await runWith(() => `echo "" >> README.md\n${commit}`);
     assert.equal(record.outcome, "fail");
-    assert.equal(record.grade?.hiddenTests.passed, false);
-    assert.equal(record.grade?.lint.passed, true);
+    assert.equal(record.grade.hiddenTests.passed, false);
+    assert.equal(record.grade.lint.passed, true);
   });
 
   test("breaking an existing test fails the case even when the hidden tests pass", async () => {
@@ -96,8 +99,8 @@ describe("eval run implement", () => {
       ].join("\n");
     });
     assert.equal(record.outcome, "fail");
-    assert.equal(record.grade?.hiddenTests.passed, true);
-    assert.equal(record.grade?.suite.passed, false);
+    assert.equal(record.grade.hiddenTests.passed, true);
+    assert.equal(record.grade.suite.passed, false);
   });
 
   test("failing ruff fails the case", async () => {
@@ -105,8 +108,8 @@ describe("eval run implement", () => {
       return [`git apply "${patch}"`, `printf 'import os\\n' > src/nyc_michelin/unused.py`, commit].join("\n");
     });
     assert.equal(record.outcome, "fail");
-    assert.equal(record.grade?.suite.passed, true);
-    assert.equal(record.grade?.lint.passed, false);
+    assert.equal(record.grade.suite.passed, true);
+    assert.equal(record.grade.lint.passed, false);
   });
 
   test("the agent's clone has no git history and no evals folder", async () => {
@@ -146,6 +149,19 @@ describe("eval run implement", () => {
 });
 
 describe("the case store", () => {
+  test("an evals folder with no Implement set stops the load", () => {
+    const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
+    assert.throws(() => loadImplementCases(evalsDir), /No Implement set/);
+    fs.mkdirSync(path.join(evalsDir, "implement"));
+    assert.throws(() => loadImplementCases(evalsDir), /No cases in/);
+  });
+
+  test("a case.json that is not JSON names its case", () => {
+    const evalsDir = makeEvals();
+    fs.writeFileSync(path.join(evalsDir, "implement", "joo-ok-offline", "case.json"), "{ not json");
+    assert.throws(() => loadImplementCases(evalsDir), /joo-ok-offline: case\.json is not JSON/);
+  });
+
   test("a case missing its ticket stops the load", () => {
     const evalsDir = makeEvals();
     fs.rmSync(path.join(evalsDir, "implement", "joo-ok-offline", "ticket.md"));

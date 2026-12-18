@@ -30,15 +30,18 @@ export type ImplementCase = z.infer<typeof implementCaseMetaSchema> & {
 export class InvalidCase extends Error {}
 
 // Every case in the Implement set, in id order. A case that is malformed
-// stops the load: a run never silently skips one.
+// stops the load, and so does a missing or empty set: a run never silently
+// skips a case, and never reports "0/0 passed" as if that were a result.
 export const loadImplementCases = (evalsDir: string): ImplementCase[] => {
   const setDir = path.join(evalsDir, "implement");
-  if (!fs.existsSync(setDir)) return [];
-  return fs
+  if (!fs.existsSync(setDir)) throw new InvalidCase(`No Implement set at ${setDir}`);
+  const cases = fs
     .readdirSync(setDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
     .map((entry) => loadImplementCase(path.join(setDir, entry.name)))
     .sort((a, b) => a.id.localeCompare(b.id));
+  if (cases.length === 0) throw new InvalidCase(`No cases in ${setDir}`);
+  return cases;
 };
 
 export const loadImplementCase = (dir: string): ImplementCase => {
@@ -46,9 +49,14 @@ export const loadImplementCase = (dir: string): ImplementCase => {
   const metaFile = path.join(dir, "case.json");
   if (!fs.existsSync(metaFile)) throw new InvalidCase(`${where}: no case.json`);
 
-  const parsed = implementCaseMetaSchema.safeParse(
-    JSON.parse(fs.readFileSync(metaFile, "utf8"))
-  );
+  let json: unknown;
+  try {
+    json = JSON.parse(fs.readFileSync(metaFile, "utf8"));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    throw new InvalidCase(`${where}: case.json is not JSON: ${message}`);
+  }
+  const parsed = implementCaseMetaSchema.safeParse(json);
   if (!parsed.success) {
     throw new InvalidCase(`${where}: case.json: ${z.prettifyError(parsed.error)}`);
   }
