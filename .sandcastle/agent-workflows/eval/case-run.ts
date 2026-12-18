@@ -44,6 +44,8 @@ export type RunOptions = {
   readonly filter?: CaseFilter;
   /** The committed CSV each run appends a row to. Default: <evalsDir>/scoreboard.csv. */
   readonly scoreboard?: string;
+  /** The owner's labels of the judge's answers. Default: <evalsDir>/labels.json. */
+  readonly labels?: string;
 };
 
 /** What running one case needs, in either set. */

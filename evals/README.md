@@ -35,6 +35,14 @@ At the end of a run, the terminal shows each headline metric and its change sinc
 
 The row is written once every case has finished. A run that crashes partway writes no row. A `scoreboard.csv` with columns other than the current ones, or a cell that isn't a number where one belongs, stops the run before any case starts: the harness won't append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case. Tokens are every token the stage's sessions used, cache reads and writes included; the record's `split` breaks them down, and dollars weigh them by price.
 
+### Checking the judge
+
+`evals/labels.json` is your own judgement of the judge's answers, committed. After each run, every case it graded that has no confirmed label gets one, pre-filled with the judge's answers and `"confirmed": false`. For Implement those are the checklist items; for Review, each known defect found or not and each clean-case finding valid or not. Correct what you disagree with, set `"confirmed": true`, and commit the file.
+
+Confirmed labels are never overwritten. Unconfirmed ones are refreshed from the latest judge. Labels for cases not in the run stay as they are. Labels are keyed by what they label (a checklist item's text, a defect's file and line, a finding's text), not by the judge's numbering, so they survive changes to the judge's prompt.
+
+Each run prints, and writes to `summary.json` as `judgeAgreement`, how often the judge agreed with your confirmed labels: overall, and by kind of answer (checklist; defects and flags). A malformed labels file stops the run before any case starts.
+
 ### The report
 
 Every run also writes `report.html` into its run folder. Open it in a browser; it works offline and fetches nothing. It shows:
