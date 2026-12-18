@@ -48,6 +48,14 @@ One folder per case, `evals/implement/<id>/`:
 | `hidden/` | Files installed into the clone before grading, at the same relative paths, replacing any file of that name. Name Python files `*.py.txt`: the suffix is dropped on install, so nothing here is collected as a test. The graded tests are `tests/**/test_*.py`. Ship any shared test harness the tests need (e.g. `tests/seam1.py.txt`). |
 | `reference.patch` | A solution that passes, applied with `git apply` at the base commit. |
 
+Before a case enters the set, check it:
+
+```sh
+npm run eval -- validate implement --case <id>
+```
+
+In throwaway clones of its base commit, the hidden tests must fail without a fix, and with `reference.patch` applied the hidden tests, the whole suite and ruff must pass. Each failing case is reported with why. Without `--case`, every case is checked. It exits 1 if any case is invalid, and no agent runs.
+
 ## A Review case
 
 One folder per case, `evals/review/<id>/`:
