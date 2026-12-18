@@ -5,7 +5,7 @@ import { judgeAgent } from "./judge";
 import { must } from "./proc";
 import { runReviewSet } from "./review-run";
 import { runImplementSet } from "./run";
-import { validateImplementSet } from "./validate";
+import { UnknownCase, validateImplementSet } from "./validate";
 
 // npm run eval -- run implement|review [--evals-dir <dir>] [--runs-dir <dir>]
 //   Runs one factory stage, as it is in this working copy, on every case in
@@ -30,16 +30,29 @@ const { positionals, values } = parseArgs({
   },
 });
 
+const [command, set] = positionals;
+const validating = command === "validate" && set === "implement";
+const running = command === "run" && (set === "implement" || set === "review");
+if (!validating && !running) {
+  console.error(USAGE);
+  process.exit(2);
+}
+
 const repo = must("git", ["rev-parse", "--show-toplevel"], { cwd: process.cwd() }).trim();
 const evalsDir = path.resolve(values["evals-dir"] ?? path.join(repo, "evals"));
-const [command, set] = positionals;
 
-if (command === "validate" && set === "implement") {
-  const checks = validateImplementSet({ sourceRepo: repo, evalsDir, only: values.case });
-  const invalid = checks.filter((c) => !c.valid).length;
-  console.log(`${checks.length - invalid}/${checks.length} valid.`);
-  process.exit(invalid === 0 ? 0 : 1);
-} else if (command === "run" && (set === "implement" || set === "review")) {
+if (validating) {
+  try {
+    const checks = validateImplementSet({ sourceRepo: repo, evalsDir, only: values.case });
+    const valid = checks.filter((c) => c.status === "valid").length;
+    console.log(`${valid}/${checks.length} valid.`);
+    process.exit(valid === checks.length ? 0 : 1);
+  } catch (error) {
+    if (!(error instanceof UnknownCase)) throw error;
+    console.error(`${error.message}\n${USAGE}`);
+    process.exit(2);
+  }
+} else {
   const options = {
     sourceRepo: repo,
     evalsDir,
@@ -49,7 +62,4 @@ if (command === "validate" && set === "implement") {
   };
   if (set === "implement") await runImplementSet(options);
   else await runReviewSet(options);
-} else {
-  console.error(USAGE);
-  process.exit(2);
 }

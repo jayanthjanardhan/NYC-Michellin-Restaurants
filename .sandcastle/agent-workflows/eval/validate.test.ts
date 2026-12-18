@@ -1,94 +1,85 @@
 import * as assert from "node:assert/strict";
 import * as fs from "node:fs";
-import * as os from "node:os";
 import * as path from "node:path";
 import { describe, test } from "node:test";
-import { must, proc } from "./proc";
+import { baseTest, fixPatch, type ImplementFixture, makeImplementEvals, REPO } from "./fixture";
+import { proc } from "./proc";
 import { validateImplementSet } from "./validate";
 
-// The Implement case validator, on cases built from a real fix in this
-// repo's history: 272bac8 made Joo Ok an Offline Restaurant, and its test
-// fails at the commit before.
+// The Implement case validator, on cases built from the Joo Ok fix (fixture.ts).
 
-const REPO = must("git", ["rev-parse", "--show-toplevel"], { cwd: import.meta.dirname }).trim();
-const FIX = "272bac8";
 process.env.UV_OFFLINE = "1";
-const git = (...args: string[]) => must("git", args, { cwd: REPO });
 
-type Variant = { readonly hiddenTest: string; readonly reference: string };
-
-const validCase: () => Variant = () => ({
-  hiddenTest: git("show", `${FIX}:tests/test_restaurant_list_2026.py`),
-  reference: git("diff", `${FIX}^`, FIX, "--", "restaurants.yaml"),
-});
-
-const makeEvals = (cases: Record<string, Variant>): string => {
-  const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-validate-test-"));
-  for (const [id, { hiddenTest, reference }] of Object.entries(cases)) {
-    const dir = path.join(evalsDir, "implement", id);
-    fs.mkdirSync(path.join(dir, "hidden", "tests"), { recursive: true });
-    fs.writeFileSync(
-      path.join(dir, "case.json"),
-      JSON.stringify({
-        id,
-        set: "implement",
-        provenance: "history",
-        kind: "data-yaml",
-        baseCommit: git("rev-parse", `${FIX}^`).trim(),
-        checklist: ["Joo Ok is an Offline Restaurant with a way to book it."],
-      })
-    );
-    fs.writeFileSync(path.join(dir, "ticket.md"), "# Joo Ok has no way to book it\n");
-    fs.writeFileSync(path.join(dir, "hidden", "tests", "test_restaurant_list_2026.py.txt"), hiddenTest);
-    fs.writeFileSync(path.join(dir, "reference.patch"), reference);
-  }
-  return evalsDir;
+/** Its hidden test already passes at the base: it tests nothing. */
+const stale: ImplementFixture = { hiddenTest: baseTest() };
+/** A reference that leaves Joo Ok's old link, so the hidden test still fails. */
+const wrongReference: ImplementFixture = {
+  reference: fixPatch().replace(
+    "https://blog.resy.com/2025/05/joo-ok-nyc/",
+    "https://guide.michelin.com/us/en/new-york-state/new-york/restaurant/joo-ok-1214822"
+  ),
 };
 
-const check = (cases: Record<string, Variant>, only?: string[]) =>
-  validateImplementSet({ sourceRepo: REPO, evalsDir: makeEvals(cases), only, log: () => {} });
+const check = (cases: Record<string, ImplementFixture>, only?: string[]) =>
+  validateImplementSet({ sourceRepo: REPO, evalsDir: makeImplementEvals(cases), only, log: () => {} });
+
+const reasonsOf = (checks: ReturnType<typeof check>) => checks.flatMap((c) => c.reasons).join("\n");
 
 describe("eval validate implement", () => {
   test("a case whose hidden tests fail at the base and pass with the reference is valid", () => {
-    assert.deepEqual(check({ good: validCase() }), [{ caseId: "good", valid: true, reasons: [] }]);
+    assert.deepEqual(check({ good: {} }), [{ caseId: "good", status: "valid", reasons: [] }]);
   });
 
   test("a case whose hidden tests already pass at the base commit is rejected with that reason", () => {
-    const [result] = check({
-      // The test file as it was at the base: nothing in it fails there.
-      stale: { ...validCase(), hiddenTest: git("show", `${FIX}^:tests/test_restaurant_list_2026.py`) },
-    });
-    assert.equal(result?.valid, false);
-    assert.match(result?.reasons.join("\n") ?? "", /already pass at the base commit/);
+    const checks = check({ stale });
+    assert.equal(checks[0]?.status, "invalid");
+    assert.match(reasonsOf(checks), /already pass at the base commit/);
   });
 
   test("a case whose hidden tests fail even with the reference solution is rejected with that reason", () => {
-    const readme = git("diff", `${FIX}^`, FIX, "--", "restaurants.yaml").replace(
-      "https://blog.resy.com/2025/05/joo-ok-nyc/",
-      "https://guide.michelin.com/us/en/new-york-state/new-york/restaurant/joo-ok-1214822"
-    );
-    const [result] = check({ unfixable: { ...validCase(), reference: readme } });
-    assert.equal(result?.valid, false);
-    assert.match(result?.reasons.join("\n") ?? "", /hidden tests fail even with reference\.patch/);
+    const checks = check({ unfixable: wrongReference });
+    assert.equal(checks[0]?.status, "invalid");
+    assert.match(reasonsOf(checks), /hidden tests fail even with reference\.patch/);
   });
 
   test("a reference that does not apply is rejected with that reason", () => {
-    const [result] = check({ broken: { ...validCase(), reference: "not a patch\n" } });
-    assert.equal(result?.valid, false);
-    assert.match(result?.reasons.join("\n") ?? "", /reference\.patch does not apply/);
+    const checks = check({ broken: { reference: "not a patch\n" } });
+    assert.equal(checks[0]?.status, "invalid");
+    assert.match(reasonsOf(checks), /reference\.patch does not apply/);
   });
 
-  test("--case checks only the named cases, and an unknown name stops the check", () => {
-    const evalsCases = { good: validCase(), stale: { ...validCase(), hiddenTest: "def test_x():\n    pass\n" } };
+  test("a malformed case folder is reported, and the other cases are still checked", () => {
+    const evalsDir = makeImplementEvals({ good: {}, malformed: {} });
+    fs.rmSync(path.join(evalsDir, "implement", "malformed", "reference.patch"));
+    const checks = validateImplementSet({ sourceRepo: REPO, evalsDir, log: () => {} });
     assert.deepEqual(
-      check(evalsCases, ["good"]).map((c) => c.caseId),
+      checks.map((c) => [c.caseId, c.status]),
+      [
+        ["good", "valid"],
+        ["malformed", "invalid"],
+      ]
+    );
+    assert.match(reasonsOf(checks), /malformed: missing reference\.patch/);
+  });
+
+  test("a base commit that can't be cloned is an error of the check, not an invalid case", () => {
+    const checks = check({ gone: { meta: { baseCommit: "0000000" } } });
+    assert.equal(checks[0]?.status, "error");
+    assert.match(reasonsOf(checks), /Couldn't build a clone at 0000000/);
+  });
+
+  test("--case checks only the named cases, before loading the others", () => {
+    const evalsDir = makeImplementEvals({ good: {}, malformed: {} });
+    fs.rmSync(path.join(evalsDir, "implement", "malformed", "reference.patch"));
+    const checks = validateImplementSet({ sourceRepo: REPO, evalsDir, only: ["good"], log: () => {} });
+    assert.deepEqual(
+      checks.map((c) => c.caseId),
       ["good"]
     );
-    assert.throws(() => check(evalsCases, ["nope"]), /No Implement case named nope/);
   });
 
-  test("the command exits 0 only when every checked case is valid", () => {
-    const evalsDir = makeEvals({ good: validCase(), stale: { ...validCase(), hiddenTest: "def test_x():\n    pass\n" } });
+  test("the command exits 0 only when every checked case is valid, and 2 on an unknown case", () => {
+    const evalsDir = makeImplementEvals({ good: {}, stale });
     const cli = path.join(import.meta.dirname, "cli.ts");
     const run = (...args: string[]) =>
       proc("npx", ["tsx", cli, "validate", "implement", "--evals-dir", evalsDir, ...args], { cwd: REPO });
@@ -99,5 +90,8 @@ describe("eval validate implement", () => {
     assert.equal(all.code, 1, all.output);
     assert.match(all.output, /INVALID stale/);
     assert.match(all.output, /1\/2 valid/);
+    const unknown = run("--case", "nope");
+    assert.equal(unknown.code, 2, unknown.output);
+    assert.match(unknown.output, /No Implement case named nope/);
   });
 });

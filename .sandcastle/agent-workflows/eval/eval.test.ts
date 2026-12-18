@@ -6,27 +6,18 @@ import { describe, test } from "node:test";
 import { InvalidCase, loadImplementCases } from "./cases";
 import { type FakeTurn, fakeAgent, ioDirFromPrompt, sessionLines } from "./fake-agent";
 import { JUDGE_MODEL, judgeAgent } from "./judge";
-import { must, proc } from "./proc";
+import { CHECKLIST, FIX, git, makeImplementEvals, REPO } from "./fixture";
+import { proc } from "./proc";
 import { type ImplementRecord, runImplementSet } from "./run";
 import { sessionDirFor } from "./trace";
 
 // End to end through the real harness and the real Implement stage, with the
-// scripted fake agent as the only stand-in. The fixture case is a real fix from
-// this repo's history: 272bac8 made Joo Ok an Offline Restaurant with a way to
-// book it, and its test fails at the commit before.
+// scripted fake agent as the only stand-in. The fixture case is the Joo Ok fix
+// from this repo's history (fixture.ts).
 //
 // Grading runs uv, pytest and ruff for real, offline from uv's cache.
 
-const REPO = must("git", ["rev-parse", "--show-toplevel"], { cwd: import.meta.dirname }).trim();
-const FIX = "272bac8";
 process.env.UV_OFFLINE = "1";
-
-const git = (...args: string[]) => must("git", args, { cwd: REPO });
-
-const CHECKLIST = [
-  "Joo Ok is an Offline Restaurant, not a Resy one.",
-  "Joo Ok's entry gives a way to book it.",
-];
 
 /** A canned judge answer: `met[i]` for checklist item i + 1. */
 const verdict = (met: readonly boolean[]) =>
@@ -41,36 +32,7 @@ const judgeDirFromPrompt = (prompt: string): string => {
   return match[1];
 };
 
-const makeEvals = (): string => {
-  const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
-  const dir = path.join(evalsDir, "implement", "joo-ok-offline");
-  fs.mkdirSync(path.join(dir, "hidden", "tests"), { recursive: true });
-  fs.writeFileSync(
-    path.join(dir, "case.json"),
-    JSON.stringify({
-      id: "joo-ok-offline",
-      set: "implement",
-      provenance: "history",
-      kind: "data-yaml",
-      baseCommit: git("rev-parse", `${FIX}^`).trim(),
-      sources: [FIX, "#42"],
-      checklist: CHECKLIST,
-    })
-  );
-  fs.writeFileSync(
-    path.join(dir, "ticket.md"),
-    "# Joo Ok has no way to book it\n\nJoo Ok is on the list as a Resy restaurant with no venue id. Make it an Offline Restaurant with a way to book it.\n"
-  );
-  fs.writeFileSync(
-    path.join(dir, "hidden", "tests", "test_restaurant_list_2026.py.txt"),
-    git("show", `${FIX}:tests/test_restaurant_list_2026.py`)
-  );
-  fs.writeFileSync(
-    path.join(dir, "reference.patch"),
-    git("diff", `${FIX}^`, FIX, "--", "restaurants.yaml")
-  );
-  return evalsDir;
-};
+const makeEvals = (): string => makeImplementEvals({ "joo-ok-offline": {} });
 
 type Fixture = {
   readonly prompt: string;
