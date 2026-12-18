@@ -28,7 +28,8 @@ import {
   type InfraCounts,
   type InfraError,
 } from "./controls";
-import { costMetrics, describeFilter, readScoreboard, scoreRun } from "./scoreboard";
+import { writeReport } from "./report";
+import { costMetrics, describeFilter, type Metrics, readScoreboard, scoreRun } from "./scoreboard";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
 import { type DefectResult, type FlagResult, judgeReview, type LeftComment } from "./judge";
 import { must } from "./proc";
@@ -136,25 +137,18 @@ export async function runReviewSet({
   writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
   log(`Records in ${runDir}`);
-  const recall = scores.recallByCategory;
-  scoreRun(scoreboard, {
+  const row = {
     date: started.toISOString(),
-    set: "review",
+    set: "review" as const,
     filters: describeFilter(filter),
     factory,
     cases: records.length,
     graded: scores.cases,
     infra: scores.infra,
-    metrics: {
-      recallLogic: recall.logic.recall,
-      recallStandards: recall.standards.recall,
-      recallSpec: recall.spec.recall,
-      recallDocs: recall.docs.recall,
-      verdictAccuracy: scores.verdictAccuracy.rate,
-      falseAlarmsPerCleanCase: scores.falseAlarms.perCleanCase,
-      ...costMetrics(records),
-    },
-  }, log);
+    metrics: reviewMetrics(records),
+  };
+  const { current, previous } = scoreRun(scoreboard, row, log);
+  log(`Report: ${writeReport({ runDir, row, current, previous, records, metricsOf: reviewMetrics })}`);
   return { runDir, records, scores };
 }
 
@@ -181,6 +175,7 @@ async function runReviewCase(
         prPatch: evalCase.prPatch,
       });
       fs.copyFileSync(evalCase.ticketFile, path.join(ws.ioDir, "review-spec.md"));
+      fs.copyFileSync(evalCase.prPatch, path.join(ws.root, "pr.patch"));
       return ws;
     });
     const ws = setup.value;
@@ -277,6 +272,21 @@ async function runReviewCase(
     };
   }
 }
+
+/** The headline metrics of these cases: the whole run's, or a group's. */
+export const reviewMetrics = (records: readonly ReviewRecord[]): Metrics => {
+  const scores = reviewScores(records);
+  const recall = scores.recallByCategory;
+  return {
+    recallLogic: recall.logic.recall,
+    recallStandards: recall.standards.recall,
+    recallSpec: recall.spec.recall,
+    recallDocs: recall.docs.recall,
+    verdictAccuracy: scores.verdictAccuracy.rate,
+    falseAlarmsPerCleanCase: scores.falseAlarms.perCleanCase,
+    ...costMetrics(records),
+  };
+};
 
 /** The overall verdict: CHANGES REQUESTED if either axis asks for changes. */
 export const readVerdict = (text: string): Verdict => {

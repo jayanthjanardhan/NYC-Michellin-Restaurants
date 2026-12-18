@@ -7,6 +7,7 @@ import { addedLines, type Defect, InvalidCase, loadReviewCases } from "./cases";
 import { type FakeTurn, fakeAgent } from "./fake-agent";
 import type { LeftComment } from "./judge";
 import { FAKE_MODELS } from "./fixture";
+import { embeddedRecords, REPORT_FILE } from "./report";
 import { must } from "./proc";
 import { type ReviewRecord, readVerdict, runReviewSet } from "./review-run";
 
@@ -119,6 +120,17 @@ describe("eval run review", () => {
     assert.deepEqual(scores.recallByCategory.logic, { found: 1, total: 1, recall: 1 });
     assert.ok(fs.existsSync(path.join(runDir, "planted.json")));
     assert.ok(fs.existsSync(path.join(runDir, "summary.json")));
+
+    // The report's drill-down: the PR, the verdict, each defect found or
+    // missed with the comment it was matched to.
+    const html = fs.readFileSync(path.join(runDir, REPORT_FILE), "utf8");
+    assert.deepEqual(embeddedRecords(html), [JSON.parse(fs.readFileSync(path.join(runDir, "planted.json"), "utf8"))]);
+    const drill = /<article id="case-planted">([\s\S]*?)<\/article>/.exec(html)?.[1] ?? "";
+    assert.match(drill, /diff --git a\/restaurants\.yaml/, "the PR");
+    assert.match(drill, /## Spec: CHANGES REQUESTED/, "the review's verdict");
+    assert.match(drill, /<span class="pass">found<\/span> <code>restaurants\.yaml:116<\/code>/);
+    assert.match(drill, /<blockquote><code>restaurants\.yaml:115<\/code> This booking link is a blog post/);
+    assert.match(html, /<div class="label">verdict accuracy<\/div><div class="value">100%<\/div>/);
   });
 
   test("a review that misses the defect lowers its category's recall and gets the verdict wrong", async () => {
