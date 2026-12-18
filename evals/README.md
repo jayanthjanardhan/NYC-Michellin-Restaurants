@@ -54,7 +54,7 @@ Before a case enters the set, check it:
 npm run eval -- validate implement --case <id>
 ```
 
-In throwaway clones of its base commit, the hidden tests must fail without a fix, and with `reference.patch` applied the hidden tests, the whole suite and ruff must pass. Each failing case is reported with why. Without `--case`, every case is checked. It exits 1 if any case is invalid, and no agent runs.
+In throwaway clones of its base commit, the hidden tests must fail without a fix, and with `reference.patch` applied the hidden tests, the whole suite and ruff must pass. Each case is reported as `VALID`, `INVALID` with why (including a malformed case folder), or `ERROR` when the check itself couldn't run (git, uv, no such base commit), which says nothing about the case. Without `--case`, every case is checked, one folder at a time. It exits 0 only if every checked case is valid, 2 on an unknown `--case`, and no agent runs.
 
 ## A Review case
 
