@@ -3,7 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { encodeProjectPath } from "@ai-hero/sandcastle";
 import { z } from "zod/v4";
-import { addTokens, dollars, fourWay, NO_TOKENS, priceOf, type Tokens } from "./prices";
+import { addTokens, dollars, fourWay, NO_TOKENS, PRICES_AS_OF, priceOf, type Tokens } from "./prices";
 
 // Reads what a case's agent sessions cost and how they went, from the session
 // files Claude Code wrote. Claude Code keeps them per working directory:
@@ -54,7 +54,11 @@ export type SessionTrace = Usage & {
   readonly segments: Segment[];
 };
 
-export type CaseTrace = Usage & { readonly sessions: SessionTrace[] };
+export type CaseTrace = Usage & {
+  /** The price table's date: dollars from different tables don't compare. */
+  readonly pricesAsOf: string;
+  readonly sessions: SessionTrace[];
+};
 
 // Only the parts of an entry the trace reads. Every other entry type and
 // field is ignored, so a newer Claude Code adding fields changes nothing.
@@ -100,14 +104,20 @@ const tokensOf = (u: z.infer<typeof usageSchema>): Tokens => {
   };
 };
 
-type Turn = { readonly model: string; readonly tokens: Tokens; toolCalls: number };
+type Turn = { readonly model: string; tokens: Tokens; toolCalls: number };
 
-type Builder = {
+/** A segment while its entries are still being read. */
+type OpenSegment = {
   turns: Map<string, Turn>;
   toolErrors: number;
-  first?: string;
-  last?: string;
+  first?: number;
+  last?: number;
 };
+
+// Claude Code logs local notices as "<synthetic>" messages with no usage.
+const usedTokens = (t: Tokens): boolean => Object.values(t).some((n) => n > 0);
+
+const usage = (fields: Omit<Usage, "split">): Usage => ({ ...fields, split: fourWay(fields.tokens) });
 
 const usageOf = (turns: Iterable<Turn>, toolErrors: number): Usage => {
   let tokens = NO_TOKENS;
@@ -116,9 +126,7 @@ const usageOf = (turns: Iterable<Turn>, toolErrors: number): Usage => {
   let count = 0;
   const unpriced = new Set<string>();
   for (const turn of turns) {
-    const used = Object.values(turn.tokens).some((n) => n > 0);
-    // Claude Code logs local notices as "<synthetic>" messages with no usage.
-    if (!used) continue;
+    if (!usedTokens(turn.tokens)) continue;
     count += 1;
     toolCalls += turn.toolCalls;
     tokens = addTokens(tokens, turn.tokens);
@@ -126,40 +134,30 @@ const usageOf = (turns: Iterable<Turn>, toolErrors: number): Usage => {
     if (price) cost += dollars(price, turn.tokens);
     else unpriced.add(turn.model);
   }
-  return {
-    tokens,
-    split: fourWay(tokens),
-    dollars: cost,
-    unpricedModels: [...unpriced],
-    turns: count,
-    toolCalls,
-    toolErrors,
-  };
+  return usage({ tokens, dollars: cost, unpricedModels: [...unpriced], turns: count, toolCalls, toolErrors });
 };
 
-export const sumUsage = (parts: readonly Usage[]): Usage => {
-  const tokens = parts.reduce((t, p) => addTokens(t, p.tokens), NO_TOKENS);
-  return {
-    tokens,
-    split: fourWay(tokens),
+export const sumUsage = (parts: readonly Usage[]): Usage =>
+  usage({
+    tokens: parts.reduce((t, p) => addTokens(t, p.tokens), NO_TOKENS),
     dollars: parts.reduce((d, p) => d + p.dollars, 0),
     unpricedModels: [...new Set(parts.flatMap((p) => p.unpricedModels))],
     turns: parts.reduce((n, p) => n + p.turns, 0),
     toolCalls: parts.reduce((n, p) => n + p.toolCalls, 0),
     toolErrors: parts.reduce((n, p) => n + p.toolErrors, 0),
-  };
-};
+  });
 
-/** Reads one session file. Throws, naming the file and line, on a line that is not JSON. */
+/** Reads one session file. Throws, naming the file and line, on a line that
+ *  is not JSON or a timestamp that is not a date. */
 export const readSession = (
   content: string,
   where: string
 ): Omit<SessionTrace, "sessionId" | "file" | "kind" | "parent"> => {
-  const segments: Builder[] = [];
-  const current = (): Builder => {
+  const segments: OpenSegment[] = [];
+  const current = (): OpenSegment => {
     const last = segments.at(-1);
     if (last) return last;
-    const fresh: Builder = { turns: new Map(), toolErrors: 0 };
+    const fresh: OpenSegment = { turns: new Map(), toolErrors: 0 };
     segments.push(fresh);
     return fresh;
   };
@@ -167,12 +165,13 @@ export const readSession = (
 
   content.split("\n").forEach((line, i) => {
     if (line.trim() === "") return;
+    const at = `${where}:${i + 1}`;
     let entry: unknown;
     try {
       entry = JSON.parse(line);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      throw new Error(`${where}:${i + 1}: not JSON: ${message}`);
+      throw new Error(`${at}: not JSON: ${message}`);
     }
 
     const user = userSchema.safeParse(entry);
@@ -187,7 +186,7 @@ export const readSession = (
       } else {
         current().toolErrors += body.filter((b) => b.type === "tool_result" && b.is_error === true).length;
       }
-      stamp(current(), user.data.timestamp);
+      stamp(current(), user.data.timestamp, at);
       return;
     }
 
@@ -195,38 +194,38 @@ export const readSession = (
     if (assistant.success) {
       const { message, timestamp } = assistant.data;
       const segment = current();
-      stamp(segment, timestamp);
-      // One API response is logged as one entry per content block, each with
-      // the same id and usage: count the response once.
-      const turn = segment.turns.get(message.id) ?? {
-        model: message.model,
-        tokens: tokensOf(message.usage),
-        toolCalls: 0,
-      };
+      stamp(segment, timestamp, at);
+      // One API response is logged as one entry per content block, all with
+      // the same id: count the response once, with the last usage logged.
+      const turn = segment.turns.get(message.id) ?? { model: message.model, tokens: NO_TOKENS, toolCalls: 0 };
+      turn.tokens = tokensOf(message.usage);
       turn.toolCalls += message.content.filter((b) => b.type === "tool_use").length;
       segment.turns.set(message.id, turn);
-      if (Object.values(turn.tokens).some((n) => n > 0)) models.add(message.model);
+      if (usedTokens(turn.tokens)) models.add(message.model);
     }
   });
 
   const built: Segment[] = segments.map((s, i) => ({
     role: i === 0 ? "run" : "resume",
     ...usageOf(s.turns.values(), s.toolErrors),
-    startedAt: s.first,
-    endedAt: s.last,
-    durationMs: s.first && s.last ? Date.parse(s.last) - Date.parse(s.first) : 0,
+    startedAt: s.first === undefined ? undefined : new Date(s.first).toISOString(),
+    endedAt: s.last === undefined ? undefined : new Date(s.last).toISOString(),
+    durationMs: s.first !== undefined && s.last !== undefined ? s.last - s.first : 0,
   }));
   return { ...sumUsage(built), models: [...models], segments: built };
 };
 
-const stamp = (b: Builder, timestamp: string | undefined) => {
-  if (!timestamp) return;
-  b.first ??= timestamp;
-  b.last = timestamp;
+const stamp = (segment: OpenSegment, timestamp: string | undefined, at: string) => {
+  if (timestamp === undefined) return;
+  const ms = Date.parse(timestamp);
+  if (Number.isNaN(ms)) throw new Error(`${at}: timestamp "${timestamp}" is not a date`);
+  segment.first ??= ms;
+  segment.last = ms;
 };
 
-// Copies every session file the case started into `<caseDir>/sessions/`,
-// keeping Claude Code's layout, and reads each one.
+// Copies every session file started in `cwd` into `<caseDir>/sessions/`,
+// keeping Claude Code's layout, and reads each one. An agent that ran always
+// leaves a session, so finding none throws rather than reporting a free run.
 export const collectTrace = ({
   projectsDir,
   cwd,
@@ -237,24 +236,24 @@ export const collectTrace = ({
   readonly caseDir: string;
 }): CaseTrace => {
   const source = sessionDirFor(projectsDir, cwd);
+  if (!fs.existsSync(source)) throw new Error(`No session folder at ${source}`);
   const dest = path.join(caseDir, "sessions");
-  const sessions: SessionTrace[] = [];
-  if (fs.existsSync(source)) {
-    fs.cpSync(source, dest, { recursive: true, filter: (from) => !from.endsWith(`${path.sep}memory`) });
-    for (const rel of listJsonl(dest)) {
-      const parts = rel.split(path.sep);
-      const isSubagent = parts.length === 3 && parts[1] === "subagents";
-      const file = path.join("sessions", rel);
-      sessions.push({
-        sessionId: path.basename(rel, ".jsonl"),
-        file,
-        kind: isSubagent ? "subagent" : "session",
-        parent: isSubagent ? parts[0] : undefined,
-        ...readSession(fs.readFileSync(path.join(dest, rel), "utf8"), file),
-      });
-    }
-  }
-  return { ...sumUsage(sessions), sessions };
+  fs.cpSync(source, dest, { recursive: true, filter: (from) => !from.endsWith(`${path.sep}memory`) });
+  const files = listJsonl(dest);
+  if (files.length === 0) throw new Error(`No session files in ${source}`);
+  const sessions: SessionTrace[] = files.map((rel) => {
+    const parts = rel.split(path.sep);
+    const isSubagent = parts.length === 3 && parts[1] === "subagents";
+    const file = path.join("sessions", rel);
+    return {
+      sessionId: path.basename(rel, ".jsonl"),
+      file,
+      kind: isSubagent ? "subagent" : "session",
+      parent: isSubagent ? parts[0] : undefined,
+      ...readSession(fs.readFileSync(path.join(dest, rel), "utf8"), file),
+    };
+  });
+  return { ...sumUsage(sessions), pricesAsOf: PRICES_AS_OF, sessions };
 };
 
 const listJsonl = (dir: string): string[] =>

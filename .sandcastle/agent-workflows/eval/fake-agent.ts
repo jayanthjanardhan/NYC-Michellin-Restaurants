@@ -2,6 +2,7 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import type * as sandcastle from "@ai-hero/sandcastle";
 import { z } from "zod/v4";
+import type { Tokens } from "./prices";
 
 // The eval harness's one test seam: a Sandcastle agent provider whose "agent"
 // is a shell script. Sandcastle runs it in the case's clone, exactly where the
@@ -38,10 +39,13 @@ export const fakeAgent = (
 ): sandcastle.AgentProvider => ({
   name,
   env: {},
+  // Off: the harness reads Claude Code's session folder for the clone itself
+  // (trace.ts), not Sandcastle's capture, so tests put canned session files
+  // there with `files`. That is what covers sub-agents and resumed sessions.
   captureSessions: false,
   buildPrintCommand: ({ prompt }) => {
-    const said = script(prompt);
-    const turn: FakeTurn = typeof said === "string" ? { commands: said } : said;
+    const answer = script(prompt);
+    const turn: FakeTurn = typeof answer === "string" ? { commands: answer } : answer;
     for (const [file, content] of Object.entries(turn.files ?? {})) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, content);
@@ -69,14 +73,6 @@ export const ioDirFromPrompt = (prompt: string): string => {
   return match[1];
 };
 
-type CannedUsage = {
-  readonly input: number;
-  readonly cacheWrite5m: number;
-  readonly cacheWrite1h: number;
-  readonly cacheRead: number;
-  readonly output: number;
-};
-
 // Canned Claude Code session lines, for tests of the trace.
 export const sessionLines = {
   prompt: (text: string, timestamp: string): string =>
@@ -92,7 +88,7 @@ export const sessionLines = {
     readonly id: string;
     readonly model: string;
     readonly timestamp: string;
-    readonly usage: CannedUsage;
+    readonly usage: Tokens;
     readonly toolCalls?: number;
   }): string[] => {
     const blocks = [

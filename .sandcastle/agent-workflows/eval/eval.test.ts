@@ -64,7 +64,7 @@ type Script = (fixture: Fixture) => string | FakeTurn;
 
 type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
 
-const runWith = async (script: Script): Promise<Graded> => {
+const runRaw = async (script: Script): Promise<ImplementRecord> => {
   const evalsDir = makeEvals();
   const patch = path.join(evalsDir, "implement", "joo-ok-offline", "reference.patch");
   const projectsDir = path.join(evalsDir, "claude-projects");
@@ -82,6 +82,11 @@ const runWith = async (script: Script): Promise<Graded> => {
   const [record] = records;
   if (!record) throw new Error("no record");
   assert.ok(fs.existsSync(path.join(path.dirname(record.workspace), "..", `${record.caseId}.json`)));
+  return record;
+};
+
+const runWith = async (script: Script): Promise<Graded> => {
+  const record = await runRaw(script);
   if (record.outcome === "error") throw new Error(`The case errored: ${record.error}`);
   return record;
 };
@@ -163,12 +168,35 @@ describe("eval run implement", () => {
     assert.equal(record.grade.hiddenTests.passed, false);
   });
 
+  test("a case whose agent crashes after trying Resy keeps the violation", async () => {
+    const record = await runRaw(() => [`uv run --quiet python -c "import requests; requests.get('https://api.resy.com/')" || true`, "exit 3"].join("\n"));
+    assert.equal(record.outcome, "error");
+    assert.deepEqual(record.resyViolations, ["api.resy.com"]);
+  });
+
   test("a case with no Resy attempt records none, and times each phase", async () => {
     const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
     assert.deepEqual(record.resyViolations, []);
     assert.ok(record.timing.setupMs > 0);
     assert.ok(record.timing.agentMs > 0);
     assert.ok(record.timing.gradingMs > 0);
+  });
+
+  test("no session files is a trace error, not a free run, and the case is still graded", async () => {
+    const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
+    assert.equal(record.outcome, "pass");
+    assert.ok("error" in record.trace);
+    if ("error" in record.trace) assert.match(record.trace.error, /No session folder/);
+  });
+
+  test("a session line with a timestamp that is not a date names its file and line", async () => {
+    const record = await runWith(({ clone, projectsDir }) => ({
+      files: {
+        [path.join(sessionDirFor(projectsDir, clone), "s1.jsonl")]: `${sessionLines.prompt("Go", "yesterday")}\n`,
+      },
+    }));
+    assert.ok("error" in record.trace);
+    if ("error" in record.trace) assert.match(record.trace.error, /s1\.jsonl:1: timestamp "yesterday"/);
   });
 
   test("the trace prices every session the stage started, sub-agents and the extraction pass included", async () => {
@@ -230,6 +258,7 @@ describe("eval run implement", () => {
     // Sonnet: 20×$2 + 400×$2.50 + 100×$10 = $0.00204 (all per million tokens)
     assert.ok(Math.abs(trace.dollars - 0.022208) < 1e-12, String(trace.dollars));
     assert.deepEqual(trace.unpricedModels, []);
+    assert.equal(trace.pricesAsOf, "2026-12-18");
     assert.equal(trace.turns, 4);
     assert.equal(trace.toolCalls, 3);
     assert.equal(trace.toolErrors, 1);
