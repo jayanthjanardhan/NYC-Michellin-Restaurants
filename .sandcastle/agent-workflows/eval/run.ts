@@ -39,7 +39,13 @@ export type ImplementRecord = RecordBase &
         /** Every Resy host something in the case tried to reach. Empty is good. */
         readonly resyViolations: string[];
       }
-    | { readonly outcome: "error"; readonly error: string }
+    | {
+        readonly outcome: "error";
+        readonly error: string;
+        /** Whatever the case got to: a failed case keeps its evidence. */
+        readonly trace?: CaseTrace | { readonly error: string };
+        readonly resyViolations: string[];
+      }
   );
 
 /** Wall-clock milliseconds. `agentMs` is the latency the scoreboard reports. */
@@ -129,6 +135,8 @@ async function runImplementCase(
     baseCommit: evalCase.baseCommit,
     workspace: path.join(runDir, "cases", evalCase.id),
   };
+  // Set once the workspace exists, so a failure after that keeps its evidence.
+  let opened: Workspace | undefined;
   try {
     const setup = timed(() => {
       const ws = createWorkspace({
@@ -140,6 +148,7 @@ async function runImplementCase(
       return ws;
     });
     const ws = setup.value;
+    opened = ws;
     const agentStart = Date.now();
     const run = await implementStage({
       agent,
@@ -186,6 +195,8 @@ async function runImplementCase(
       ...base,
       outcome: "error",
       error: error instanceof Error ? error.message : String(error),
+      trace: opened ? traceOf(opened.clone, opened.root, projectsDir, "sessions") : undefined,
+      resyViolations: opened ? resyViolations(opened) : [],
     };
   }
 }

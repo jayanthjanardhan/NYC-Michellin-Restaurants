@@ -84,6 +84,8 @@ type JudgeScript = (fixture: { readonly prompt: string; readonly projectsDir: st
 
 const judgeSaysYes: JudgeScript = () => ({ result: verdict(CHECKLIST.map(() => true)) });
 
+type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
+
 const runRaw = async (script: Script, judgeScript: JudgeScript = judgeSaysYes): Promise<ImplementRecord> => {
   const evalsDir = makeEvals();
   const patch = path.join(evalsDir, "implement", "joo-ok-offline", "reference.patch");
@@ -105,8 +107,6 @@ const runRaw = async (script: Script, judgeScript: JudgeScript = judgeSaysYes): 
   assert.ok(fs.existsSync(path.join(path.dirname(record.workspace), "..", `${record.caseId}.json`)));
   return record;
 };
-
-type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
 
 const runWith = async (script: Script, judgeScript?: JudgeScript): Promise<Graded> => {
   const record = await runRaw(script, judgeScript);
@@ -193,12 +193,35 @@ describe("eval run implement", () => {
     assert.equal(record.grade.hiddenTests.passed, false);
   });
 
+  test("a case whose agent crashes after trying Resy keeps the violation", async () => {
+    const record = await runRaw(() => [`uv run --quiet python -c "import requests; requests.get('https://api.resy.com/')" || true`, "exit 3"].join("\n"));
+    assert.equal(record.outcome, "error");
+    assert.deepEqual(record.resyViolations, ["api.resy.com"]);
+  });
+
   test("a case with no Resy attempt records none, and times each phase", async () => {
     const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
     assert.deepEqual(record.resyViolations, []);
     assert.ok(record.timing.setupMs > 0);
     assert.ok(record.timing.agentMs > 0);
     assert.ok(record.timing.gradingMs > 0);
+  });
+
+  test("no session files is a trace error, not a free run, and the case is still graded", async () => {
+    const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
+    assert.equal(record.outcome, "pass");
+    assert.ok("error" in record.trace);
+    if ("error" in record.trace) assert.match(record.trace.error, /No session folder/);
+  });
+
+  test("a session line with a timestamp that is not a date names its file and line", async () => {
+    const record = await runWith(({ clone, projectsDir }) => ({
+      files: {
+        [path.join(sessionDirFor(projectsDir, clone), "s1.jsonl")]: `${sessionLines.prompt("Go", "yesterday")}\n`,
+      },
+    }));
+    assert.ok("error" in record.trace);
+    if ("error" in record.trace) assert.match(record.trace.error, /s1\.jsonl:1: timestamp "yesterday"/);
   });
 
   test("the trace prices every session the stage started, sub-agents and the extraction pass included", async () => {
@@ -260,6 +283,7 @@ describe("eval run implement", () => {
     // Sonnet: 20×$2 + 400×$2.50 + 100×$10 = $0.00204 (all per million tokens)
     assert.ok(Math.abs(trace.dollars - 0.022208) < 1e-12, String(trace.dollars));
     assert.deepEqual(trace.unpricedModels, []);
+    assert.equal(trace.pricesAsOf, "2026-12-18");
     assert.equal(trace.turns, 4);
     assert.equal(trace.toolCalls, 3);
     assert.equal(trace.toolErrors, 1);
@@ -316,28 +340,37 @@ describe("the spec judge", () => {
   });
 
   test("the judge's tokens and cost are kept apart from the stage's", async () => {
+    const canned = (prompt: string, model: string) => {
+      const lines = [
+        sessionLines.prompt(prompt, "2026-12-18T12:00:00.000Z"),
+        ...sessionLines.response({
+          id: `msg_${model}`,
+          model,
+          timestamp: "2026-12-18T12:00:03.000Z",
+          usage: { input: 1000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 100 },
+        }),
+      ];
+      return `${lines.join("\n")}\n`;
+    };
     const record = await runWith(
-      ({ patch }) => `git apply "${patch}"\n${commit}`,
-      ({ prompt, projectsDir }) => {
-        const dir = sessionDirFor(projectsDir, judgeDirFromPrompt(prompt));
-        const lines = [
-          sessionLines.prompt("Judge it", "2026-12-18T12:00:00.000Z"),
-          ...sessionLines.response({
-            id: "msg_j",
-            model: "claude-sonnet-5-5",
-            timestamp: "2026-12-18T12:00:03.000Z",
-            usage: { input: 1000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 100 },
-          }),
-        ];
-        return { result: verdict([true, true]), files: { [path.join(dir, "j1.jsonl")]: `${lines.join("\n")}\n` } };
-      }
+      ({ patch, clone, projectsDir }) => ({
+        commands: `git apply "${patch}"\n${commit}`,
+        files: { [path.join(sessionDirFor(projectsDir, clone), "s1.jsonl")]: canned("Implement", "claude-opus-5-5") },
+      }),
+      ({ prompt, projectsDir }) => ({
+        result: verdict([true, true]),
+        files: {
+          [path.join(sessionDirFor(projectsDir, judgeDirFromPrompt(prompt)), "j1.jsonl")]: canned("Judge", "claude-sonnet-5-5"),
+        },
+      })
     );
     if ("error" in record.judge.trace) throw new Error(record.judge.trace.error);
-    // 1000 × $2 + 100 × $10 per million tokens
-    assert.ok(Math.abs(record.judge.trace.dollars - 0.003) < 1e-12);
-    assert.equal(record.judge.trace.sessions[0]?.file, path.join("judge-sessions", "j1.jsonl"));
     if ("error" in record.trace) throw new Error(record.trace.error);
-    assert.equal(record.trace.dollars, 0, "the stage's trace has none of the judge's sessions");
+    // Judge, Sonnet: 1000 × $2 + 100 × $10 per million. Stage, Opus: 1000 × $4 + 100 × $20.
+    assert.ok(Math.abs(record.judge.trace.dollars - 0.003) < 1e-12);
+    assert.ok(Math.abs(record.trace.dollars - 0.006) < 1e-12);
+    assert.deepEqual(record.judge.trace.sessions.map((s) => s.file), [path.join("judge-sessions", "j1.jsonl")]);
+    assert.deepEqual(record.trace.sessions.map((s) => s.file), [path.join("sessions", "s1.jsonl")]);
   });
 
   test("a judge that skips a checklist item errors the case", async () => {
