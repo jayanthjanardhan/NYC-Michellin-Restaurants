@@ -3,6 +3,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { errorMessage } from "./case-run";
 import { caseDirs, type ImplementCase, InvalidCase, loadImplementCase } from "./cases";
+import { UnknownCase } from "./controls";
 import { gradeImplement, runHiddenTests } from "./grade";
 import { proc } from "./proc";
 import { createWorkspace } from "./workspace";
@@ -105,13 +106,6 @@ const checkFolder = (dir: string, sourceRepo: string): CaseCheck => {
     fs.rmSync(workDir, { recursive: true, force: true });
   }
 };
-
-/** `--case` named a case the set doesn't have: a usage error. */
-export class UnknownCase extends Error {
-  constructor(readonly ids: readonly string[]) {
-    super(`No Implement case named ${ids.join(", ")}`);
-  }
-}
 
 const indent = (text: string) =>
   text

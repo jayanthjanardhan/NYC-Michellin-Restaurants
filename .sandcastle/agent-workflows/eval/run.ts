@@ -1,20 +1,33 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type * as sandcastle from "@ai-hero/sandcastle";
 import { implementStage } from "../implement/stage";
 import {
+  type CaseContext,
   costLabel,
   errorMessage,
   type RecordBase,
+  type RunOptions,
   resyLabel,
   resyViolations,
+  runCases,
   startRun,
   type TraceResult,
   timed,
   timedAsync,
   traceOf,
-  writeRecord,
+  writeJson,
 } from "./case-run";
+import {
+  agentStage,
+  applyFilter,
+  classifyError,
+  countInfra,
+  describeInfra,
+  type FactoryVersion,
+  factoryVersion,
+  type InfraCounts,
+  type InfraError,
+} from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
 import { gradeImplement, type ImplementGrade } from "./grade";
 import { type ChecklistResult, judgeImplement } from "./judge";
@@ -41,10 +54,15 @@ export type ImplementRecord = RecordBase<"implement"> &
         readonly trace: TraceResult;
         /** Every Resy host something in the case tried to reach. Empty is good. */
         readonly resyViolations: string[];
+        /** The agent's own failure (crash, non-zero exit, timeout), when it
+         *  failed: the case is graded as the agent left the clone. */
+        readonly agentError?: string;
       }
     | {
         readonly outcome: "error";
         readonly error: string;
+        /** Not the agent's failure: never a failed case in any rate. */
+        readonly infra: InfraError;
         /** Whatever the case got to: a failed case keeps its evidence. */
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
@@ -69,24 +87,28 @@ export type JudgeRecord = {
   readonly trace: TraceResult;
 };
 
-export type RunImplementOptions = {
-  /** The repo the cases' base commits come from. */
-  readonly sourceRepo: string;
-  readonly evalsDir: string;
-  /** Each run gets a timestamped folder in here. */
-  readonly runsDir: string;
-  readonly agent: sandcastle.AgentProvider;
-  /** Answers each case's spec checklist. The CLI uses Sonnet 5.5. */
-  readonly judge: sandcastle.AgentProvider;
-  readonly log?: (line: string) => void;
-  readonly now?: () => Date;
-  /** Where Claude Code writes session files. Default: ~/.claude/projects. */
-  readonly projectsDir?: string;
+export type RunImplementOptions = RunOptions;
+
+export type Rate = { readonly n: number; readonly total: number; readonly rate: number | null };
+
+export type ImplementSummary = {
+  readonly cases: number;
+  /** Cases with a grade and a spec verdict. */
+  readonly graded: number;
+  readonly infra: InfraCounts;
+  readonly rates: {
+    /** Correct and meets the spec, over graded cases. */
+    readonly strictPass: Rate;
+    /** Over every case whose tests ran, including those whose judge then failed. */
+    readonly correct: Rate;
+    readonly meetsSpec: Rate;
+  };
+  readonly factory: FactoryVersion;
 };
 
-// Runs every case in the Implement set once, one after another, and grades
-// each. Writes one JSON record per case into the run folder and prints one
-// line per case.
+// Runs the Implement set's cases (all, or those the filter picks) once each,
+// four at a time, and grades each. Writes one JSON record per case and
+// summary.json into the run folder, and prints one line per case.
 export async function runImplementSet({
   sourceRepo,
   evalsDir,
@@ -96,38 +118,47 @@ export async function runImplementSet({
   log = console.log,
   now = () => new Date(),
   projectsDir = defaultProjectsDir(),
-}: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[] }> {
-  const cases = loadImplementCases(evalsDir);
+  filter,
+  models,
+}: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[]; summary: ImplementSummary }> {
+  const cases = applyFilter(loadImplementCases(evalsDir), filter);
+  const factory = factoryVersion(sourceRepo, models);
   const runDir = startRun(runsDir, "implement", now());
 
-  const records: ImplementRecord[] = [];
-  for (const evalCase of cases) {
-    const record = await runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir });
-    writeRecord(runDir, record);
-    log(describe(record));
-    records.push(record);
-  }
-
-  const passed = records.filter((r) => r.outcome === "pass").length;
-  log(`${passed}/${records.length} passed. Records in ${runDir}`);
-  return { runDir, records };
+  const records = await runCases(
+    cases,
+    (evalCase) => runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
+    { runDir, log, describe }
+  );
+  const summary = implementSummary(records, factory);
+  writeJson(runDir, "summary.json", summary);
+  const { strictPass } = summary.rates;
+  const infra = summary.infra.rateLimit + summary.infra.harness;
+  log(`${strictPass.n}/${strictPass.total} passed${infra > 0 ? `, ${describeInfra(summary.infra)}` : ""}. Records in ${runDir}`);
+  return { runDir, records, summary };
 }
+
+const rateOf = (n: number, total: number): Rate => ({ n, total, rate: total === 0 ? null : n / total });
+
+export const implementSummary = (records: readonly ImplementRecord[], factory: FactoryVersion): ImplementSummary => {
+  const graded = records.filter((r) => r.outcome !== "error");
+  const tested = records.flatMap((r) => (r.correct === undefined ? [] : [r.correct]));
+  return {
+    cases: records.length,
+    graded: graded.length,
+    infra: countInfra(records),
+    rates: {
+      strictPass: rateOf(graded.filter((r) => r.outcome === "pass").length, graded.length),
+      correct: rateOf(tested.filter((ok) => ok).length, tested.length),
+      meetsSpec: rateOf(graded.filter((r) => r.meetsSpec).length, graded.length),
+    },
+    factory,
+  };
+};
 
 async function runImplementCase(
   evalCase: ImplementCase,
-  {
-    sourceRepo,
-    runDir,
-    agent,
-    judge,
-    projectsDir,
-  }: {
-    readonly sourceRepo: string;
-    readonly runDir: string;
-    readonly agent: sandcastle.AgentProvider;
-    readonly judge: sandcastle.AgentProvider;
-    readonly projectsDir: string;
-  }
+  { sourceRepo, runDir, agent, judge, projectsDir, factory }: CaseContext
 ): Promise<ImplementRecord> {
   const base = {
     caseId: evalCase.id,
@@ -136,6 +167,7 @@ async function runImplementCase(
     kind: evalCase.kind,
     baseCommit: evalCase.baseCommit,
     workspace: path.join(runDir, "cases", evalCase.id),
+    factory,
   };
   // Set once the workspace exists, so a failure after that keeps its evidence.
   let opened: Workspace | undefined;
@@ -152,14 +184,19 @@ async function runImplementCase(
     const ws = setup.value;
     opened = ws;
     const stage = await timedAsync(() =>
-      implementStage({
-        agent,
-        ioDir: ws.ioDir,
-        cwd: ws.clone,
-        logging: { type: "file", path: path.join(ws.root, "agent.log") },
-        env: ws.env,
-      })
+      agentStage(() =>
+        implementStage({
+          agent,
+          ioDir: ws.ioDir,
+          cwd: ws.clone,
+          logging: { type: "file", path: path.join(ws.root, "agent.log") },
+          env: ws.env,
+        })
+      )
     );
+    const agentCommits = stage.value.ok
+      ? stage.value.ok.commits.map((c) => c.sha)
+      : must("git", ["rev-list", "--reverse", `${ws.baseSha}..HEAD`], { cwd: ws.clone }).split("\n").filter(Boolean);
     // The judge goes first, while the clone is as the agent left it: grading
     // installs the hidden tests, and the judge must not read them.
     const judgeDir = path.join(ws.root, "judge");
@@ -190,6 +227,7 @@ async function runImplementCase(
         ...base,
         outcome: "error",
         error: `The judge failed: ${judged.value.error}`,
+        infra: classifyError(judged.value.error),
         correct,
         grade: grading.value,
         judge: { error: judged.value.error, trace: judgeTrace() },
@@ -201,12 +239,14 @@ async function runImplementCase(
     const meetsSpec = checklist.every((c) => c.met);
     return {
       ...base,
-      outcome: correct && meetsSpec ? "pass" : "fail",
+      // A crashed stage opens no PR in the factory: never a pass.
+      outcome: correct && meetsSpec && stage.value.agentError === undefined ? "pass" : "fail",
       correct,
       meetsSpec,
       grade: grading.value,
       judge: { checklist, trace: judgeTrace() },
-      agentCommits: stage.value.commits.map((c) => c.sha),
+      agentCommits,
+      ...(stage.value.agentError === undefined ? {} : { agentError: stage.value.agentError }),
       timing: { setupMs: setup.ms, agentMs: stage.ms, gradingMs: grading.ms, judgeMs: judged.ms },
       trace: stageTrace,
       resyViolations: resyViolations(ws),
@@ -216,6 +256,7 @@ async function runImplementCase(
       ...base,
       outcome: "error",
       error: errorMessage(error),
+      infra: classifyError(errorMessage(error)),
       trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
@@ -229,12 +270,13 @@ const changeOf = (ws: Workspace): string => {
 };
 
 const describe = (record: ImplementRecord): string => {
-  if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
+  if (record.outcome === "error") return `ERROR ${record.caseId} (${record.infra}): ${record.error}`;
+  const crashed = record.agentError === undefined ? "" : `  agent failed: ${record.agentError.split("\n")[0]}`;
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
   const { hiddenTests, suite, lint } = record.grade;
   const spec = `spec ${record.judge.checklist.filter((c) => c.met).length}/${record.judge.checklist.length}`;
   const cost = costLabel(record.trace);
   const resy = resyLabel(record.resyViolations);
   const secs = (record.timing.agentMs / 1000).toFixed(0);
-  return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}  ${spec}  ${cost}  ${secs}s${resy}`;
+  return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}  ${spec}  ${cost}  ${secs}s${resy}${crashed}`;
 };

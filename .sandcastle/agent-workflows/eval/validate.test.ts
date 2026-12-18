@@ -92,6 +92,6 @@ describe("eval validate implement", () => {
     assert.match(all.output, /1\/2 valid/);
     const unknown = run("--case", "nope");
     assert.equal(unknown.code, 2, unknown.output);
-    assert.match(unknown.output, /No Implement case named nope/);
+    assert.match(unknown.output, /No case named nope/);
   });
 });
