@@ -39,11 +39,11 @@ The row is written once every case has finished. A run that crashes partway writ
 
 ### Checking the judge
 
-`evals/labels.json` is your own judgement of the judge's answers, committed. After each run, every case it graded that has no confirmed label gets one, pre-filled with the judge's answers and `"confirmed": false`. For Implement those are the checklist items; for Review, each known defect found or not and each clean-case finding valid or not. Correct what you disagree with, set `"confirmed": true`, and commit the file.
+`evals/labels.json` holds your answers to the judge's questions, committed. A label is about one output: one agent's change, or one review. It pins that output with the run it came from, a hash of everything the judge was shown, and the judge's model. For each question it keeps the judge's answer next to yours: each checklist item met or not (Implement); each known defect found or not, and each clean-case finding valid or not (Review).
 
-Confirmed labels are never overwritten. Unconfirmed ones are refreshed from the latest judge. Labels for cases not in the run stay as they are. Labels are keyed by what they label (a checklist item's text, a defect's file and line, a finding's text), not by the judge's numbering, so they survive changes to the judge's prompt.
+After each run, every case it graded that has no confirmed label gets one, with your answers starting as the judge's and `"confirmed": false`. Change the `owner` answers you disagree with, set `"confirmed": true`, and commit the file. Confirmed labels are never overwritten. Unconfirmed ones follow the latest run. Labels for cases not in the run stay as they are.
 
-Each run prints, and writes to `summary.json` as `judgeAgreement`, how often the judge agreed with your confirmed labels: overall, and by kind of answer (checklist; defects and flags). A malformed labels file stops the run before any case starts.
+Each run prints, and writes to `summary.json` as `judgeAgreement`, how often the judge agreed with you over every confirmed label: overall, by set, and by kind of answer (checklist, defects, flags). Both answers in a label are about the same output, so the figure measures the judge alone, not how the agent did this time. It changes only when you confirm or correct labels. A malformed labels file stops the run before any case starts.
 
 ### The report
 

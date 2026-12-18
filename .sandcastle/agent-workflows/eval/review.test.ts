@@ -133,18 +133,18 @@ describe("eval run review", () => {
     assert.match(drill, /<blockquote><code>restaurants\.yaml:115<\/code> This booking link is a blog post/);
     assert.match(html, /<div class="label">verdict accuracy<\/div><div class="value">100%<\/div>/);
 
-    // The labels: pre-filled with the judge's match, then scored against the
-    // owner's confirmed label, defects and flags apart.
+    // The labels: pre-filled with the judge's match, pinned to this review;
+    // then scored against the owner's confirmed answer, defects and flags apart.
     const labelsFile = path.join(runDir, "..", "..", "labels.json");
-    assert.deepEqual(readLabels(labelsFile).review.planted, {
-      confirmed: false,
-      defects: [{ file: "restaurants.yaml", line: 116, found: true }],
-      flags: [],
-    });
-    const owner = { ...readLabels(labelsFile), review: { planted: { confirmed: true, defects: [{ file: "restaurants.yaml", line: 116, found: false }], flags: [] } } };
-    const agreement = judgeAgreement(owner, { set: "review", records });
-    assert.deepEqual(agreement.byKind, { defects: { agree: 0, total: 1, rate: 0 }, flags: { agree: 0, total: 0, rate: null } });
-    assert.equal(agreement.labelledCases, 1);
+    const label = readLabels(labelsFile).review.planted;
+    assert.deepEqual(label?.defects, [{ file: "restaurants.yaml", line: 116, judge: true, owner: true }]);
+    assert.equal(label?.judged.output, records[0]?.outcome === "error" ? undefined : records[0]?.judgedOutput);
+    assert.ok(label);
+    const owner = { ...readLabels(labelsFile), review: { planted: { ...label, confirmed: true, defects: [{ file: "restaurants.yaml", line: 116, judge: true, owner: false }] } } };
+    const agreement = judgeAgreement(owner);
+    assert.deepEqual(agreement.byKind.defects, { agree: 0, total: 1, rate: 0 });
+    assert.deepEqual(agreement.byKind.flags, { agree: 0, total: 0, rate: null });
+    assert.deepEqual(agreement.labelledCases, { implement: 0, review: 1 });
   });
 
   test("a review that misses the defect lowers its category's recall and gets the verdict wrong", async () => {

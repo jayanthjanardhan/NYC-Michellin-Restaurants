@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { z } from "zod/v4";
-import { errorMessage } from "./case-run";
+import { readJsonFile } from "./json-file";
 
 // One Implement case is one folder under <evalsDir>/implement/<id>/:
 //
@@ -70,20 +70,11 @@ const readMeta = <S extends z.ZodType<{ readonly id: string }>>(dir: string, sch
   const where = path.basename(dir);
   const metaFile = path.join(dir, "case.json");
   if (!fs.existsSync(metaFile)) throw new InvalidCase(`${where}: no case.json`);
-  let json: unknown;
-  try {
-    json = JSON.parse(fs.readFileSync(metaFile, "utf8"));
-  } catch (error) {
-    throw new InvalidCase(`${where}: case.json is not JSON: ${errorMessage(error)}`);
+  const meta = readJsonFile(metaFile, schema, { name: `${where}: case.json`, fail: (message) => new InvalidCase(message) });
+  if (meta.id !== where) {
+    throw new InvalidCase(`${where}: case.json says id "${meta.id}"; the folder must match`);
   }
-  const parsed = schema.safeParse(json);
-  if (!parsed.success) {
-    throw new InvalidCase(`${where}: case.json: ${z.prettifyError(parsed.error)}`);
-  }
-  if (parsed.data.id !== where) {
-    throw new InvalidCase(`${where}: case.json says id "${parsed.data.id}"; the folder must match`);
-  }
-  return parsed.data;
+  return meta;
 };
 
 const requireFiles = (dir: string, files: readonly string[]) => {
