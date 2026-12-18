@@ -51,3 +51,12 @@ def test_no_offline_restaurant_points_at_its_michelin_guide_page_as_how_to_book_
     offline = [r for r in shipped_restaurants if not r.is_checked]
 
     assert [r.name for r in offline if "guide.michelin.com" in (r.booking_url or "")] == []
+
+
+def test_every_restaurant_has_its_address(shipped_restaurants):
+    addresses = {r.short_name: r.address for r in shipped_restaurants}
+
+    assert all(addresses.values())
+    assert addresses["jean-georges"] == "1 Central Park West, New York, NY 10023"
+    assert addresses["restaurant-yuu"] == "55 Nassau Ave., #1A, Brooklyn, NY 11222"
+    assert addresses["meju"] == "5-28 49th Ave., Queens, NY 11101"

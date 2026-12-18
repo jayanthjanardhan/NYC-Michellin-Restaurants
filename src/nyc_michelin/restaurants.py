@@ -41,6 +41,7 @@ class Restaurant:
 
     short_name: str
     name: str
+    address: str  # street address; the Board links it to Google Maps
     stars: int
     platform: str
     resy_venue_id: int | None = None
@@ -87,7 +88,7 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
     def fail(problem: str) -> RestaurantListError:
         return RestaurantListError(f"{path}: restaurant #{number} ({label}): {problem}")
 
-    for field in ("short_name", "name", "stars", "platform"):
+    for field in ("short_name", "name", "address", "stars", "platform"):
         if entry.get(field) in (None, ""):
             raise fail(f"missing '{field}'")
     short_name = str(entry["short_name"])
@@ -112,6 +113,7 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
     return Restaurant(
         short_name=short_name,
         name=str(entry["name"]),
+        address=str(entry["address"]),
         stars=stars,
         platform=platform,
         resy_venue_id=venue_id,

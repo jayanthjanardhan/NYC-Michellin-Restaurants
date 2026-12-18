@@ -10,6 +10,7 @@
 #   short_name     stable key history refers to; lowercase letters, digits, hyphens.
 #                  Never rename one: a new short_name is a new restaurant.
 #   name           display name
+#   address        street address, shown on the Board and linked to Google Maps
 #   stars          1, 2 or 3
 #   platform       resy | tock | opentable | sevenrooms | phone | unknown
 #                  Only resy is checked; every other platform is an Offline Restaurant.
@@ -21,12 +22,14 @@ restaurants:
 
   - short_name: eleven-madison-park
     name: "Eleven Madison Park"
+    address: "11 Madison Ave., New York, NY 10010"
     stars: 3
     platform: resy
     resy_venue_id: 70928
 
   - short_name: jungsik
     name: "Jungsik"
+    address: "2 Harrison St., New York, NY 10013"
     stars: 3
     platform: tock
     booking_url: https://www.exploretock.com/jungsik
@@ -34,24 +37,28 @@ restaurants:
 
   - short_name: le-bernardin
     name: "Le Bernardin"
+    address: "155 W. 51st St., New York, NY 10019"
     stars: 3
     platform: resy
     resy_venue_id: 1387
 
   - short_name: per-se
     name: "Per Se"
+    address: "10 Columbus Circle, New York, NY 10019"
     stars: 3
     platform: tock
     booking_url: https://www.exploretock.com/perse
 
   - short_name: sushi-sho
     name: "Sushi Sho"
+    address: "3 E. 41st St., New York, NY 10017"
     stars: 3
     platform: tock
     booking_url: https://www.exploretock.com/sushi-sho-nyc
 
   - short_name: aquavit
     name: "Aquavit"
+    address: "65 E. 55th St., New York, NY 10022"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/aquavit
@@ -59,48 +66,56 @@ restaurants:
 
   - short_name: aska
     name: "Aska"
+    address: "47 S. 5th St., Brooklyn, NY 11249"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/aska
 
   - short_name: atera
     name: "Atera"
+    address: "77 Worth St., New York, NY 10013"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/atera
 
   - short_name: atomix
     name: "Atomix"
+    address: "104 E. 30th St., New York, NY 10016"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/atomixnyc
 
   - short_name: cesar
     name: "César"
+    address: "333 Hudson St., New York, NY 10013"
     stars: 2
     platform: resy
     resy_venue_id: 85216
 
   - short_name: chefs-table-at-brooklyn-fare
     name: "Chef's Table at Brooklyn Fare"
+    address: "431 W. 37th St., New York, NY 10018"
     stars: 2
     platform: resy
     resy_venue_id: 78907
 
   - short_name: frevo
     name: "Frevo"
+    address: "48 W. 8th St., New York, NY 10011"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/frevo
 
   - short_name: gabriel-kreuther
     name: "Gabriel Kreuther"
+    address: "41 W. 42nd St., New York, NY 10036"
     stars: 2
     platform: resy
     resy_venue_id: 10401
 
   - short_name: jean-georges
     name: "Jean-Georges"
+    address: "1 Central Park West, New York, NY 10023"
     stars: 2
     platform: resy
     resy_venue_id: 5951
@@ -111,126 +126,147 @@ restaurants:
   # platform: resy with resy_venue_id, and it gets checked.
   - short_name: joo-ok
     name: "Joo Ok"
+    address: "22 W. 32nd St., 16th Fl., New York, NY 10001"
     stars: 2
     platform: unknown
     booking_url: https://blog.resy.com/2025/05/joo-ok-nyc/
 
   - short_name: masa
     name: "Masa"
+    address: "10 Columbus Circle, Ste. 401, New York, NY 10019"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/masa
 
   - short_name: odo
     name: "Odo"
+    address: "17 W. 20th St., New York, NY 10011"
     stars: 2
     platform: tock
     booking_url: https://www.exploretock.com/odo-new-york
 
   - short_name: saga
     name: "Saga"
+    address: "70 Pine St., New York, NY 10005"
     stars: 2
     platform: resy
     resy_venue_id: 52855
 
   - short_name: sushi-noz
     name: "Sushi Noz"
+    address: "181 E. 78th St., New York, NY 10075"
     stars: 2
     platform: sevenrooms
     booking_url: https://www.sevenrooms.com/explore/sushinoznyc/reservations/create/search/
 
   - short_name: the-modern
     name: "The Modern"
+    address: "9 W. 53rd St., New York, NY 10019"
     stars: 2
     platform: opentable
     booking_url: https://www.opentable.com/r/the-modern-dining-room-reservations-new-york?restref=3695
 
   - short_name: bar-miller
     name: "Bar Miller"
+    address: "620 E. 6th St., New York, NY 10009"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/booking/experiences-availability?rid=1363933
 
   - short_name: bridges
     name: "Bridges"
+    address: "9 Chatham Sq., New York, NY 10038"
     stars: 1
     platform: resy
     resy_venue_id: 83681
 
   - short_name: corima
     name: "Corima"
+    address: "3 Allen St., New York, NY 10002"
     stars: 1
     platform: resy
     resy_venue_id: 74270
 
   - short_name: crown-shy
     name: "Crown Shy"
+    address: "70 Pine St., New York, NY 10005"
     stars: 1
     platform: resy
     resy_venue_id: 10726
 
   - short_name: cynthia
     name: "Cynthia"
+    address: "32 Jones St., New York, NY 10014"
     stars: 1
     platform: resy
     resy_venue_id: 98627
 
   - short_name: dirt-candy
     name: "Dirt Candy"
+    address: "86 Allen St., New York, NY 10002"
     stars: 1
     platform: resy
     resy_venue_id: 29371
 
   - short_name: estela
     name: "Estela"
+    address: "47 E. Houston St., New York, NY 10012"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/estela?rid=212488
 
   - short_name: family-meal-at-blue-hill
     name: "Family Meal at Blue Hill"
+    address: "75 Washington Pl., New York, NY 10011"
     stars: 1
     platform: resy
     resy_venue_id: 73513
 
   - short_name: huso
     name: "Huso"
+    address: "323A Greenwich St., New York, NY 10013"
     stars: 1
     platform: resy
     resy_venue_id: 84818
 
   - short_name: jeju-noodle-bar
     name: "Jeju Noodle Bar"
+    address: "679 Greenwich St., New York, NY 10014"
     stars: 1
     platform: resy
     resy_venue_id: 1543
 
   - short_name: kosaka
     name: "Kosaka"
+    address: "220 W. 13th St., New York, NY 10011"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/kosaka-reservations-new-york-city?restref=266032
 
   - short_name: labeille
     name: "L'Abeille"
+    address: "412 Greenwich St., New York, NY 10013"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/labeille-new-york
 
   - short_name: manhatta
     name: "Manhatta"
+    address: "28 Liberty St., New York, NY 10005"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/manhatta-reservations-new-york
 
   - short_name: muku
     name: "Muku"
+    address: "412 Greenwich St., New York, NY 10013"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/muku-new-york
 
   - short_name: oresh
     name: "Or'esh"
+    address: "450 W. Broadway, New York, NY 10012"
     stars: 1
     platform: unknown
     booking_url: https://oresh.com
@@ -238,60 +274,70 @@ restaurants:
 
   - short_name: semma
     name: "Semma"
+    address: "60 Greenwich Ave., New York, NY 10011"
     stars: 1
     platform: sevenrooms
     booking_url: https://www.sevenrooms.com/explore/semma/reservations/create/search/
 
   - short_name: sixty-three-clinton
     name: "Sixty Three Clinton"
+    address: "63 Clinton St., New York, NY 10002"
     stars: 1
     platform: resy
     resy_venue_id: 52711
 
   - short_name: sushi-nakazawa
     name: "Sushi Nakazawa"
+    address: "23 Commerce St., New York, NY 10014"
     stars: 1
     platform: resy
     resy_venue_id: 5589
 
   - short_name: torien
     name: "Torien"
+    address: "292 Elizabeth St., New York, NY 10012"
     stars: 1
     platform: resy
     resy_venue_id: 7318
 
   - short_name: torrisi
     name: "Torrisi"
+    address: "275 Mulberry St., New York, NY 10012"
     stars: 1
     platform: resy
     resy_venue_id: 64593
 
   - short_name: tsukimi
     name: "Tsukimi"
+    address: "288 E. 10th St., New York, NY 10003"
     stars: 1
     platform: tock
     booking_url: https://www.exploretock.com/tsukimi
 
   - short_name: yamada
     name: "Yamada"
+    address: "16 Elizabeth St., New York, NY 10013"
     stars: 1
     platform: resy
     resy_venue_id: 77405
 
   - short_name: yoshino
     name: "Yoshino"
+    address: "342 Bowery, New York, NY 10012"
     stars: 1
     platform: tock
     booking_url: https://www.exploretock.com/yoshinonewyork
 
   - short_name: bom
     name: "bōm"
+    address: "17 W. 19th St., New York, NY 10011"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/bom-new-york
 
   - short_name: casa-mono
     name: "Casa Mono"
+    address: "52 Irving Pl., New York, NY 10003"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/restaurant/profile/34048
@@ -299,12 +345,14 @@ restaurants:
 
   - short_name: cote
     name: "Cote"
+    address: "16 W. 22nd St., New York, NY 10010"
     stars: 1
     platform: resy
     resy_venue_id: 72271
 
   - short_name: gramercy-tavern
     name: "Gramercy Tavern"
+    address: "42 E. 20th St., New York, NY 10003"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/gramercy-tavern-reservations-new-york?restref=942
@@ -312,144 +360,168 @@ restaurants:
 
   - short_name: jua
     name: "Jua"
+    address: "36 E. 22nd St., New York, NY 10010"
     stars: 1
     platform: resy
     resy_venue_id: 8266
 
   - short_name: noda
     name: "Noda"
+    address: "37 W. 20th St., New York, NY 10011"
     stars: 1
     platform: tock
     booking_url: https://www.exploretock.com/noda-nyc
 
   - short_name: noz-17
     name: "Noz 17"
+    address: "458 W. 17th St., New York, NY 10011"
     stars: 1
     platform: sevenrooms
     booking_url: https://www.sevenrooms.com/explore/noz17/reservations/create/search/
 
   - short_name: oiji-mi
     name: "Oiji Mi"
+    address: "17 W. 19th St., New York, NY 10011"
     stars: 1
     platform: resy
     resy_venue_id: 58543
 
   - short_name: rezdora
     name: "Rezdôra"
+    address: "27 E. 20th St., New York, NY 10003"
     stars: 1
     platform: sevenrooms
     booking_url: https://www.sevenrooms.com/explore/rezdora/reservations/create/search/
 
   - short_name: cafe-boulud
     name: "Café Boulud at Maison Barnes"
+    address: "100 E. 63rd St., New York, NY 10065"
     stars: 1
     platform: resy
     resy_venue_id: 73320
 
   - short_name: daniel
     name: "Daniel"
+    address: "60 E. 65th St., New York, NY 10065"
     stars: 1
     platform: resy
     resy_venue_id: 29947
 
   - short_name: essential-by-christophe
     name: "Essential by Christophe"
+    address: "103 W. 77th St., New York, NY 10024"
     stars: 1
     platform: opentable
     phone: "646-478-7928"
 
   - short_name: joji
     name: "Jōji"
+    address: "1 Vanderbilt Ave., New York, NY 10017"
     stars: 1
     platform: resy
     resy_venue_id: 62836
 
   - short_name: kochi
     name: "Kochi"
+    address: "652 Tenth Ave., New York, NY 10036"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/kochi-reservations-new-york?restref=1054912
 
   - short_name: le-pavillon
     name: "Le Pavillon"
+    address: "1 Vanderbilt Ave., New York, NY 10017"
     stars: 1
     platform: resy
     resy_venue_id: 50955
 
   - short_name: mari
     name: "Mari"
+    address: "679 Ninth Ave., New York, NY 10036"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/r/mari-reservations-new-york?restref=1237195
 
   - short_name: noksu
     name: "Nōksu"
+    address: "49 W. 32nd St., New York, NY 10001"
     stars: 1
     platform: resy
     resy_venue_id: 73578
 
   - short_name: tempura-matsui
     name: "Tempura Matsui"
+    address: "222 E. 39th St., New York, NY 10016"
     stars: 1
     platform: opentable
     booking_url: https://www.opentable.com/restaurant/profile/172303
 
   - short_name: yingtao
     name: "YingTao"
+    address: "805 9th Ave., New York, NY 10019"
     stars: 1
     platform: resy
     resy_venue_id: 97421
 
   - short_name: yugin
     name: "Yūgin"
+    address: "767 5th Ave., New York, NY 10153"
     stars: 1
     platform: tock
     booking_url: https://www.exploretock.com/yugin
 
   - short_name: arthur
     name: "arthur"
+    address: "132 Franklin St., Brooklyn, NY 11222"
     stars: 1
     platform: resy
     resy_venue_id: 95746
 
   - short_name: francie
     name: "Francie"
+    address: "136 Broadway, Brooklyn, NY 11249"
     stars: 1
     platform: resy
     resy_venue_id: 17392
 
   - short_name: i-cavallini
     name: "I Cavallini"
+    address: "284 Grand St., Brooklyn, NY 11211"
     stars: 1
     platform: resy
     resy_venue_id: 90079
 
   - short_name: oxomoco
     name: "Oxomoco"
+    address: "128 Greenpoint Ave., Brooklyn, NY 11222"
     stars: 1
     platform: resy
     resy_venue_id: 2601
 
   - short_name: restaurant-yuu
     name: "Restaurant Yuu"
+    address: "55 Nassau Ave., #1A, Brooklyn, NY 11222"
     stars: 1
     platform: tock
     booking_url: https://www.exploretock.com/restaurant-yuu-brooklyn
 
   - short_name: shota-omakase
     name: "Shota Omakase"
+    address: "50 S. 3rd St., Brooklyn, NY 11249"
     stars: 1
     platform: resy
     resy_venue_id: 73542
 
   - short_name: the-four-horsemen
     name: "The Four Horsemen"
+    address: "295 Grand St., Brooklyn, NY 11211"
     stars: 1
     platform: resy
     resy_venue_id: 2492
 
   - short_name: meju
     name: "Meju"
+    address: "5-28 49th Ave., Queens, NY 11101"
     stars: 1
     platform: resy
     resy_venue_id: 79842

@@ -9,6 +9,7 @@ from __future__ import annotations
 import sqlite3
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from urllib.parse import quote
 
 from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
 from .resy import booking_link
@@ -53,10 +54,18 @@ class Cell:
         return min(self.count, MAX_SHADE)
 
 
+def maps_link(name: str, address: str) -> str:
+    """Google Maps on a restaurant: its name with its address, so Maps lands on the
+    restaurant, not just the building (some share one, e.g. Per Se and Masa)."""
+    return "https://www.google.com/maps/search/?api=1&query=" + quote(f"{name}, {address}", safe="")
+
+
 @dataclass(frozen=True)
 class BoardRow:
     short_name: str
     name: str
+    address: str
+    maps_url: str  # Google Maps on the restaurant
     stars: int
     cells: list[Cell]
 
@@ -67,6 +76,8 @@ class OfflineRow:
 
     short_name: str
     name: str
+    address: str
+    maps_url: str  # Google Maps on the restaurant
     stars: int
     platform: str  # tock, opentable, sevenrooms, phone or unknown
     booking_url: str | None
@@ -138,7 +149,16 @@ def build_page(
     by_stars = sorted(restaurants, key=lambda r: -r.stars)
     checked = [r for r in by_stars if r.is_checked]
     offline_rows = [
-        OfflineRow(r.short_name, r.name, r.stars, r.platform, r.booking_url, r.phone)
+        OfflineRow(
+            short_name=r.short_name,
+            name=r.name,
+            address=r.address,
+            maps_url=maps_link(r.name, r.address),
+            stars=r.stars,
+            platform=r.platform,
+            booking_url=r.booking_url,
+            phone=r.phone,
+        )
         for r in by_stars
         if not r.is_checked
     ]
@@ -154,6 +174,8 @@ def build_page(
         BoardRow(
             short_name=r.short_name,
             name=r.name,
+            address=r.address,
+            maps_url=maps_link(r.name, r.address),
             stars=r.stars,
             cells=[_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days],
         )

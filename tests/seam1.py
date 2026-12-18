@@ -42,6 +42,7 @@ def restaurant(
     stars: int = 1,
     platform: str = "resy",
     name: str | None = None,
+    address: str = "1 Test St., New York, NY 10001",
     booking_url: str | None = None,
     phone: str | None = None,
 ) -> Restaurant:
@@ -49,6 +50,7 @@ def restaurant(
     return Restaurant(
         short_name=short_name,
         name=name or short_name.replace("-", " ").title(),
+        address=address,
         stars=stars,
         platform=platform,
         resy_venue_id=next(_next_venue_id) if platform == "resy" else None,

@@ -135,7 +135,7 @@ def test_start_up_runs_checks_in_the_background_and_the_page_shows_their_data(tm
     path = tmp_path / "restaurants.yaml"
     path.write_text(
         "restaurants:\n"
-        "  - {short_name: le-bernardin, name: Le Bernardin, stars: 3, platform: resy, resy_venue_id: 1387}\n"
+        "  - {short_name: le-bernardin, name: Le Bernardin, address: '155 W. 51st St.', stars: 3, platform: resy, resy_venue_id: 1387}\n"
     )
     [le_bernardin] = load_restaurants(path)
     resy = FakeResy([le_bernardin])
