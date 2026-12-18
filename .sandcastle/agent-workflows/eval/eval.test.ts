@@ -6,7 +6,7 @@ import { describe, test } from "node:test";
 import { InvalidCase, loadImplementCases } from "./cases";
 import { type FakeTurn, fakeAgent, ioDirFromPrompt, sessionLines } from "./fake-agent";
 import { JUDGE_MODEL, judgeAgent } from "./judge";
-import { must } from "./proc";
+import { must, proc } from "./proc";
 import { type ImplementRecord, runImplementSet } from "./run";
 import { sessionDirFor } from "./trace";
 
@@ -170,6 +170,15 @@ describe("eval run implement", () => {
     assert.equal(fs.realpathSync(cwd ?? ""), fs.realpathSync(path.join(record.workspace, "repo")));
     assert.equal(commits, "1");
     assert.equal(evals, "no-evals");
+  });
+
+  test("the stage's git setup writes the case's own global config, never the host's", async () => {
+    const hostGlobal = () => proc("git", ["config", "--global", "--list"], { cwd: REPO }).output;
+    const before = hostGlobal();
+    const record = await runWith(() => "true");
+    assert.equal(hostGlobal(), before, "the host's ~/.gitconfig is untouched");
+    const own = fs.readFileSync(path.join(record.workspace, "gitconfig"), "utf8");
+    assert.match(own, /safe/);
   });
 
   test("Resy is a dead endpoint inside the case, and the attempt is logged", async () => {
