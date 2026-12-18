@@ -205,8 +205,8 @@ async function runReviewCase(
       comments,
       fixCommits,
       timing: { setupMs: setup.ms, agentMs: review.ms, judgeMs: reading.ms },
-      trace: traceOf(ws.clone, ws.root, projectsDir, "sessions"),
-      judge: { trace: traceOf(judgeDir, ws.root, projectsDir, "judge-sessions") },
+      trace: traceOf({ cwd: ws.clone, caseDir: ws.root, projectsDir, folder: "sessions" }),
+      judge: { trace: traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" }) },
       resyViolations: resyViolations(ws),
     };
   } catch (error) {
@@ -214,7 +214,7 @@ async function runReviewCase(
       ...base,
       outcome: "error",
       error: errorMessage(error),
-      trace: opened ? traceOf(opened.clone, opened.root, projectsDir, "sessions") : undefined,
+      trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
   }

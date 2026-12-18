@@ -10,6 +10,7 @@ import {
   startRun,
   type TraceResult,
   timed,
+  timedAsync,
   traceOf,
   writeRecord,
 } from "./case-run";
@@ -56,6 +57,10 @@ export type ImplementRecord = RecordBase &
         /** Whatever the case got to: a failed case keeps its evidence. */
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
+        /** Present when grading finished before the error (e.g. the judge failed). */
+        readonly correct?: boolean;
+        readonly grade?: ImplementGrade;
+        readonly judge?: { readonly error: string; readonly trace: TraceResult };
       }
   );
 
@@ -155,34 +160,53 @@ async function runImplementCase(
     });
     const ws = setup.value;
     opened = ws;
-    const agentStart = Date.now();
-    const run = await implementStage({
-      agent,
-      ioDir: ws.ioDir,
-      cwd: ws.clone,
-      logging: { type: "file", path: path.join(ws.root, "agent.log") },
-      env: ws.env,
-    });
-    const agentMs = Date.now() - agentStart;
-    // The change as the agent left it, before the hidden tests go in.
-    const diff = changeOf(ws);
+    const stage = await timedAsync(() =>
+      implementStage({
+        agent,
+        ioDir: ws.ioDir,
+        cwd: ws.clone,
+        logging: { type: "file", path: path.join(ws.root, "agent.log") },
+        env: ws.env,
+      })
+    );
+    // The judge goes first, while the clone is as the agent left it: grading
+    // installs the hidden tests, and the judge must not read them.
+    const judgeDir = path.join(ws.root, "judge");
+    const judgeTrace = () => traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" });
+    const judged = await timedAsync(() =>
+      judgeImplement({
+        agent: judge,
+        judgeDir,
+        clone: ws.clone,
+        ticketFile: evalCase.ticketFile,
+        diff: changeOf(ws),
+        prBodyFile: path.join(ws.ioDir, "pr-body.md"),
+        checklist: evalCase.checklist,
+        env: ws.env,
+      }).then(
+        (checklist) => ({ checklist }),
+        (error: unknown) => ({ error: errorMessage(error) })
+      )
+    );
     const grading = timed(() =>
       gradeImplement({ clone: ws.clone, hiddenDir: evalCase.hiddenDir, env: ws.env })
     );
-    const judgeDir = path.join(ws.root, "judge");
-    const judgeStart = Date.now();
-    const checklist = await judgeImplement({
-      agent: judge,
-      judgeDir,
-      clone: ws.clone,
-      ticketFile: evalCase.ticketFile,
-      diff,
-      prBodyFile: path.join(ws.ioDir, "pr-body.md"),
-      checklist: evalCase.checklist,
-      env: ws.env,
-    });
-    const judgeMs = Date.now() - judgeStart;
     const correct = grading.value.pass;
+    const stageTrace = traceOf({ cwd: ws.clone, caseDir: ws.root, projectsDir, folder: "sessions" });
+    if ("error" in judged.value) {
+      // The tests' result stands; only the spec half is missing.
+      return {
+        ...base,
+        outcome: "error",
+        error: `The judge failed: ${judged.value.error}`,
+        correct,
+        grade: grading.value,
+        judge: { error: judged.value.error, trace: judgeTrace() },
+        trace: stageTrace,
+        resyViolations: resyViolations(ws),
+      };
+    }
+    const { checklist } = judged.value;
     const meetsSpec = checklist.every((c) => c.met);
     return {
       ...base,
@@ -190,10 +214,10 @@ async function runImplementCase(
       correct,
       meetsSpec,
       grade: grading.value,
-      judge: { checklist, trace: traceOf(judgeDir, ws.root, projectsDir, "judge-sessions") },
-      agentCommits: run.commits.map((c) => c.sha),
-      timing: { setupMs: setup.ms, agentMs, gradingMs: grading.ms, judgeMs },
-      trace: traceOf(ws.clone, ws.root, projectsDir, "sessions"),
+      judge: { checklist, trace: judgeTrace() },
+      agentCommits: stage.value.commits.map((c) => c.sha),
+      timing: { setupMs: setup.ms, agentMs: stage.ms, gradingMs: grading.ms, judgeMs: judged.ms },
+      trace: stageTrace,
       resyViolations: resyViolations(ws),
     };
   } catch (error) {
@@ -201,7 +225,7 @@ async function runImplementCase(
       ...base,
       outcome: "error",
       error: errorMessage(error),
-      trace: opened ? traceOf(opened.clone, opened.root, projectsDir, "sessions") : undefined,
+      trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
   }

@@ -1,7 +1,7 @@
 import * as path from "node:path";
 import { parseArgs } from "node:util";
 import { claudeAgent } from "../shared/common";
-import { JUDGE_MODEL } from "./judge";
+import { judgeAgent } from "./judge";
 import { must } from "./proc";
 import { runReviewSet } from "./review-run";
 import { runImplementSet } from "./run";
@@ -34,7 +34,7 @@ const options = {
   evalsDir,
   runsDir: path.resolve(values["runs-dir"] ?? path.join(evalsDir, "runs")),
   agent: claudeAgent(),
-  judge: claudeAgent(JUDGE_MODEL),
+  judge: judgeAgent(),
 };
 if (set === "implement") await runImplementSet(options);
 else await runReviewSet(options);

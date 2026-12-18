@@ -35,9 +35,9 @@ export const timedAsync = async <T>(f: () => Promise<T>): Promise<{ value: T; ms
   return { value, ms: Date.now() - start };
 };
 
-export const traceOf = (cwd: string, caseDir: string, projectsDir: string, folder: string): TraceResult => {
+export const traceOf = (options: Parameters<typeof collectTrace>[0]): TraceResult => {
   try {
-    return collectTrace({ projectsDir, cwd, caseDir, folder });
+    return collectTrace(options);
   } catch (error) {
     return { error: errorMessage(error) };
   }

@@ -45,7 +45,7 @@ export type Segment = Usage & {
 
 export type SessionTrace = Usage & {
   readonly sessionId: string;
-  /** The file's path in the case's `sessions/` folder. */
+  /** The file's path in the case's folder, e.g. `sessions/<id>.jsonl` or `judge-sessions/<id>.jsonl`. */
   readonly file: string;
   readonly kind: "session" | "subagent";
   /** For a sub-agent: the session that started it. */
@@ -230,12 +230,13 @@ export const collectTrace = ({
   projectsDir,
   cwd,
   caseDir,
-  folder = "sessions",
+  folder,
 }: {
   readonly projectsDir: string;
   readonly cwd: string;
   readonly caseDir: string;
-  readonly folder?: string;
+  /** The folder in `caseDir` the files go to: the stage's and the judge's are kept apart. */
+  readonly folder: string;
 }): CaseTrace => {
   const source = sessionDirFor(projectsDir, cwd);
   if (!fs.existsSync(source)) throw new Error(`No session folder at ${source}`);

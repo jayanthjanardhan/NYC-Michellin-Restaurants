@@ -3,6 +3,7 @@ import * as path from "node:path";
 import * as sandcastle from "@ai-hero/sandcastle";
 import { noSandbox } from "@ai-hero/sandcastle/sandboxes/no-sandbox";
 import { z } from "zod/v4";
+import { claudeAgent } from "../shared/common";
 import { extractionPrompt } from "../shared/extraction-prompt";
 import { runWithExtraction } from "../shared/run-with-extraction";
 import type { Defect } from "./cases";
@@ -10,6 +11,9 @@ import { must } from "./proc";
 
 /** The judge's model. Cheaper than the stages', and not the one being judged. */
 export const JUDGE_MODEL = "claude-sonnet-5-5";
+
+/** The real judge: Claude Code on the judge's model, on the subscription token. */
+export const judgeAgent = (): sandcastle.AgentProvider => claudeAgent(JUDGE_MODEL);
 
 // One judge run: its inputs are written into its own folder (a one-commit
 // repo, as Sandcastle runs agents in a git repo), and it runs there, so its
