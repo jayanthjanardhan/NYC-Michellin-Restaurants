@@ -105,11 +105,15 @@ restaurants:
     platform: resy
     resy_venue_id: 5951
 
+  # Joo Ok books on Resy (tables released on the 1st and 15th at noon), but its
+  # Resy venue id isn't known yet, so it's an Offline Restaurant for now. The link
+  # is Resy's own page on how to book it. Once the venue id is found, switch it to
+  # platform: resy with resy_venue_id, and it gets checked.
   - short_name: joo-ok
     name: "Joo Ok"
     stars: 2
     platform: unknown
-    booking_url: https://guide.michelin.com/us/en/new-york-state/new-york/restaurant/joo-ok-1214822
+    booking_url: https://blog.resy.com/2025/05/joo-ok-nyc/
 
   - short_name: masa
     name: "Masa"

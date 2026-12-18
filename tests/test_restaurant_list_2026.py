@@ -43,3 +43,11 @@ def test_36_restaurants_are_checked_on_resy_each_with_its_own_venue_id(shipped_r
 
     assert len(venue_ids) == 36
     assert len(set(venue_ids)) == len(venue_ids)
+
+
+def test_no_offline_restaurant_points_at_its_michelin_guide_page_as_how_to_book_it(shipped_restaurants):
+    # The loader only checks that a booking link is there. A Michelin Guide page
+    # passes that, but you can't book from it (review of #42).
+    offline = [r for r in shipped_restaurants if not r.is_checked]
+
+    assert [r.name for r in offline if "guide.michelin.com" in (r.booking_url or "")] == []
