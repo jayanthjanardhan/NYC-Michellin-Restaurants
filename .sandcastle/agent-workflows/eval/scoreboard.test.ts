@@ -27,7 +27,7 @@ const row = (set: ScoreRow["set"], metrics: ScoreRow["metrics"], filters = "all"
   factory: { commit: "abcdef0123", dirtyHash: null, models: { stage: "s", judge: "j" } },
   cases: 2,
   graded: 2,
-  infra: { rateLimit: 0, harness: 0 },
+  infra: { rateLimit: 0, harness: 0, judge: 0 },
   metrics,
 });
 

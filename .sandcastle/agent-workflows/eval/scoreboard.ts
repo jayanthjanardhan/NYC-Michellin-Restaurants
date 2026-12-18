@@ -22,6 +22,7 @@ export const COLUMNS = [
   "graded",
   "infraRateLimit",
   "infraHarness",
+  "infraJudge",
   "strictPass",
   "correct",
   "meetsSpec",
@@ -83,6 +84,7 @@ export type Metric = Exclude<
   | "graded"
   | "infraRateLimit"
   | "infraHarness"
+  | "infraJudge"
 >;
 
 export type Headline = { readonly metric: Metric; readonly label: string; readonly kind: "rate" | "dollars" | "count" | "ms" };
@@ -178,6 +180,7 @@ const cellsOf = (row: ScoreRow): Cells => {
     graded: String(row.graded),
     infraRateLimit: String(row.infra.rateLimit),
     infraHarness: String(row.infra.harness),
+    infraJudge: String(row.infra.judge),
     strictPass: num(m.strictPass),
     correct: num(m.correct),
     meetsSpec: num(m.meetsSpec),
