@@ -3,8 +3,8 @@ import { reviewStage } from "./stage";
 
 // The workflow's entry point. The agent fixes and commits, writes the verdict
 // file, and hands back the findings it left. The workflow pushes the commits,
-// posts the verdict and the inline comments, and marks the PR ready. The spec
-// is /tmp/review-spec.md and the verdict comes back as /tmp/review-verdict.md.
+// posts the verdict and the inline comments, and marks the PR ready. It passes
+// /tmp as the stage's ioDir; stage.ts names the files.
 const { comments, headSha } = await reviewStage({
   agent: claudeAgent(),
   ioDir: "/tmp",

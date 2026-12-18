@@ -5,6 +5,5 @@ import { implementStage } from "./stage";
 // so the repo's pre-commit hook runs on its work and it has to fix whatever
 // the hook rejects. It does not push or open the PR, and it holds no GitHub
 // token to do either — the workflow steps after this one do, where you can
-// read them. The ticket is /tmp/ticket.md; the PR body comes back as
-// /tmp/pr-body.md.
+// read them. It passes /tmp as the stage's ioDir; stage.ts names the files.
 await implementStage({ agent: claudeAgent(), ioDir: "/tmp" });
