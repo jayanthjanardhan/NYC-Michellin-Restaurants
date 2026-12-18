@@ -1,0 +1,163 @@
+name: Eval — Run A Set On GitHub
+
+# Runs the factory eval (evals/README.md) on GitHub's machines instead of your
+# Mac: the same harness, the same command, on the subscription token.
+#
+# WHAT STARTS IT
+#   Only you, by hand: Actions → "Eval — Run A Set On GitHub" → Run workflow,
+#   or
+#     gh workflow run eval.yml -f set=implement -f smoke=true
+#   Pick the set, and optionally filters: cases, provenance and kind take one
+#   or more values separated by spaces or commas; smoke runs only the smoke
+#   members. It measures the factory as it is on the branch you run it from.
+#
+# WHAT IT LEAVES
+#   One artifact, eval-<set>-<run id>: the run folder (records, summary,
+#   report.html, sessions), the scoreboard and labels files the run updated,
+#   and the Resy DNS log. Nothing is committed: to keep the scoreboard row or
+#   labels, download them and commit them yourself.
+#
+# WHAT IT NEVER DOES
+#   It writes no issue, PR, comment or label, pushes nothing and starts no
+#   other workflow. Its GITHUB_TOKEN can only read the code, and it has no
+#   other GitHub token. So it can't start the factory either.
+#
+# RESY
+#   Resy is unreachable for every process on the runner while the eval runs:
+#   block-resy.sh puts a local DNS resolver in front that answers 0.0.0.0 for
+#   resy.com and everything under it, then checks the block from getent,
+#   Python, Node and curl, and stops the run if any check fails. Every lookup
+#   of a Resy name is logged and shipped in the artifact.
+#
+#   The same script runs on its own, no eval and no secrets, on any pull
+#   request that changes it or this file: the check that the block works.
+#
+# WHAT IT NEEDS
+#   secrets.CLAUDE_CODE_OAUTH_TOKEN — the agent's and the judge's auth token.
+
+on:
+  workflow_dispatch:
+    inputs:
+      set:
+        description: Which eval set to run
+        type: choice
+        options: [implement, review]
+        default: implement
+      cases:
+        description: Only these case ids (spaces or commas between them)
+        type: string
+        default: ""
+      provenance:
+        description: Only these provenances (history, history+planted, synthetic)
+        type: string
+        default: ""
+      kind:
+        description: Only these kinds
+        type: string
+        default: ""
+      smoke:
+        description: Only the smoke members
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - .github/workflows/eval.yml
+      - .sandcastle/agent-workflows/eval/block-resy.sh
+
+# The token can read the code and nothing else: no issues, PRs, labels or pushes.
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  # On a pull request that changes the block: does it still hold? No eval, no secrets.
+  resy-block-check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Block Resy and check the block
+        run: .sandcastle/agent-workflows/eval/block-resy.sh
+
+  eval:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    # 50 cases, four at a time, each up to the stage's own limit.
+    timeout-minutes: 300
+    env:
+      RESY_DNS_LOG: /tmp/resy-dns.log
+      # Inputs reach the shell as variables, never pasted into a script.
+      SET: ${{ inputs.set }}
+      CASES: ${{ inputs.cases }}
+      PROVENANCE: ${{ inputs.provenance }}
+      KIND: ${{ inputs.kind }}
+      SMOKE: ${{ inputs.smoke }}
+    steps:
+      - name: Check out the factory, with its history (cases build from old commits)
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Block Resy for every process on the runner
+        run: .sandcastle/agent-workflows/eval/block-resy.sh
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install the factory's Node tooling
+        run: npm ci
+
+      - name: Install Claude Code
+        run: npm install -g @anthropic-ai/claude-code
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+
+      - name: Install the Python project
+        run: uv sync --locked
+
+      - name: Run the eval
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -euo pipefail
+          set -f # no glob expansion of the inputs
+          args=(run "$SET")
+          for c in ${CASES//,/ }; do args+=(--case "$c"); done
+          for p in ${PROVENANCE//,/ }; do args+=(--provenance "$p"); done
+          for k in ${KIND//,/ }; do args+=(--kind "$k"); done
+          if [ "$SMOKE" = "true" ]; then args+=(--smoke); fi
+          echo "npm run eval -- ${args[*]}"
+          npm run eval -- "${args[@]}"
+
+      - name: Collect the Resy lookups
+        if: always()
+        run: |
+          mkdir -p evals/runs
+          .sandcastle/agent-workflows/eval/block-resy.sh resy-queries > evals/runs/resy-dns-queries.log
+          if [ -s evals/runs/resy-dns-queries.log ]; then
+            echo "::warning::Something on the runner looked up Resy $(wc -l < evals/runs/resy-dns-queries.log) times; every lookup was answered 0.0.0.0. See resy-dns-queries.log in the artifact."
+          fi
+
+      - name: Upload the run
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-${{ inputs.set }}-${{ github.run_id }}
+          if-no-files-found: warn
+          path: |
+            evals/runs/
+            evals/scoreboard.csv
+            evals/labels.json
