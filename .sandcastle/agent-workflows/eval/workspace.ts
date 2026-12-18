@@ -13,6 +13,8 @@ export type Workspace = {
   readonly env: Record<string, string>;
   /** Every blocked Resy lookup is appended here, one host per line. */
   readonly resyLog: string;
+  /** The clone's one commit: what the agent started from. */
+  readonly baseSha: string;
 };
 
 const RESY_GUARD = path.join(import.meta.dirname, "resy-guard");
@@ -55,6 +57,7 @@ export const createWorkspace = ({
 
   const resyLog = path.join(root, "resy-violations.log");
   return {
+    baseSha: git("rev-parse", "HEAD").trim(),
     root,
     clone,
     ioDir,

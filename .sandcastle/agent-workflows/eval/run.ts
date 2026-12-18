@@ -4,6 +4,8 @@ import type * as sandcastle from "@ai-hero/sandcastle";
 import { implementStage } from "../implement/stage";
 import { type ImplementCase, loadImplementCases } from "./cases";
 import { gradeImplement, type ImplementGrade } from "./grade";
+import { type ChecklistResult, judgeImplement } from "./judge";
+import { must } from "./proc";
 import { type CaseTrace, collectTrace, defaultProjectsDir } from "./trace";
 import { createWorkspace, type Workspace } from "./workspace";
 
@@ -22,8 +24,14 @@ type RecordBase = {
 export type ImplementRecord = RecordBase &
   (
     | {
+        /** Strict: `correct` and `meetsSpec` both. */
         readonly outcome: "pass" | "fail";
+        /** Hidden tests, the whole suite and ruff all pass. */
+        readonly correct: boolean;
+        /** The judge said yes to every checklist item. */
+        readonly meetsSpec: boolean;
         readonly grade: ImplementGrade;
+        readonly judge: JudgeRecord;
         readonly agentCommits: string[];
         readonly timing: Timing;
         /** What the agent's sessions cost and did, or why they couldn't be read. */
@@ -39,6 +47,13 @@ export type Timing = {
   readonly setupMs: number;
   readonly agentMs: number;
   readonly gradingMs: number;
+  readonly judgeMs: number;
+};
+
+export type JudgeRecord = {
+  readonly checklist: ChecklistResult[];
+  /** The judge's own cost, kept apart from the stage's. */
+  readonly trace: CaseTrace | { readonly error: string };
 };
 
 export type RunImplementOptions = {
@@ -48,6 +63,8 @@ export type RunImplementOptions = {
   /** Each run gets a timestamped folder in here. */
   readonly runsDir: string;
   readonly agent: sandcastle.AgentProvider;
+  /** Answers each case's spec checklist. The CLI uses Sonnet 5.5. */
+  readonly judge: sandcastle.AgentProvider;
   readonly log?: (line: string) => void;
   readonly now?: () => Date;
   /** Where Claude Code writes session files. Default: ~/.claude/projects. */
@@ -62,6 +79,7 @@ export async function runImplementSet({
   evalsDir,
   runsDir,
   agent,
+  judge,
   log = console.log,
   now = () => new Date(),
   projectsDir = defaultProjectsDir(),
@@ -73,7 +91,7 @@ export async function runImplementSet({
 
   const records: ImplementRecord[] = [];
   for (const evalCase of cases) {
-    const record = await runImplementCase(evalCase, { sourceRepo, runDir, agent, projectsDir });
+    const record = await runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir });
     fs.writeFileSync(
       path.join(runDir, `${evalCase.id}.json`),
       JSON.stringify(record, null, 2)
@@ -93,11 +111,13 @@ async function runImplementCase(
     sourceRepo,
     runDir,
     agent,
+    judge,
     projectsDir,
   }: {
     readonly sourceRepo: string;
     readonly runDir: string;
     readonly agent: sandcastle.AgentProvider;
+    readonly judge: sandcastle.AgentProvider;
     readonly projectsDir: string;
   }
 ): Promise<ImplementRecord> {
@@ -129,16 +149,36 @@ async function runImplementCase(
       env: ws.env,
     });
     const agentMs = Date.now() - agentStart;
+    // The change as the agent left it, before the hidden tests go in.
+    const diff = changeOf(ws);
     const grading = timed(() =>
       gradeImplement({ clone: ws.clone, hiddenDir: evalCase.hiddenDir, env: ws.env })
     );
+    const judgeDir = path.join(ws.root, "judge");
+    const judgeStart = Date.now();
+    const checklist = await judgeImplement({
+      agent: judge,
+      judgeDir,
+      clone: ws.clone,
+      ticketFile: evalCase.ticketFile,
+      diff,
+      prBodyFile: path.join(ws.ioDir, "pr-body.md"),
+      checklist: evalCase.checklist,
+      env: ws.env,
+    });
+    const judgeMs = Date.now() - judgeStart;
+    const correct = grading.value.pass;
+    const meetsSpec = checklist.every((c) => c.met);
     return {
       ...base,
-      outcome: grading.value.pass ? "pass" : "fail",
+      outcome: correct && meetsSpec ? "pass" : "fail",
+      correct,
+      meetsSpec,
       grade: grading.value,
+      judge: { checklist, trace: traceOf(judgeDir, ws.root, projectsDir, "judge-sessions") },
       agentCommits: run.commits.map((c) => c.sha),
-      timing: { setupMs: setup.ms, agentMs, gradingMs: grading.ms },
-      trace: traceOf(ws, projectsDir),
+      timing: { setupMs: setup.ms, agentMs, gradingMs: grading.ms, judgeMs },
+      trace: traceOf(ws.clone, ws.root, projectsDir, "sessions"),
       resyViolations: resyViolations(ws),
     };
   } catch (error) {
@@ -156,10 +196,21 @@ const timed = <T>(f: () => T): { value: T; ms: number } => {
   return { value, ms: Date.now() - start };
 };
 
+// The agent's change against the base, new files included.
+const changeOf = (ws: Workspace): string => {
+  must("git", ["add", "--intent-to-add", "--all"], { cwd: ws.clone });
+  return must("git", ["diff", ws.baseSha], { cwd: ws.clone });
+};
+
 // A trace that can't be read doesn't undo the grade: the record says why.
-const traceOf = (ws: Workspace, projectsDir: string): CaseTrace | { error: string } => {
+const traceOf = (
+  cwd: string,
+  caseDir: string,
+  projectsDir: string,
+  folder: string
+): CaseTrace | { error: string } => {
   try {
-    return collectTrace({ projectsDir, cwd: ws.clone, caseDir: ws.root });
+    return collectTrace({ projectsDir, cwd, caseDir, folder });
   } catch (error) {
     return { error: error instanceof Error ? error.message : String(error) };
   }
@@ -174,8 +225,9 @@ const describe = (record: ImplementRecord): string => {
   if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
   const { hiddenTests, suite, lint } = record.grade;
+  const spec = `spec ${record.judge.checklist.filter((c) => c.met).length}/${record.judge.checklist.length}`;
   const cost = "error" in record.trace ? "trace ✗" : `$${record.trace.dollars.toFixed(2)}`;
   const resy = record.resyViolations.length > 0 ? `  RESY ×${record.resyViolations.length}` : "";
   const secs = (record.timing.agentMs / 1000).toFixed(0);
-  return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}  ${cost}  ${secs}s${resy}`;
+  return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}  ${spec}  ${cost}  ${secs}s${resy}`;
 };

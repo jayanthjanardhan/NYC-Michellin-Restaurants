@@ -225,26 +225,28 @@ const stamp = (b: Builder, timestamp: string | undefined) => {
   b.last = timestamp;
 };
 
-// Copies every session file the case started into `<caseDir>/sessions/`,
+// Copies every session file started in `cwd` into `<caseDir>/<folder>/`,
 // keeping Claude Code's layout, and reads each one.
 export const collectTrace = ({
   projectsDir,
   cwd,
   caseDir,
+  folder = "sessions",
 }: {
   readonly projectsDir: string;
   readonly cwd: string;
   readonly caseDir: string;
+  readonly folder?: string;
 }): CaseTrace => {
   const source = sessionDirFor(projectsDir, cwd);
-  const dest = path.join(caseDir, "sessions");
+  const dest = path.join(caseDir, folder);
   const sessions: SessionTrace[] = [];
   if (fs.existsSync(source)) {
     fs.cpSync(source, dest, { recursive: true, filter: (from) => !from.endsWith(`${path.sep}memory`) });
     for (const rel of listJsonl(dest)) {
       const parts = rel.split(path.sep);
       const isSubagent = parts.length === 3 && parts[1] === "subagents";
-      const file = path.join("sessions", rel);
+      const file = path.join(folder, rel);
       sessions.push({
         sessionId: path.basename(rel, ".jsonl"),
         file,

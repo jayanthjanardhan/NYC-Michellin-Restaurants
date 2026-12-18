@@ -22,6 +22,24 @@ process.env.UV_OFFLINE = "1";
 
 const git = (...args: string[]) => must("git", args, { cwd: REPO });
 
+const CHECKLIST = [
+  "Joo Ok is an Offline Restaurant, not a Resy one.",
+  "Joo Ok's entry gives a way to book it.",
+];
+
+/** A canned judge answer: `met[i]` for checklist item i + 1. */
+const verdict = (met: readonly boolean[]) =>
+  `<verdict>${JSON.stringify({
+    items: met.map((m, i) => ({ n: i + 1, met: m, reason: m ? "The diff does it." : "The diff doesn't." })),
+  })}</verdict>`;
+
+/** The judge's own folder, from its prompt. */
+const judgeDirFromPrompt = (prompt: string): string => {
+  const match = /The ticket: (\S+)\/ticket\.md/.exec(prompt);
+  if (!match?.[1]) throw new Error("The judge prompt names no ticket");
+  return match[1];
+};
+
 const makeEvals = (): string => {
   const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
   const dir = path.join(evalsDir, "implement", "joo-ok-offline");
@@ -35,6 +53,7 @@ const makeEvals = (): string => {
       kind: "data-yaml",
       baseCommit: git("rev-parse", `${FIX}^`).trim(),
       sources: [FIX, "#42"],
+      checklist: CHECKLIST,
     })
   );
   fs.writeFileSync(
@@ -61,10 +80,11 @@ type Fixture = {
   readonly projectsDir: string;
 };
 type Script = (fixture: Fixture) => string | FakeTurn;
+type JudgeScript = (fixture: { readonly prompt: string; readonly projectsDir: string }) => FakeTurn;
 
-type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
+const judgeSaysYes: JudgeScript = () => ({ result: verdict(CHECKLIST.map(() => true)) });
 
-const runWith = async (script: Script): Promise<Graded> => {
+const runRaw = async (script: Script, judgeScript: JudgeScript = judgeSaysYes): Promise<ImplementRecord> => {
   const evalsDir = makeEvals();
   const patch = path.join(evalsDir, "implement", "joo-ok-offline", "reference.patch");
   const projectsDir = path.join(evalsDir, "claude-projects");
@@ -75,6 +95,7 @@ const runWith = async (script: Script): Promise<Graded> => {
     agent: fakeAgent((prompt) =>
       script({ prompt, patch, projectsDir, clone: path.join(path.dirname(ioDirFromPrompt(prompt)), "repo") })
     ),
+    judge: fakeAgent((prompt) => judgeScript({ prompt, projectsDir }), { name: "fake-judge" }),
     log: () => {},
     projectsDir,
   });
@@ -82,6 +103,13 @@ const runWith = async (script: Script): Promise<Graded> => {
   const [record] = records;
   if (!record) throw new Error("no record");
   assert.ok(fs.existsSync(path.join(path.dirname(record.workspace), "..", `${record.caseId}.json`)));
+  return record;
+};
+
+type Graded = Extract<ImplementRecord, { outcome: "pass" | "fail" }>;
+
+const runWith = async (script: Script, judgeScript?: JudgeScript): Promise<Graded> => {
+  const record = await runRaw(script, judgeScript);
   if (record.outcome === "error") throw new Error(`The case errored: ${record.error}`);
   return record;
 };
@@ -92,6 +120,8 @@ describe("eval run implement", () => {
   test("a diff that makes the hidden tests pass is a pass", async () => {
     const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
     assert.equal(record.outcome, "pass", JSON.stringify(record.grade, null, 2));
+    assert.equal(record.correct, true);
+    assert.equal(record.meetsSpec, true);
     assert.equal(record.agentCommits.length, 1);
     assert.deepEqual(record.grade.hiddenTestFiles, ["tests/test_restaurant_list_2026.py"]);
   });
@@ -252,7 +282,84 @@ describe("eval run implement", () => {
   });
 });
 
+describe("the spec judge", () => {
+  test("passing the tests but failing a checklist item is correct, not meeting spec, and no strict pass", async () => {
+    const record = await runWith(
+      ({ patch }) => `git apply "${patch}"\n${commit}`,
+      () => ({ result: verdict([true, false]) })
+    );
+    assert.equal(record.correct, true);
+    assert.equal(record.meetsSpec, false);
+    assert.equal(record.outcome, "fail");
+    assert.deepEqual(record.judge.checklist, [
+      { item: CHECKLIST[0], met: true, reason: "The diff does it." },
+      { item: CHECKLIST[1], met: false, reason: "The diff doesn't." },
+    ]);
+  });
+
+  test("the judge sees the ticket, the agent's whole change and the checklist", async () => {
+    let seen = "";
+    let diff = "";
+    await runWith(
+      ({ patch }) => `git apply "${patch}"\n${commit}\necho note > NEW_UNCOMMITTED.md`,
+      ({ prompt }) => {
+        seen = prompt;
+        diff = fs.readFileSync(path.join(judgeDirFromPrompt(prompt), "diff.patch"), "utf8");
+        return { result: verdict([true, true]) };
+      }
+    );
+    assert.match(seen, /1\. Joo Ok is an Offline Restaurant/);
+    assert.match(seen, /2\. Joo Ok's entry gives a way to book it/);
+    assert.match(diff, /restaurants\.yaml/);
+    assert.match(diff, /NEW_UNCOMMITTED\.md/);
+    assert.doesNotMatch(diff, /test_restaurant_list_2026/, "the hidden tests are not part of the agent's change");
+  });
+
+  test("the judge's tokens and cost are kept apart from the stage's", async () => {
+    const record = await runWith(
+      ({ patch }) => `git apply "${patch}"\n${commit}`,
+      ({ prompt, projectsDir }) => {
+        const dir = sessionDirFor(projectsDir, judgeDirFromPrompt(prompt));
+        const lines = [
+          sessionLines.prompt("Judge it", "2026-12-18T12:00:00.000Z"),
+          ...sessionLines.response({
+            id: "msg_j",
+            model: "claude-sonnet-5-5",
+            timestamp: "2026-12-18T12:00:03.000Z",
+            usage: { input: 1000, cacheWrite5m: 0, cacheWrite1h: 0, cacheRead: 0, output: 100 },
+          }),
+        ];
+        return { result: verdict([true, true]), files: { [path.join(dir, "j1.jsonl")]: `${lines.join("\n")}\n` } };
+      }
+    );
+    if ("error" in record.judge.trace) throw new Error(record.judge.trace.error);
+    // 1000 × $2 + 100 × $10 per million tokens
+    assert.ok(Math.abs(record.judge.trace.dollars - 0.003) < 1e-12);
+    assert.equal(record.judge.trace.sessions[0]?.file, path.join("judge-sessions", "j1.jsonl"));
+    if ("error" in record.trace) throw new Error(record.trace.error);
+    assert.equal(record.trace.dollars, 0, "the stage's trace has none of the judge's sessions");
+  });
+
+  test("a judge that skips a checklist item errors the case", async () => {
+    const record = await runRaw(
+      ({ patch }) => `git apply "${patch}"\n${commit}`,
+      () => ({ result: verdict([true]) })
+    );
+    assert.equal(record.outcome, "error");
+    if (record.outcome === "error") assert.match(record.error, /checklist has 2/);
+  });
+});
+
 describe("the case store", () => {
+  test("a case with no spec checklist stops the load", () => {
+    const evalsDir = makeEvals();
+    const file = path.join(evalsDir, "implement", "joo-ok-offline", "case.json");
+    const meta: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (typeof meta !== "object" || meta === null) throw new Error("bad fixture");
+    fs.writeFileSync(file, JSON.stringify({ ...meta, checklist: [] }));
+    assert.throws(() => loadImplementCases(evalsDir), /checklist/);
+  });
+
   test("an evals folder with no Implement set stops the load", () => {
     const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
     assert.throws(() => loadImplementCases(evalsDir), /No Implement set/);
