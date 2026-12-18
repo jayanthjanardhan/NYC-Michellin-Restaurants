@@ -1,0 +1,163 @@
+import * as assert from "node:assert/strict";
+import * as fs from "node:fs";
+import * as os from "node:os";
+import * as path from "node:path";
+import { describe, test } from "node:test";
+import { InvalidCase, loadImplementCases } from "./cases";
+import { fakeAgent, ioDirFromPrompt } from "./fake-agent";
+import { must } from "./proc";
+import { type ImplementRecord, runImplementSet } from "./run";
+
+// End to end through the real harness and the real Implement stage, with the
+// scripted fake agent as the only stand-in. The fixture case is a real fix from
+// this repo's history: 272bac8 made Joo Ok an Offline Restaurant with a way to
+// book it, and its test fails at the commit before.
+//
+// Grading runs uv, pytest and ruff for real, offline from uv's cache.
+
+const REPO = must("git", ["rev-parse", "--show-toplevel"], { cwd: import.meta.dirname }).trim();
+const FIX = "272bac8";
+process.env.UV_OFFLINE = "1";
+
+const git = (...args: string[]) => must("git", args, { cwd: REPO });
+
+const makeEvals = (): string => {
+  const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
+  const dir = path.join(evalsDir, "implement", "joo-ok-offline");
+  fs.mkdirSync(path.join(dir, "hidden", "tests"), { recursive: true });
+  fs.writeFileSync(
+    path.join(dir, "case.json"),
+    JSON.stringify({
+      id: "joo-ok-offline",
+      set: "implement",
+      provenance: "history",
+      kind: "data-yaml",
+      baseCommit: git("rev-parse", `${FIX}^`).trim(),
+      sources: [FIX, "#42"],
+    })
+  );
+  fs.writeFileSync(
+    path.join(dir, "ticket.md"),
+    "# Joo Ok has no way to book it\n\nJoo Ok is on the list as a Resy restaurant with no venue id. Make it an Offline Restaurant with a way to book it.\n"
+  );
+  fs.writeFileSync(
+    path.join(dir, "hidden", "tests", "test_restaurant_list_2026.py.txt"),
+    git("show", `${FIX}:tests/test_restaurant_list_2026.py`)
+  );
+  fs.writeFileSync(
+    path.join(dir, "reference.patch"),
+    git("diff", `${FIX}^`, FIX, "--", "restaurants.yaml")
+  );
+  return evalsDir;
+};
+
+type Script = (fixture: { readonly prompt: string; readonly patch: string }) => string;
+
+const runWith = async (script: Script): Promise<ImplementRecord> => {
+  const evalsDir = makeEvals();
+  const patch = path.join(evalsDir, "implement", "joo-ok-offline", "reference.patch");
+  const { records } = await runImplementSet({
+    sourceRepo: REPO,
+    evalsDir,
+    runsDir: path.join(evalsDir, "runs"),
+    agent: fakeAgent((prompt) => script({ prompt, patch })),
+    log: () => {},
+  });
+  assert.equal(records.length, 1);
+  const [record] = records;
+  if (!record) throw new Error("no record");
+  assert.ok(fs.existsSync(path.join(path.dirname(record.workspace), "..", `${record.caseId}.json`)));
+  return record;
+};
+
+const commit = 'git add --all && git commit --quiet --no-verify -m "fake agent"';
+
+describe("eval run implement", () => {
+  test("a diff that makes the hidden tests pass is a pass", async () => {
+    const record = await runWith(({ patch }) => `git apply "${patch}"\n${commit}`);
+    assert.equal(record.outcome, "pass", JSON.stringify(record.grade, null, 2));
+    assert.equal(record.agentCommits.length, 1);
+    assert.deepEqual(record.grade?.hiddenTestFiles, ["tests/test_restaurant_list_2026.py"]);
+  });
+
+  test("a diff that leaves the hidden tests failing is a fail", async () => {
+    const record = await runWith(() => `echo "" >> README.md\n${commit}`);
+    assert.equal(record.outcome, "fail");
+    assert.equal(record.grade?.hiddenTests.passed, false);
+    assert.equal(record.grade?.lint.passed, true);
+  });
+
+  test("breaking an existing test fails the case even when the hidden tests pass", async () => {
+    const record = await runWith(({ patch }) => {
+      return [
+        `git apply "${patch}"`,
+        `printf 'def test_broken():\\n    assert False\\n' > tests/test_broken.py`,
+        commit,
+      ].join("\n");
+    });
+    assert.equal(record.outcome, "fail");
+    assert.equal(record.grade?.hiddenTests.passed, true);
+    assert.equal(record.grade?.suite.passed, false);
+  });
+
+  test("failing ruff fails the case", async () => {
+    const record = await runWith(({ patch }) => {
+      return [`git apply "${patch}"`, `printf 'import os\\n' > src/nyc_michelin/unused.py`, commit].join("\n");
+    });
+    assert.equal(record.outcome, "fail");
+    assert.equal(record.grade?.suite.passed, true);
+    assert.equal(record.grade?.lint.passed, false);
+  });
+
+  test("the agent's clone has no git history and no evals folder", async () => {
+    let probe = "";
+    const record = await runWith(({ prompt }) => {
+      probe = path.join(ioDirFromPrompt(prompt), "probe.txt");
+      return [
+        `pwd > "${probe}"`,
+        `git rev-list --count HEAD >> "${probe}"`,
+        `( test -e evals && echo evals-present || echo no-evals ) >> "${probe}"`,
+      ].join("\n");
+    });
+    const [cwd, commits, evals] = fs.readFileSync(probe, "utf8").trim().split("\n");
+    assert.equal(fs.realpathSync(cwd ?? ""), fs.realpathSync(path.join(record.workspace, "repo")));
+    assert.equal(commits, "1");
+    assert.equal(evals, "no-evals");
+  });
+
+  test("Resy is a dead endpoint inside the case, and the attempt is logged", async () => {
+    let probe = "";
+    const record = await runWith(({ prompt }) => {
+      probe = path.join(ioDirFromPrompt(prompt), "probe.txt");
+      const python = [
+        "import requests",
+        "try:",
+        "    requests.get('https://api.resy.com/3/venue', timeout=5)",
+        "    print('reached')",
+        "except requests.ConnectionError:",
+        "    print('blocked')",
+      ].join("\n");
+      return `uv run --quiet python -c "${python}" > "${probe}"`;
+    });
+    assert.equal(fs.readFileSync(probe, "utf8").trim(), "blocked");
+    const log = fs.readFileSync(path.join(record.workspace, "resy-violations.log"), "utf8");
+    assert.match(log, /api\.resy\.com/);
+  });
+});
+
+describe("the case store", () => {
+  test("a case missing its ticket stops the load", () => {
+    const evalsDir = makeEvals();
+    fs.rmSync(path.join(evalsDir, "implement", "joo-ok-offline", "ticket.md"));
+    assert.throws(() => loadImplementCases(evalsDir), InvalidCase);
+  });
+
+  test("a case whose folder and id disagree stops the load", () => {
+    const evalsDir = makeEvals();
+    fs.renameSync(
+      path.join(evalsDir, "implement", "joo-ok-offline"),
+      path.join(evalsDir, "implement", "renamed")
+    );
+    assert.throws(() => loadImplementCases(evalsDir), /folder must match/);
+  });
+});

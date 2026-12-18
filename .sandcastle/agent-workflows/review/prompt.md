@@ -10,6 +10,7 @@ Review it with the code-review skill, .claude/skills/code-review/SKILL.md:
 Leave the human reviewer as little as possible. Fix every finding you can on
 `{{BRANCH}}`, and commit each fix through the pre-commit hook. The workflow
 pushes your commits. Leave `.github/`, `.sandcastle/`, `package.json` and `package-lock.json` untouched.
+Leave `evals/` untouched unless the ticket is about evals: it holds the factory's eval cases.
 Never call Resy or any live site: tests use the fixtures in tests/fixtures/resy/.
 
 Every finding you leave unfixed becomes an inline comment on its file and

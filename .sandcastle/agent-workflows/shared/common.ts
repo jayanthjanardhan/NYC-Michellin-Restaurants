@@ -49,4 +49,6 @@ export type StageOptions = {
   readonly cwd?: string;
   /** Defaults to stdout, which is what the workflows' logs show. */
   readonly logging?: sandcastle.LoggingOption;
+  /** Extra environment for the agent and every command it runs. */
+  readonly env?: Record<string, string>;
 };

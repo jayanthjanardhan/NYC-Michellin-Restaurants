@@ -44,6 +44,7 @@ export async function reviewStage({
   ioDir,
   cwd,
   logging = { type: "stdout" },
+  env,
   prNumber,
   branch,
   baseRef,
@@ -51,7 +52,7 @@ export async function reviewStage({
   const run = await runWithExtraction({
     name: "review",
     agent,
-    sandbox: noSandbox(),
+    sandbox: noSandbox({ env }),
     cwd,
     logging,
     promptFile: path.join(import.meta.dirname, "prompt.md"),
