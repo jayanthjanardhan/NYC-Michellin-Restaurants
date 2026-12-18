@@ -4,7 +4,8 @@ import type * as sandcastle from "@ai-hero/sandcastle";
 import { implementStage } from "../implement/stage";
 import { type ImplementCase, loadImplementCases } from "./cases";
 import { gradeImplement, type ImplementGrade } from "./grade";
-import { createWorkspace } from "./workspace";
+import { type CaseTrace, collectTrace, defaultProjectsDir } from "./trace";
+import { createWorkspace, type Workspace } from "./workspace";
 
 type RecordBase = {
   readonly caseId: string;
@@ -24,9 +25,21 @@ export type ImplementRecord = RecordBase &
         readonly outcome: "pass" | "fail";
         readonly grade: ImplementGrade;
         readonly agentCommits: string[];
+        readonly timing: Timing;
+        /** What the agent's sessions cost and did, or why they couldn't be read. */
+        readonly trace: CaseTrace | { readonly error: string };
+        /** Every Resy host something in the case tried to reach. Empty is good. */
+        readonly resyViolations: string[];
       }
     | { readonly outcome: "error"; readonly error: string }
   );
+
+/** Wall-clock milliseconds. `agentMs` is the latency the scoreboard reports. */
+export type Timing = {
+  readonly setupMs: number;
+  readonly agentMs: number;
+  readonly gradingMs: number;
+};
 
 export type RunImplementOptions = {
   /** The repo the cases' base commits come from. */
@@ -37,6 +50,8 @@ export type RunImplementOptions = {
   readonly agent: sandcastle.AgentProvider;
   readonly log?: (line: string) => void;
   readonly now?: () => Date;
+  /** Where Claude Code writes session files. Default: ~/.claude/projects. */
+  readonly projectsDir?: string;
 };
 
 // Runs every case in the Implement set once, one after another, and grades
@@ -49,6 +64,7 @@ export async function runImplementSet({
   agent,
   log = console.log,
   now = () => new Date(),
+  projectsDir = defaultProjectsDir(),
 }: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[] }> {
   const cases = loadImplementCases(evalsDir);
   const stamp = now().toISOString().replace(/[:.]/g, "-");
@@ -57,7 +73,7 @@ export async function runImplementSet({
 
   const records: ImplementRecord[] = [];
   for (const evalCase of cases) {
-    const record = await runImplementCase(evalCase, sourceRepo, runDir, agent);
+    const record = await runImplementCase(evalCase, { sourceRepo, runDir, agent, projectsDir });
     fs.writeFileSync(
       path.join(runDir, `${evalCase.id}.json`),
       JSON.stringify(record, null, 2)
@@ -73,9 +89,17 @@ export async function runImplementSet({
 
 async function runImplementCase(
   evalCase: ImplementCase,
-  sourceRepo: string,
-  runDir: string,
-  agent: sandcastle.AgentProvider
+  {
+    sourceRepo,
+    runDir,
+    agent,
+    projectsDir,
+  }: {
+    readonly sourceRepo: string;
+    readonly runDir: string;
+    readonly agent: sandcastle.AgentProvider;
+    readonly projectsDir: string;
+  }
 ): Promise<ImplementRecord> {
   const base = {
     caseId: evalCase.id,
@@ -86,12 +110,17 @@ async function runImplementCase(
     workspace: path.join(runDir, "cases", evalCase.id),
   };
   try {
-    const ws = createWorkspace({
-      sourceRepo,
-      baseCommit: evalCase.baseCommit,
-      root: base.workspace,
+    const setup = timed(() => {
+      const ws = createWorkspace({
+        sourceRepo,
+        baseCommit: evalCase.baseCommit,
+        root: base.workspace,
+      });
+      fs.copyFileSync(evalCase.ticketFile, path.join(ws.ioDir, "ticket.md"));
+      return ws;
     });
-    fs.copyFileSync(evalCase.ticketFile, path.join(ws.ioDir, "ticket.md"));
+    const ws = setup.value;
+    const agentStart = Date.now();
     const run = await implementStage({
       agent,
       ioDir: ws.ioDir,
@@ -99,16 +128,18 @@ async function runImplementCase(
       logging: { type: "file", path: path.join(ws.root, "agent.log") },
       env: ws.env,
     });
-    const grade = gradeImplement({
-      clone: ws.clone,
-      hiddenDir: evalCase.hiddenDir,
-      env: ws.env,
-    });
+    const agentMs = Date.now() - agentStart;
+    const grading = timed(() =>
+      gradeImplement({ clone: ws.clone, hiddenDir: evalCase.hiddenDir, env: ws.env })
+    );
     return {
       ...base,
-      outcome: grade.pass ? "pass" : "fail",
-      grade,
+      outcome: grading.value.pass ? "pass" : "fail",
+      grade: grading.value,
       agentCommits: run.commits.map((c) => c.sha),
+      timing: { setupMs: setup.ms, agentMs, gradingMs: grading.ms },
+      trace: traceOf(ws, projectsDir),
+      resyViolations: resyViolations(ws),
     };
   } catch (error) {
     return {
@@ -119,9 +150,32 @@ async function runImplementCase(
   }
 }
 
+const timed = <T>(f: () => T): { value: T; ms: number } => {
+  const start = Date.now();
+  const value = f();
+  return { value, ms: Date.now() - start };
+};
+
+// A trace that can't be read doesn't undo the grade: the record says why.
+const traceOf = (ws: Workspace, projectsDir: string): CaseTrace | { error: string } => {
+  try {
+    return collectTrace({ projectsDir, cwd: ws.clone, caseDir: ws.root });
+  } catch (error) {
+    return { error: error instanceof Error ? error.message : String(error) };
+  }
+};
+
+const resyViolations = (ws: Workspace): string[] =>
+  fs.existsSync(ws.resyLog)
+    ? fs.readFileSync(ws.resyLog, "utf8").split("\n").filter((line) => line !== "")
+    : [];
+
 const describe = (record: ImplementRecord): string => {
   if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
   const mark = (ok: boolean) => (ok ? "✓" : "✗");
   const { hiddenTests, suite, lint } = record.grade;
-  return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}`;
+  const cost = "error" in record.trace ? "trace ✗" : `$${record.trace.dollars.toFixed(2)}`;
+  const resy = record.resyViolations.length > 0 ? `  RESY ×${record.resyViolations.length}` : "";
+  const secs = (record.timing.agentMs / 1000).toFixed(0);
+  return `${record.outcome.toUpperCase().padEnd(5)} ${record.caseId}  hidden ${mark(hiddenTests.passed)}  suite ${mark(suite.passed)}  ruff ${mark(lint.passed)}  ${cost}  ${secs}s${resy}`;
 };
