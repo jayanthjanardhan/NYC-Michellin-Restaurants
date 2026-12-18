@@ -18,8 +18,8 @@ For each case the harness:
 2. blocks Resy for every Python process in the case. `*.resy.com` lookups fail at once and are logged to `resy-violations.log`;
 3. puts the case's `ticket.md` where the Implement stage reads it, and runs the stage;
 4. installs the hidden test bundle into the clone, then grades. The case is **correct** if the hidden tests pass, the whole suite passes and ruff is clean;
-5. asks the judge (Sonnet 5.5, in its own folder) each checklist item about the agent's change, yes or no with a reason. The case **meets spec** if every item is yes. A **strict pass** is correct and meets spec. The judge's tokens and cost are recorded apart from the stage's, under `judge`.
-6. copies every session file the stage started (sub-agents included) into `cases/<case-id>/sessions/` and records, per session and per case: tokens (input, cache writes, cache reads, output), API-equivalent dollars from the dated price table in `.sandcastle/agent-workflows/eval/prices.ts`, turns, tool calls and tool errors. Setup, agent and grading time are recorded separately; agent time is the latency. Any Resy attempt is listed in the record's `resyViolations`.
+5. asks the judge (Sonnet 5.5, in its own folder) each checklist item about the agent's change, yes or no with a reason. The case **meets spec** if every item is yes. A **strict pass** is correct and meets spec. The judge's sessions are copied into `cases/<case-id>/judge-sessions/`, and its tokens and cost are recorded apart from the stage's, under `judge`.
+6. copies every session file the stage started (sub-agents included) into `cases/<case-id>/sessions/` and records, per session and per case: tokens (input, cache writes, cache reads, output), API-equivalent dollars from the dated price table in `.sandcastle/agent-workflows/eval/prices.ts`, turns, tool calls and tool errors. Setup, agent, grading and judge time are recorded separately; agent time is the latency. Any Resy attempt is listed in the record's `resyViolations`.
 
 ## An Implement case
 
