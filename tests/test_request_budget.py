@@ -143,9 +143,45 @@ def test_the_budget_is_the_decided_one_and_leaves_room_for_one_whole_restaurant(
 
 def test_resy_access_refuses_a_request_past_the_budget_without_sending_it():
     resy = FakeResy([])
-    session = ResyAccess(resy, budget=2, gap=lambda: 0.0).start_check()
+    session = ResyAccess(resy, budget=2, sleep=lambda _: None).start_check()
     session.read_calendar(1, 2, TODAY, TODAY)
     session.read_times(1, TODAY, 2)
     with pytest.raises(ReadFailed, match="budget"):
         session.read_times(1, TODAY, 3)
     assert len(resy.requests) == 2
+
+
+def _fully_booked_tracker(tracker, how_many):
+    """Restaurants with every near date open for both party sizes: each costs the worst
+    case (WHOLE_RESTAURANT_REQUESTS), so only 3 fit in a Check, and reading all of them
+    takes more than an hour of Checks."""
+    names = [f"restaurant-{i:02}" for i in range(how_many)]
+    t = tracker([restaurant(name, stars=1) for name in names], now=ny(2026, 12, 14, 10, 0))
+    for name in names:
+        for days in range(15):
+            for party_size in (2, 3):
+                t.resy.open(name, TODAY + timedelta(days=days), "18:00", party_size=party_size)
+    return t, names
+
+
+@pytest.mark.parametrize("how_many", [36, 37])
+def test_a_restaurant_that_waited_more_than_an_hour_for_the_budget_still_alerts(tracker, how_many):
+    t, names = _fully_booked_tracker(tracker, how_many)
+    _check_until_all_read(t)  # the Baseline
+    _check_until_all_read(t)  # a full rotation after it
+    rotation = _check_until_all_read(t)
+    assert len(rotation) * 5 >= 60  # a restaurant waits an hour or more between Reads
+
+    last_visit = t.now
+    t.advance(minutes=5)
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, DINNER)
+    _check_until_all_read(t)
+
+    alerted = {s[0] for card in t.page(last_visit=last_visit).alert_cards for s in slots(card)}
+    assert alerted == set(names)
+
+
+def test_resy_access_refuses_a_budget_above_the_decided_one():
+    with pytest.raises(ValueError):
+        ResyAccess(FakeResy([]), budget=REQUESTS_PER_CHECK + 1)

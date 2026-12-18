@@ -9,7 +9,7 @@ A personal tool for one user (the repo owner) that:
 
 1. Tracks every **Open Slot** for party sizes **2 and 3** at every **Tracked Restaurant** across the 90-day **Tracking Window**.
 2. Shows them all on a simple, read-only web page.
-3. Shows an **Alert** on that page within about **25 minutes** when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
+3. Shows an **Alert** on that page usually within about **25 minutes**, at worst about an hour, when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
 
 The tool only tracks. The user books every reservation themselves through the links it provides.
 
@@ -26,7 +26,7 @@ The tool only tracks. The user books every reservation themselves through the li
 | Preferred Seating | 5–8 pm every day, plus 12 noon–3 pm on Saturday and Sunday. Friday counts as a weekday. Applies to Alerts only. |
 | Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
 | Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
-| Alert latency | A New Slot appears in the Alert list within about 25 minutes: each restaurant is read every 15–25 minutes, within a budget of 100 Resy requests per Check (§7.3, [ADR 0007](docs/adr/0007-a-request-budget-per-check.md)). Seeing it is up to the user. |
+| Alert latency | A New Slot usually appears in the Alert list within about 25 minutes, at worst about an hour: each restaurant is read every 15–25 minutes when it has a few open dates, and about hourly when every near date is open at every restaurant (only 3 fit in a Check), within a budget of 100 Resy requests per Check (§7.3, [ADR 0007](docs/adr/0007-a-request-budget-per-check.md)). Seeing it is up to the user. |
 | Web page | Read-only "Board": new-Alert cards on top, then a restaurant × day grid of every current Open Slot with booking links per time. Layout in §7.4. |
 | Offline Restaurants | Shown on the web page with their booking link or phone number, but not checked. |
 | Booking | Not automated. Links only. |
@@ -101,7 +101,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 1. **Same slot** = restaurant + date + seating time + party size (+ Tock experience, if Tock is tracked).
 2. **Baseline:** a restaurant's first successful read (first check ever, or newly added to the list) is recorded with no Alert.
 3. **Failed reads are unknown, never empty.** A failed read (whole restaurant, or one Resy date's times) never overwrites the last good state and never counts as a slot being gone.
-4. **Re-baseline after an outage:** if a restaurant's scheduled reads failed or did not run for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, and reads that are old only because of their normal schedule, are compared normally.
+4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, and a restaurant that only waited its turn for the request budget (§7.3), however long, are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
 5. **Reappearing slots:** a slot that comes back after being gone (across successful reads) for less than 1 hour never alerts, whatever its history. Gone 1 hour or more, it alerts again.
 6. **No confirmation:** a New Slot alerts on the first check that sees it.
 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
@@ -116,7 +116,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 
 1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
 2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
-3. So each restaurant is read every 15–25 minutes, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
+3. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
 
 The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342 requests in 33 minutes, and Resy blocked the home IP (#40).
 

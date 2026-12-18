@@ -43,7 +43,7 @@ An **Open Slot** that exists now but did not at the previous successful **Read**
 _Avoid_: Drop, reopening, new availability
 
 **Baseline**:
-A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed or missed **Reads**; it is recorded without comparison, so it produces no **New Slots**.
+A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed **Reads** or of the tracker not running (waiting for a **Check**'s request budget doesn't count); it is recorded without comparison, so it produces no **New Slots**.
 _Avoid_: Initial sync, reset
 
 ### Alerts

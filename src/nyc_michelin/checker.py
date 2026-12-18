@@ -259,7 +259,7 @@ def _read_near_dates(
     reading = _RestaurantRead(
         restaurant=restaurant,
         started=now,
-        is_baseline=_needs_baseline(db, restaurant.short_name, now),
+        is_baseline=_needs_baseline(db, restaurant.short_name, now, check_at),
         later_due=_later_times_due(db, restaurant.short_name, now),
         first=first,
         last=last,
@@ -421,17 +421,48 @@ def _record_seen(
     return inserted.lastrowid if decision.alerted else None
 
 
-def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
-    """A silent Baseline: the restaurant's first good Read, or its first after an outage.
+def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, check_at: datetime) -> bool:
+    """A silent Baseline: the restaurant's first good Read, or its first after an outage (SPEC §7.2 rule 4).
 
-    The outage is measured from the real time of the last successful calendar
-    Read to `now`, when this restaurant's Reads start, so a long Check (other
-    restaurants read in between) isn't an outage. Calendar Reads run on every
-    Check, so a gap there means Reads failed or the checker didn't run; times
-    Reads on a slower schedule (#34) never cause a Baseline.
+    An outage is more than an hour in which this restaurant could have been read
+    and wasn't, measured from its last successful calendar Read:
+
+    - the tracker wasn't running (the Mac asleep, the app stopped): more than an
+      hour between one Check's last Read and the next Check's start; or
+    - its own Reads kept failing: a failed calendar Read since the last good one,
+      and that good one more than an hour before `now`, when its Reads start.
+
+    Waiting for the request budget is not an outage (ADR 0007): a restaurant the
+    last few Checks left out compares normally, however long it waited. So does
+    one whose later dates are read on a slower schedule (#34).
     """
-    last_good = _last_good_calendar_read(db, short_name)
-    return last_good is None or now - last_good > OUTAGE_REBASELINE
+    last_good = db.execute(
+        """SELECT at, check_at FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1
+           ORDER BY at DESC LIMIT 1""",
+        (short_name,),
+    ).fetchone()
+    if last_good is None:
+        return True
+    last_good_at = from_db(last_good["at"])
+    failed_since = db.execute(
+        "SELECT 1 FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 0 AND at > ? LIMIT 1",
+        (short_name, last_good["at"]),
+    ).fetchone()
+    if failed_since and now - last_good_at > OUTAGE_REBASELINE:
+        return True
+    return _tracker_stopped_since(db, last_good["check_at"], check_at)
+
+
+def _tracker_stopped_since(db: sqlite3.Connection, since_check_at: str, check_at: datetime) -> bool:
+    """Whether, from the Check at `since_check_at` to this one, the tracker stopped for more
+    than an hour: from one Check's last Read to the next Check's start."""
+    checks = db.execute(
+        """SELECT check_at, MAX(at) AS ended FROM reads WHERE check_at >= ? AND check_at < ?
+           GROUP BY check_at ORDER BY check_at""",
+        (since_check_at, to_db(check_at)),
+    ).fetchall()
+    starts = [from_db(row["check_at"]) for row in checks[1:]] + [check_at]
+    return any(start - from_db(row["ended"]) > OUTAGE_REBASELINE for row, start in zip(checks, starts))
 
 
 def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:

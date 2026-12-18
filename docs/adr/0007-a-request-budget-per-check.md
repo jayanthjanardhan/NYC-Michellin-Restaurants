@@ -10,9 +10,9 @@ A Baseline cut short would be worse than none. If a Check read a restaurant's ca
 
 ## Consequences
 
-- **Alerts are slower.** With about 36 restaurants and a few available dates each, a Check reads 5 to 10 restaurants, so each is read every 15 to 25 minutes, not every 5. A New Slot can take up to about 25 minutes to alert, not 10. That was the trade the owner chose (#40).
+- **Alerts are slower.** With about 36 restaurants and a few available dates each, a Check reads 5 to 10 restaurants, so each is read every 15 to 25 minutes, not every 5. A New Slot can take up to about 25 minutes to alert, not 10. At worst, when every near date is open at every restaurant, only 3 fit in a Check and each is read about hourly. That was the trade the owner chose ([#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
 - **A Baseline is spread out.** After the MacBook sleeps for more than an hour, every restaurant is re-baselined over the next few Checks, never in one burst, and none of them alerts.
-- **The rotation must stay under an hour.** A restaurant unread for more than an hour is re-baselined (SPEC §7.2 rule 4), which silently drops its Alerts. If restaurants start having many available near dates, fewer fit in a Check and the rotation slows. Each Check logs "Check read N of M restaurants with K Resy requests"; if N stays small, raise the budget or narrow what a Check reads.
+- **Waiting for the budget is not an outage.** A restaurant unread for more than an hour used to be re-baselined (SPEC §7.2 rule 4), which silently drops its Alerts. With every near date open, a full rotation takes over an hour (the review of #43 lost 13 of 37 Alerts that way). So rule 4 now counts only an hour of the tracker not running, or of the restaurant's own Reads failing; a restaurant that waited its turn compares normally and its Alert is late, not lost ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)). Each Check logs "Check read N of M restaurants with K Resy requests"; if N stays small and Alerts feel slow, raise the budget.
 - **Later dates are read less often than hourly** when the budget is tight: they get only what the near dates leave.
 
 ## Considered Options
