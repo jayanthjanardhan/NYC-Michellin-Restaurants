@@ -22,6 +22,10 @@ export type ReviewStageOptions = StageOptions & {
   readonly baseRef: string;
 };
 
+// Unlike implementStage, which returns Sandcastle's RunResult as it is, review
+// returns that result under `run` next to two things only it produces: the
+// comments it left and the commit they land on. Sessions and token usage are
+// in `run` here, and in the returned result itself for implementStage.
 export type ReviewStageResult = {
   /** Both passes: the review itself, and `extraction` for the comments. */
   readonly run: RunWithExtractionResult<z.infer<typeof reviewSchema>>;
