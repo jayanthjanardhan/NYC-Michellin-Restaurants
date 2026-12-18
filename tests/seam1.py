@@ -24,6 +24,7 @@ from nyc_michelin.checker import run_check
 from nyc_michelin.page import PageView, build_page
 from nyc_michelin.restaurants import Restaurant
 from nyc_michelin.resy import ReadFailed
+from nyc_michelin.resy_access import ResyAccess
 
 NY = ZoneInfo("America/New_York")
 
@@ -135,6 +136,8 @@ class Tracker:
         self.now = now
         self.request_takes = timedelta(0)
         self.resy = FakeResy(self.restaurants, on_request=self._request_took)
+        # Resy access as in production (budget, block guard, spacing), but the spacing never really waits.
+        self.access = ResyAccess(self.resy, sleep=lambda _: None)
 
     def _request_took(self) -> None:
         self.now += self.request_takes
@@ -146,7 +149,7 @@ class Tracker:
     def check(self) -> None:
         """Run one Check on the fake clock (it moves only if requests take time)."""
         with store.connect(self.db_path) as db:
-            run_check(db, self.restaurants, self.resy, lambda: self.now)
+            run_check(db, self.restaurants, self.access, lambda: self.now)
 
     def remove(self, short_name: str) -> None:
         """Take a restaurant off the list, as an edit of restaurants.yaml plus a restart would."""

@@ -17,7 +17,7 @@ _Avoid_: Untracked restaurant, phone-only
 ### Checking
 
 **Check**:
-One scheduled pass over every **Tracked Restaurant** that is not an **Offline Restaurant**, every 5 minutes; it produces at most one **Alert**.
+One scheduled pass, every 5 minutes, over as many **Tracked Restaurants** (not **Offline Restaurants**) as its budget of Resy requests allows, least recently read first; it produces at most one **Alert**.
 _Avoid_: Run, poll, sweep, scan
 
 **Read**:
@@ -43,7 +43,7 @@ An **Open Slot** that exists now but did not at the previous successful **Read**
 _Avoid_: Drop, reopening, new availability
 
 **Baseline**:
-A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed or missed **Reads**; it is recorded without comparison, so it produces no **New Slots**.
+A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed **Reads** or of the tracker not running (waiting for a **Check**'s request budget doesn't count); it is recorded without comparison, so it produces no **New Slots**.
 _Avoid_: Initial sync, reset
 
 ### Alerts

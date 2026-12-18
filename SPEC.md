@@ -1,6 +1,6 @@
 # NYC Michelin Availability Tracker: v1 Spec
 
-Status: **draft**, 2026-12-11. Section 7 lists the decisions still open; v1 is build-ready once those are settled.
+Status: **built**, 2026-12-17. v1 is on `main` and runs on the owner's MacBook (§5). Section 7 records each decision; later changes are in [docs/adr/](docs/adr/).
 Vocabulary follows [GLOSSARY.md](GLOSSARY.md). Detailed findings are in [docs/research/](docs/research/).
 
 ## 1. Goal
@@ -9,7 +9,7 @@ A personal tool for one user (the repo owner) that:
 
 1. Tracks every **Open Slot** for party sizes **2 and 3** at every **Tracked Restaurant** across the 90-day **Tracking Window**.
 2. Shows them all on a simple, read-only web page.
-3. Shows an **Alert** on that page within about **10 minutes** when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
+3. Shows an **Alert** on that page usually within about **25 minutes**, at worst about an hour, when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
 
 The tool only tracks. The user books every reservation themselves through the links it provides.
 
@@ -26,7 +26,7 @@ The tool only tracks. The user books every reservation themselves through the li
 | Preferred Seating | 5–8 pm every day, plus 12 noon–3 pm on Saturday and Sunday. Friday counts as a weekday. Applies to Alerts only. |
 | Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
 | Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
-| Alert latency | A New Slot appears in the Alert list within about 10 minutes. Seeing it is up to the user. |
+| Alert latency | A New Slot usually appears in the Alert list within about 25 minutes, at worst about an hour: each restaurant is read every 15–25 minutes when it has a few open dates, and about hourly when every near date is open at every restaurant (only 3 fit in a Check), within a budget of 100 Resy requests per Check (§7.3, [ADR 0007](docs/adr/0007-a-request-budget-per-check.md)). Seeing it is up to the user. |
 | Web page | Read-only "Board": new-Alert cards on top, then a restaurant × day grid of every current Open Slot with booking links per time. Layout in §7.4. |
 | Offline Restaurants | Shown on the web page with their booking link or phone number, but not checked. |
 | Booking | Not automated. Links only. |
@@ -37,18 +37,16 @@ The tool only tracks. The user books every reservation themselves through the li
 
 Source: [docs/research/nyc-starred-restaurant-platforms.md](docs/research/nyc-starred-restaurant-platforms.md) (full table with booking URLs, sources and confidence).
 
-- **Edition:** MICHELIN Guide New York 2025. **The 2026 stars are announced on 14 Dec 2026**; re-check the list right after and diff it.
-- **69 Tracked Restaurants:** 5 three-star, 14 two-star, 50 one-star.
+- **Edition:** MICHELIN Guide New York 2026 (stars announced 14 Dec 2026; [#36](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/36)). The list itself is `restaurants.yaml`.
+- **71 Tracked Restaurants:** 5 three-star, 15 two-star, 51 one-star.
 
 | Platform | Restaurants | Status in v1 |
 |---|---|---|
-| Resy | 30 | Checked (subject to decision 7.1) |
-| Tock | 16 | Checked or Offline (decision 7.1) |
-| OpenTable | 16 | Checked or Offline (decision 7.1) |
-| SevenRooms | 6 (Sushi Noz, Noz 17, Meju, Semma, YingTao, Rezdôra) | Offline Restaurant |
-| Unknown | 1 (Oxomoco) | Offline Restaurant until verified |
-
-Before building, verify by hand in a browser the 10 low-confidence rows and the 7 missing Resy venue links flagged in the research file.
+| Resy | 36 | Checked |
+| Tock | 15 | Offline Restaurant (decision 7.1) |
+| OpenTable | 14 | Offline Restaurant (decision 7.1) |
+| SevenRooms | 4 (Sushi Noz, Noz 17, Semma, Rezdôra) | Offline Restaurant |
+| Unknown | 2 (Joo Ok, Or'esh) | Offline Restaurant. Joo Ok books on Resy; it is checked once its venue id is found. |
 
 ## 4. Reading availability, per platform
 
@@ -103,7 +101,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 1. **Same slot** = restaurant + date + seating time + party size (+ Tock experience, if Tock is tracked).
 2. **Baseline:** a restaurant's first successful read (first check ever, or newly added to the list) is recorded with no Alert.
 3. **Failed reads are unknown, never empty.** A failed read (whole restaurant, or one Resy date's times) never overwrites the last good state and never counts as a slot being gone.
-4. **Re-baseline after an outage:** if a restaurant's scheduled reads failed or did not run for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, and reads that are old only because of their normal schedule, are compared normally.
+4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, and a restaurant that only waited its turn for the request budget (§7.3), however long, are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
 5. **Reappearing slots:** a slot that comes back after being gone (across successful reads) for less than 1 hour never alerts, whatever its history. Gone 1 hour or more, it alerts again.
 6. **No confirmation:** a New Slot alerts on the first check that sees it.
 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
@@ -114,7 +112,13 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
 
 **7.3 Checking schedule.**
-*Recommendation (if Resy only):* every 5 minutes, re-read all 90 days via the calendar call, plus times for available dates inside the Alert Window; times for dates beyond the Alert Window every 60 minutes. Space requests 1–2 s apart. That is about 60–100 requests per check, well inside the 10-minute target.
+*Decided* ([#34](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/34), [#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)): a Check every 5 minutes, sending **at most 100 requests to Resy**, spaced 1–2 s apart ([ADR 0007](docs/adr/0007-a-request-budget-per-check.md)).
+
+1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
+2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
+3. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
+
+The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342 requests in 33 minutes, and Resy blocked the home IP (#40).
 
 **7.4 Web page layout.** *Decided: the "Board" layout* ([#17](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/17); prototype variant B on branch [`prototype/availability-page`](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/blob/prototype/availability-page/prototypes/availability-page/index.html)). One page, top to bottom:
 
@@ -124,7 +128,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
 4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day. It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
 5. **Offline Restaurants** as grey rows at the bottom of the board, each with how to book it (link or phone).
 
-The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has about 30 checked rows and 39 offline rows.
+The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
 
 **7.5 Access to the web page.**
 *Decided:* the page is served on the MacBook itself at `127.0.0.1` only, so it is not reachable from any network and needs no password. (While the tracker ran on the Droplet, the page was reachable only over **Tailscale**.)
@@ -142,9 +146,9 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
 
 1. **Appearances:** one row per Appearance: restaurant, date, seating time, party size, first seen, last seen, gone at (empty while open). A slot that closes and reopens gets a new row. Current Open Slots = Appearances not yet gone.
 2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, back within 1 hour of its last Appearance).
-3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, §7.3) the page may notice a slot is gone up to an hour late; Alerts are unaffected.
+3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, or less often when a Check's budget is spent, §7.3) the page may notice a slot is gone an hour or more late; Alerts are unaffected.
 4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
-5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed or missed Reads (§7.2 rule 4), and the last successful check times.
+5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed Reads or of the tracker not running (§7.2 rule 4), and the last successful check times.
 6. **Retention:** Appearances and Alerts for 1 year; the Read log for 15 days. No raw platform responses are stored.
 7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
 8. **No backups in v1.** If the database is lost, the checker restarts from a fresh Baseline.

@@ -2,69 +2,31 @@
 
 Thin wiring around the Checker core:
 
-- `SpacedReader` wraps a Resy reader so requests go out 1-2 s apart.
 - `run_checks` runs Checks one after another, starting one every 5 minutes;
   a Check that overruns delays the next, so two Checks never overlap.
 - `start_scheduler` runs that loop on a daemon thread next to the web server.
 
-Clocks and waits are injectable so tests never really sleep.
+Clocks and waits are injectable so tests never really sleep. How requests to
+Resy are spaced and limited is `resy_access.ResyAccess`'s job.
 """
 
 from __future__ import annotations
 
 import logging
-import random
 import threading
 import time
 from collections.abc import Callable
-from datetime import date, datetime
+from datetime import datetime
 from pathlib import Path
 
 from . import store
 from .checker import run_check
 from .restaurants import Restaurant
-from .resy import ResyReader
+from .resy_access import ResyAccess
 
 CHECK_EVERY = 5 * 60.0  # seconds between Check starts
-MIN_GAP, MAX_GAP = 1.0, 2.0  # seconds between Resy requests
 
 log = logging.getLogger(__name__)
-
-
-class SpacedReader:
-    """A Resy reader that spaces its requests `gap()` seconds apart (1-2 s by default).
-
-    Time already passed since the previous request counts toward the gap.
-    """
-
-    def __init__(
-        self,
-        reader: ResyReader,
-        *,
-        clock: Callable[[], float] = time.monotonic,
-        sleep: Callable[[float], None] = time.sleep,
-        gap: Callable[[], float] = lambda: random.uniform(MIN_GAP, MAX_GAP),
-    ):
-        self._reader = reader
-        self._clock = clock
-        self._sleep = sleep
-        self._gap = gap
-        self._last: float | None = None
-
-    def _space(self) -> None:
-        if self._last is not None:
-            remaining = self._last + self._gap() - self._clock()
-            if remaining > 0:
-                self._sleep(remaining)
-        self._last = self._clock()
-
-    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
-        self._space()
-        return self._reader.read_calendar(venue_id, party_size, start, end)
-
-    def read_times(self, venue_id: int, day: date, party_size: int):
-        self._space()
-        return self._reader.read_times(venue_id, day, party_size)
 
 
 def run_checks(
@@ -97,21 +59,18 @@ def run_checks(
 def start_scheduler(
     db_path: str | Path,
     restaurants: list[Restaurant],
-    reader: ResyReader,
+    resy: ResyAccess,
     clock: Callable[[], datetime],
     stop: threading.Event | None = None,
 ) -> threading.Thread:
-    """Start the 5-minute Check loop on a daemon thread; set `stop` to end it.
-
-    `reader` is used as given: wrap a real reader in `SpacedReader`.
-    """
+    """Start the 5-minute Check loop on a daemon thread; set `stop` to end it."""
     stop = stop or threading.Event()
 
     def check() -> None:
         now = clock()
         log.info("Check started at %s", now.isoformat(timespec="seconds"))
         with store.connect(db_path) as db:
-            run_check(db, restaurants, reader, clock)
+            run_check(db, restaurants, resy, clock)
         log.info("Check finished in %.0f s", (clock() - now).total_seconds())
 
     thread = threading.Thread(

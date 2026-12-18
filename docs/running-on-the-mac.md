@@ -22,12 +22,12 @@ launchctl kickstart -k gui/$(id -u)/com.nyc-michelin.tracker  # restart
 
 ## Redeploy after a change
 
-Push the change to the branch the Mac runs (`integration/v1-tracker`, or `main` once merged), then from the repo:
+Merge the change to `main`, then from the repo:
 
 ```bash
 A=~/Library/Application\ Support/nyc-michelin
 git fetch origin
-git archive origin/integration/v1-tracker | tar -x -C "$A/app"
+git archive origin/main | tar -x -C "$A/app"
 (cd "$A/app" && uv sync --no-dev)
 launchctl kickstart -k gui/$(id -u)/com.nyc-michelin.tracker
 ```
@@ -39,7 +39,7 @@ Editing `restaurants.yaml` also needs this: the list is loaded at start-up. A re
 ```bash
 A=~/Library/Application\ Support/nyc-michelin
 mkdir -p "$A/app" ~/Library/Logs ~/Library/LaunchAgents
-git archive origin/integration/v1-tracker | tar -x -C "$A/app"
+git archive origin/main | tar -x -C "$A/app"
 (cd "$A/app" && uv sync --no-dev)
 ```
 
