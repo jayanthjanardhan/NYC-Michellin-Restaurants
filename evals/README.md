@@ -6,20 +6,36 @@ An offline eval of the software factory's Implement and Review stages, run by ha
 
 ```sh
 npm run eval -- run implement
+npm run eval -- run review
 ```
 
-It runs the Implement stage, as it is in your working copy, on every case in `evals/implement/`, once each, with the real agent. It needs `CLAUDE_CODE_OAUTH_TOKEN` (make one with `claude setup-token`). Nothing is written to GitHub.
+Each command runs one stage, as it is in your working copy, on every case in `evals/implement/` or `evals/review/`, once each, with the real agent and the Sonnet 5.5 judge. It needs `CLAUDE_CODE_OAUTH_TOKEN` (make one with `claude setup-token`). Nothing is written to GitHub.
 
-Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>.json` record per case and a `cases/<case-id>/` folder with the case's clone, its `io/` folder and the agent's log.
+Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>.json` record per case and a `cases/<case-id>/` folder with the case's clone, its `io/` folder, the agent's log, and the stage's and the judge's session files.
 
-For each case the harness:
+### Every case
 
-1. builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder;
-2. blocks Resy for every Python process in the case. `*.resy.com` lookups fail at once and are logged to `resy-violations.log`;
-3. puts the case's `ticket.md` where the Implement stage reads it, and runs the stage;
-4. installs the hidden test bundle into the clone, then grades. The case is **correct** if the hidden tests pass, the whole suite passes and ruff is clean;
-5. asks the judge (Sonnet 5.5, in its own folder) each checklist item about the agent's change, yes or no with a reason. The case **meets spec** if every item is yes. A **strict pass** is correct and meets spec. The judge's sessions are copied into `cases/<case-id>/judge-sessions/`, and its tokens and cost are recorded apart from the stage's, under `judge`.
-6. copies every session file the stage started (sub-agents included) into `cases/<case-id>/sessions/` and records, per session and per case: tokens (input, cache writes, cache reads, output), API-equivalent dollars from the dated price table in `.sandcastle/agent-workflows/eval/prices.ts`, turns, tool calls and tool errors. Setup, agent, grading and judge time are recorded separately; agent time is the latency. Any Resy attempt is listed in the record's `resyViolations`.
+1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them. A file a Review case's `pr.patch` changes stays at its base version, so the patch applies.
+2. Resy is blocked for every Python process in the case: `*.resy.com` lookups fail at once and are logged. The record lists them in `resyViolations`.
+3. Every session file the stage started (sub-agents included) is copied into `cases/<case-id>/sessions/`, the judge's into `judge-sessions/`. The record has, per session and per case: tokens (input, cache writes, cache reads, output), API-equivalent dollars from the dated price table in `.sandcastle/agent-workflows/eval/prices.ts`, turns, tool calls and tool errors. Setup, agent and judge time are recorded separately; agent time is the latency.
+
+### An Implement run
+
+The case's `ticket.md` goes where the Implement stage reads it, and the stage runs. Then:
+
+1. The judge answers each checklist item about the agent's change, yes or no with a reason. It reads the clone as the agent left it, before the hidden tests go in. The case **meets spec** if every item is yes.
+2. The hidden test bundle is installed into the clone and the case is graded. It is **correct** if the hidden tests pass, the whole suite passes and ruff is clean.
+
+A **strict pass** is correct and meets spec.
+
+### A Review run
+
+The case's PR is applied as one commit on branch `pr`, with a local bare repo as `origin` holding `main`, so the review's diff against `origin/main` works with no network. The case's `ticket.md` is the review's spec. The Review stage runs, then the judge reads its verdict, comments and fixes:
+
+- per known defect: found if a comment within 5 lines of it, or the verdict, names it;
+- on a clean case: each of the review's findings, valid or not.
+
+The run's `summary.json` holds recall per defect category, verdict accuracy (CHANGES REQUESTED on defective cases, PASS on clean ones), false alarms per clean case (findings the judge rated invalid), and a **pending confirmation** list: findings on clean cases the judge rated valid. Those may mean the case isn't clean; you decide.
 
 ## An Implement case
 
@@ -32,4 +48,16 @@ One folder per case, `evals/implement/<id>/`:
 | `hidden/` | Files installed into the clone before grading, at the same relative paths, replacing any file of that name. Name Python files `*.py.txt`: the suffix is dropped on install, so nothing here is collected as a test. The graded tests are `tests/**/test_*.py`. Ship any shared test harness the tests need (e.g. `tests/seam1.py.txt`). |
 | `reference.patch` | A solution that passes, applied with `git apply` at the base commit. |
 
-`npm run eval:test` tests the harness itself, end to end, with a scripted fake agent. It needs uv's cache to hold the app's dependencies, because grading runs offline.
+## A Review case
+
+One folder per case, `evals/review/<id>/`:
+
+| File | What it is |
+|---|---|
+| `case.json` | `id`, `set: "review"`, `provenance`, `kind`, `baseCommit`, `defects`, optional `smoke` and `sources`. Each defect: `file`, `line` (a line `pr.patch` adds or changes, numbered on the new side), `category` (`logic`, `standards`, `spec` or `docs`), `severity` (`high`, `medium` or `low`), `description`. No defects means a clean case. |
+| `ticket.md` | The PR's ticket or spec, as the review would read it. |
+| `pr.patch` | The PR's diff, applied with `git apply` at the base commit. |
+
+## Testing the harness
+
+`npm run eval:test` tests the harness itself, end to end, with scripted fakes for the agent and the judge. It needs uv's cache to hold the app's dependencies, because grading runs offline.

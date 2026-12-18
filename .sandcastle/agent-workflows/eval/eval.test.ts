@@ -164,9 +164,12 @@ describe("eval run implement", () => {
         `pwd > "${probe}"`,
         `git rev-list --count HEAD >> "${probe}"`,
         `( test -e evals && echo evals-present || echo no-evals ) >> "${probe}"`,
+        `( test -f .claude/skills/pr/SKILL.md && echo pr-skill || echo no-pr-skill ) >> "${probe}"`,
       ].join("\n");
     });
-    const [cwd, commits, evals] = fs.readFileSync(probe, "utf8").trim().split("\n");
+    const [cwd, commits, evals, skill] = fs.readFileSync(probe, "utf8").trim().split("\n");
+    // The fixture's base predates the factory's skills: they come from the working copy.
+    assert.equal(skill, "pr-skill");
     assert.equal(fs.realpathSync(cwd ?? ""), fs.realpathSync(path.join(record.workspace, "repo")));
     assert.equal(commits, "1");
     assert.equal(evals, "no-evals");
@@ -430,7 +433,7 @@ describe("the case store", () => {
 
   test("an evals folder with no Implement set stops the load", () => {
     const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
-    assert.throws(() => loadImplementCases(evalsDir), /No Implement set/);
+    assert.throws(() => loadImplementCases(evalsDir), /No implement set/);
     fs.mkdirSync(path.join(evalsDir, "implement"));
     assert.throws(() => loadImplementCases(evalsDir), /No cases in/);
   });
