@@ -232,13 +232,14 @@ const drillDown = (r: AnyRecord): string => {
     `<p class="sub">${esc(r.provenance)} · ${esc(r.kind)} · base <code>${esc(r.baseCommit.slice(0, 7))}</code></p>${parts.join("")}</article>`;
 };
 
-const seconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)}s`);
-const count = (n: number) => n.toLocaleString("en-US");
+const showSeconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)}s`);
+const showCount = (n: number) => n.toLocaleString("en-US");
 
 const KIND_LABEL: Record<SessionTimeline["kind"], string> = {
   session: "session",
   extraction: "extraction pass",
   subagent: "sub-agent",
+  resumed: "resumed",
 };
 
 /** One session, expandable into its turns; sub-agents nest under their calls. */
@@ -255,13 +256,14 @@ const renderSession = (s: SessionTimeline): string => {
         )
         .join("");
       const said = t.text === "" ? "" : `<div class="said">${esc(t.text)}</div>`;
-      return `<li><span class="turn-meta">${seconds(t.ms)} · ${count(t.tokens)} tokens</span>${said}${calls}</li>`;
+      return `<li><span class="turn-meta">model ${showSeconds(t.ms)} · ${showCount(t.tokens)} tokens</span>${said}${calls}</li>`;
     })
     .join("");
   const label = `${KIND_LABEL[s.kind]}${s.description ? `: ${s.description}` : ""}`;
   return (
     `<details class="session"><summary>${esc(label)} <code>${esc(s.sessionId.slice(0, 12))}</code> · ` +
-    `${s.turns.length} turns · ${count(s.tokens)} tokens · ${seconds(s.ms)} · <a href="${esc(s.file)}">raw file</a></summary>` +
+    `${s.turns.length} turns · ${showCount(s.tokens)} tokens · model ${showSeconds(s.modelMs)} of ${showSeconds(s.elapsedMs)} elapsed · ` +
+    `<a href="${esc(s.file)}">raw file</a>${s.problem ? ` · <span class="error">${esc(s.problem)}</span>` : ""}</summary>` +
     `<ol class="timeline">${turns}</ol></details>`
   );
 };
@@ -325,7 +327,7 @@ ol.timeline li { margin: 6px 0; }
 .said { white-space: pre-wrap; }
 .call { margin: 2px 0 2px 8px; }
 .call code.tool { font-weight: 600; }
-pre.result { max-height: 160px; margin: 2px 0; }
+pre.result { max-height: 160px; margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 blockquote { margin: 4px 0 4px 16px; padding-left: 10px; border-left: 3px solid var(--line); }
 `;
 

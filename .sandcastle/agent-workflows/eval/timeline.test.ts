@@ -20,16 +20,21 @@ const usage = (tokens: number) => ({ input_tokens: tokens, cache_creation_input_
 
 const line = (entry: unknown) => JSON.stringify(entry);
 const prompt = (text: string, s: number) => line({ type: "user", timestamp: at(s), message: { role: "user", content: text } });
-/** One response, logged once per block as Claude Code does. */
+/** One response, logged once per block as Claude Code does. A block given
+ *  as [seconds, block] is logged at its own time; the rest at `s`. */
 const response = (id: string, s: number, tokens: number, blocks: unknown[]) =>
-  blocks.map((block) => line({ type: "assistant", timestamp: at(s), message: { id, model: "claude-opus-5-5", usage: usage(tokens), content: [block] } }));
+  blocks.map((block) => {
+    const [when, content] = Array.isArray(block) ? block : [s, block];
+    return line({ type: "assistant", timestamp: at(when), message: { id, model: "claude-opus-5-5", usage: usage(tokens), content: [content] } });
+  });
 const bash = (id: string, command: string) => ({ type: "tool_use", id, name: "Bash", input: { command } });
 const result = (s: number, id: string, content: string, isError = false) =>
   line({ type: "user", timestamp: at(s), message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] } });
 
 const session = [
   prompt("Do the ticket.", 0),
-  ...response("m1", 3, 1000, [{ type: "text", text: "Looking." }, bash("tu1", "git status"), { type: "tool_use", id: "tuA", name: "Agent", input: { description: "Explore" } }]),
+  // The text comes at 1s; the tool calls finish streaming at 3s.
+  ...response("m1", 3, 1000, [[1, { type: "text", text: "Looking." }], bash("tu1", "git status"), { type: "tool_use", id: "tuA", name: "Agent", input: { description: "Explore" } }]),
   result(4, "tu1", "x".repeat(2000)),
   result(9, "tuA", [{ type: "text", text: "Found it." }].map((b) => b.text).join("")),
   ...response("m2", 11, 1500, [bash("tu2", "uv run pytest")]),
@@ -61,7 +66,7 @@ describe("eval session timelines", () => {
     );
     const [run] = timelines;
     const [first, second] = run?.turns ?? [];
-    assert.equal(first?.ms, 3000, "from the prompt to the response");
+    assert.equal(first?.ms, 3000, "from the prompt to the response's last block, not its first");
     assert.equal(first?.tokens, 1000, "one response, counted once");
     assert.equal(first?.text, "Looking.");
     assert.deepEqual(
@@ -75,6 +80,48 @@ describe("eval session timelines", () => {
     assert.equal(second?.ms, 2000, "from the last tool result to the response");
     assert.equal(second?.calls[0]?.isError, true);
     assert.equal(run?.tokens, 4100);
+    assert.equal(run?.modelMs, 7000, "the turns' time added up: 3s + 2s + 2s");
+    assert.equal(run?.elapsedMs, 14_000, "first entry to last, tools and sub-agents included");
+    assert.equal(timelines[1]?.elapsedMs, 2000);
+  });
+
+  test("a resumed sub-agent is labelled resumed: only the stage's second segment is the extraction pass", () => {
+    const timelines = readTimeline([...subagent, prompt("Carry on", 8), ...response("s2", 9, 100, [{ type: "text", text: "Ok." }])].join("\n"), {
+      sessionId: "agent-x",
+      file: "x.jsonl",
+      kind: "subagent",
+    });
+    assert.deepEqual(
+      timelines.map((t) => t.kind),
+      ["subagent", "resumed"]
+    );
+  });
+
+  test("an unattached sub-agent keeps its own sub-agents; a broken meta file says what's wrong", () => {
+    const runDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-timeline-"));
+    const dir = path.join(runDir, "cases", "c1", "sessions");
+    writeSessions(dir);
+    const subs = path.join(dir, "s1", "subagents");
+    // agent-y has no meta file, and its call tuY starts agent-z; agent-w's meta is corrupt.
+    const y = [prompt("Look around", 4), ...response("y1", 6, 300, [{ type: "tool_use", id: "tuY", name: "Agent", input: {} }]), result(8, "tuY", "Seen.")];
+    fs.writeFileSync(path.join(subs, "agent-y.jsonl"), `${y.join("\n")}\n`);
+    fs.writeFileSync(path.join(subs, "agent-z.jsonl"), `${[prompt("Look", 6), ...response("z1", 7, 50, [{ type: "text", text: "Seen." }])].join("\n")}\n`);
+    fs.writeFileSync(path.join(subs, "agent-z.meta.json"), JSON.stringify({ toolUseId: "tuY" }));
+    fs.writeFileSync(path.join(subs, "agent-w.jsonl"), `${subagent.join("\n")}\n`);
+    fs.writeFileSync(path.join(subs, "agent-w.meta.json"), "{ not json");
+    const { unattached } = readCaseTimelines(path.join(runDir, "cases", "c1"), "sessions", runDir);
+    assert.deepEqual(
+      unattached.map((s) => [s.sessionId, s.problem?.split(":")[0]]),
+      [
+        ["agent-w", "agent-w.meta.json is not JSON"],
+        ["agent-y", "no agent-y.meta.json"],
+      ]
+    );
+    const nested = unattached.find((s) => s.sessionId === "agent-y");
+    assert.deepEqual(
+      nested?.turns[0]?.calls[0]?.subagents.map((s) => s.sessionId),
+      ["agent-z"]
+    );
   });
 
   test("a sub-agent sits under the call that started it; one with no call is listed apart", () => {
@@ -115,11 +162,11 @@ describe("eval session timelines", () => {
     });
     const html = fs.readFileSync(path.join(runDir, REPORT_FILE), "utf8");
     const drill = /<article id="case-joo-ok-offline">([\s\S]*?)<\/article>/.exec(html)?.[1] ?? "";
-    assert.match(drill, /<summary>session <code>s1<\/code> · 3 turns · 4,100 tokens · 7\.0s · <a href="cases\/joo-ok-offline\/sessions\/s1\.jsonl">raw file<\/a>/);
+    assert.match(drill, /<summary>session <code>s1<\/code> · 3 turns · 4,100 tokens · model 7\.0s of 14\.0s elapsed · <a href="cases\/joo-ok-offline\/sessions\/s1\.jsonl">raw file<\/a>/);
     assert.match(drill, /<summary>extraction pass <code>s1<\/code> · 1 turns/);
     assert.match(drill, /<code class="tool">Agent<\/code>[\s\S]*?<summary>sub-agent: Explore the repo <code>agent-x<\/code>/, "nested under its call");
     assert.match(drill, /Sub-agents with no call to nest under:[\s\S]*agent-y/);
-    assert.match(drill, /<span class="turn-meta">3\.0s · 1,000 tokens<\/span>/);
+    assert.match(drill, /<span class="turn-meta">model 3\.0s · 1,000 tokens<\/span>/);
     assert.ok(fs.existsSync(path.join(runDir, "cases", "joo-ok-offline", "sessions", "s1.jsonl")), "the link resolves");
   });
 });
