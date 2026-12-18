@@ -17,7 +17,7 @@ _Avoid_: Untracked restaurant, phone-only
 ### Checking
 
 **Check**:
-One scheduled pass over every **Tracked Restaurant** that is not an **Offline Restaurant**, every 5 minutes; it produces at most one **Alert**.
+One scheduled pass, every 5 minutes, over as many **Tracked Restaurants** (not **Offline Restaurants**) as its budget of Resy requests allows, least recently read first; it produces at most one **Alert**.
 _Avoid_: Run, poll, sweep, scan
 
 **Read**:

@@ -16,19 +16,20 @@ from collections.abc import Callable
 from flask import Flask
 
 from .restaurants import RestaurantListError, load_restaurants
-from .resy import HttpResyReader, ResyReader
-from .schedule import SpacedReader, start_scheduler
+from .resy import HttpResyReader
+from .resy_access import ResyAccess
+from .schedule import start_scheduler
 from .web import create_app, ny_now
 
 
 def main(
     argv: list[str] | None = None,
     *,
-    reader: ResyReader | None = None,
+    resy: ResyAccess | None = None,
     serve: Callable[[Flask, threading.Event], None] | None = None,
 ) -> None:
-    """`reader` and `serve` are for tests: by default the real Resy reader (spaced
-    1-2 s apart) and Flask's threaded server."""
+    """`resy` and `serve` are for tests: by default the real Resy reader behind
+    `ResyAccess` (spaced, budgeted, block-guarded) and Flask's threaded server."""
     parser = argparse.ArgumentParser(prog="nyc_michelin")
     parser.add_argument("--restaurants", default="restaurants.yaml")
     parser.add_argument("--db", default="tracker.sqlite3")
@@ -45,7 +46,7 @@ def main(
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     stop = threading.Event()
     checker = start_scheduler(
-        args.db, restaurants, reader or SpacedReader(HttpResyReader()), clock=ny_now, stop=stop
+        args.db, restaurants, resy or ResyAccess(HttpResyReader()), clock=ny_now, stop=stop
     )
     app = create_app(args.db, restaurants)
     try:

@@ -11,7 +11,7 @@ from datetime import date
 
 from seam1 import counts, ny, restaurant
 
-from nyc_michelin.checker import BLOCK_AFTER_FAILED_READS
+from nyc_michelin.resy_access import BLOCK_AFTER_FAILED_READS
 
 DAY = date(2026, 12, 20)
 COL = 6  # DAY's Board column: today is 2026-12-14

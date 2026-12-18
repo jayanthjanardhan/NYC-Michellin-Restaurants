@@ -1,0 +1,136 @@
+"""Resy access: the only way the Checker reaches Resy (#40, ADR 0007).
+
+Every rule about how the tracker talks to Resy lives here, behind one object,
+so no caller has to put them together by hand:
+
+- requests go out 1-2 s apart (`MIN_GAP`, `MAX_GAP`);
+- a Check sends at most `REQUESTS_PER_CHECK` requests;
+- a Check stops calling Resy once Resy keeps refusing (the block guard, ADR 0006).
+
+Only the reader underneath is swappable: production passes `HttpResyReader`,
+tests pass a fake. Build one `ResyAccess` at start-up and hand it to the
+scheduler; each Check calls `start_check()` for a fresh `CheckSession`.
+"""
+
+from __future__ import annotations
+
+import logging
+import random
+import time
+from collections.abc import Callable
+from datetime import date
+from datetime import time as clock_time
+from typing import TypeVar
+
+from .resy import ReadFailed, ResyReader
+
+# The most requests one Check sends to Resy, failed ones included (#40). A
+# Check that reads every restaurant used to send 300-350, and a Baseline of
+# all of them about 1,300: enough for Resy's bot protection to block the home IP.
+REQUESTS_PER_CHECK = 100
+
+MIN_GAP, MAX_GAP = 1.0, 2.0  # seconds between Resy requests
+
+# After this many failed Reads in a row at one restaurant, the rest of that
+# restaurant's Reads this Check are skipped: it is broken or Resy is blocking,
+# and either way more requests to it won't help. So one restaurant gives at most
+# this many failures in a row, and a block that starts partway through one
+# can't send it all its remaining dates' requests.
+SKIP_RESTAURANT_AFTER_FAILED_READS = 3
+# After this many failed Reads in a row, a Check makes no more requests: Resy
+# is refusing (blocked), and more requests dig the block deeper. Being more than
+# SKIP_RESTAURANT_AFTER_FAILED_READS, the run always spans 2+ restaurants, so
+# one broken restaurant (plus a stray failure) never stops the restaurants after it.
+BLOCK_AFTER_FAILED_READS = 6
+
+log = logging.getLogger(__name__)
+
+T = TypeVar("T")
+
+
+class ResyAccess:
+    """The tracker's one connection to Resy. Spacing carries over from one Check to the next."""
+
+    def __init__(
+        self,
+        reader: ResyReader,
+        *,
+        budget: int = REQUESTS_PER_CHECK,
+        clock: Callable[[], float] = time.monotonic,
+        sleep: Callable[[float], None] = time.sleep,
+        gap: Callable[[], float] = lambda: random.uniform(MIN_GAP, MAX_GAP),
+    ):
+        self._reader = reader
+        self._budget = budget
+        self._clock = clock
+        self._sleep = sleep
+        self._gap = gap
+        self._last: float | None = None  # when the previous request went out
+
+    def start_check(self) -> CheckSession:
+        """A fresh request budget and block guard for one Check."""
+        return CheckSession(self, self._budget)
+
+    def _send(self, read: Callable[..., T], *args) -> T:
+        """Send one request, at least a gap after the previous one.
+
+        Time already passed since the previous request counts toward the gap.
+        """
+        if self._last is not None:
+            remaining = self._last + self._gap() - self._clock()
+            if remaining > 0:
+                self._sleep(remaining)
+        self._last = self._clock()
+        return read(*args)
+
+
+class CheckSession:
+    """One Check's reads from Resy. Same methods as `ResyReader`, plus what is left to spend.
+
+    Each method returns what Resy says or raises `ReadFailed`. It also raises
+    `ReadFailed`, without sending a request, once the budget is spent or Resy
+    keeps refusing; failed Reads change nothing (SPEC §7.2 rule 3), and the
+    next Check tries again.
+    """
+
+    def __init__(self, access: ResyAccess, budget: int):
+        self._access = access
+        self.remaining = budget  # requests this Check may still send
+        self.sent = 0
+        self._failed_in_a_row = 0
+        self._venue: int | None = None  # the restaurant being read
+        self._venue_failed_in_a_row = 0
+
+    @property
+    def blocked(self) -> bool:
+        """Whether this Check has stopped calling Resy because Resy keeps refusing."""
+        return self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS
+
+    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+        return self._read(self._access._reader.read_calendar, venue_id, venue_id, party_size, start, end)
+
+    def read_times(self, venue_id: int, day: date, party_size: int) -> list[clock_time]:
+        return self._read(self._access._reader.read_times, venue_id, venue_id, day, party_size)
+
+    def _read(self, read: Callable[..., T], venue_id: int, *args) -> T:
+        if self.blocked:
+            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
+        if venue_id != self._venue:
+            self._venue, self._venue_failed_in_a_row = venue_id, 0
+        if self._venue_failed_in_a_row >= SKIP_RESTAURANT_AFTER_FAILED_READS:
+            raise ReadFailed(f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed")
+        if self.remaining <= 0:
+            raise ReadFailed("not read: this Check's request budget is spent")
+        self.remaining -= 1
+        self.sent += 1
+        try:
+            result = self._access._send(read, *args)
+        except ReadFailed:
+            self._failed_in_a_row += 1
+            self._venue_failed_in_a_row += 1
+            if self.blocked:
+                log.warning("Resy refused %d requests in a row: no more requests this Check", BLOCK_AFTER_FAILED_READS)
+            raise
+        self._failed_in_a_row = 0
+        self._venue_failed_in_a_row = 0
+        return result
