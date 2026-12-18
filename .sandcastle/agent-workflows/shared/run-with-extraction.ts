@@ -20,12 +20,21 @@ export type RunWithExtractionOptions<T> = Omit<RunOptions, "output"> & {
   readonly maxRetries?: number;
 };
 
+export type RunWithExtractionResult<T> = RunResult & {
+  readonly output: T;
+  /**
+   * The second pass's own run: its session, session file and token usage.
+   * Undefined when the agent can't resume and the output came from one pass.
+   */
+  readonly extraction?: RunResult;
+};
+
 // Two passes over one session. The first run does the work with the whole
 // toolset. The second resumes that session and asks only for the structured
 // output, so the answer is extracted from everything the first run read.
 export async function runWithExtraction<T>(
   options: RunWithExtractionOptions<T>
-): Promise<RunResult & { output: T }> {
+): Promise<RunWithExtractionResult<T>> {
   const {
     output,
     extractionPrompt,
@@ -67,7 +76,7 @@ export async function runWithExtraction<T>(
     output: extractionOutput,
   });
 
-  return { ...produce, output: extraction.output };
+  return { ...produce, output: extraction.output, extraction };
 }
 
 // A prompt file is copied with the instructions appended, so `promptArgs`
