@@ -151,22 +151,21 @@ def test_resy_access_refuses_a_request_past_the_budget_without_sending_it():
     assert len(resy.requests) == 2
 
 
-def _fully_booked_tracker(tracker, how_many):
-    """Restaurants with every near date open for both party sizes: each costs the worst
-    case (WHOLE_RESTAURANT_REQUESTS), so only 3 fit in a Check, and reading all of them
-    takes more than an hour of Checks."""
+def _slow_rotation_tracker(tracker, how_many):
+    """Restaurants of 3 requests each (one near date, for party size 2) under a budget of
+    WHOLE_RESTAURANT_REQUESTS + 6: each Check starts 3, as when every near date is open at
+    every restaurant, so 36 take an hour to read and 37 more. Cheap enough for the hook."""
     names = [f"restaurant-{i:02}" for i in range(how_many)]
     t = tracker([restaurant(name, stars=1) for name in names], now=ny(2026, 12, 14, 10, 0))
+    t.access = ResyAccess(t.resy, budget=WHOLE_RESTAURANT_REQUESTS + 6, sleep=lambda _: None)
     for name in names:
-        for days in range(15):
-            for party_size in (2, 3):
-                t.resy.open(name, TODAY + timedelta(days=days), "18:00", party_size=party_size)
+        t.resy.open(name, NEAR[0], "18:00")
     return t, names
 
 
 @pytest.mark.parametrize("how_many", [36, 37])
 def test_a_restaurant_that_waited_more_than_an_hour_for_the_budget_still_alerts(tracker, how_many):
-    t, names = _fully_booked_tracker(tracker, how_many)
+    t, names = _slow_rotation_tracker(tracker, how_many)
     _check_until_all_read(t)  # the Baseline
     _check_until_all_read(t)  # a full rotation after it
     rotation = _check_until_all_read(t)
@@ -182,19 +181,8 @@ def test_a_restaurant_that_waited_more_than_an_hour_for_the_budget_still_alerts(
     assert alerted == set(names)
 
 
-def test_resy_access_refuses_a_budget_above_the_decided_one():
-    with pytest.raises(ValueError):
-        ResyAccess(FakeResy([]), budget=REQUESTS_PER_CHECK + 1)
-
-
 def test_a_blocked_check_does_not_turn_the_wait_of_the_restaurants_it_never_reached_into_an_outage(tracker):
-    # Each restaurant costs 3 requests; a budget of 38 starts 3 a Check (it starts one only while
-    # WHOLE_RESTAURANT_REQUESTS is left), so a rotation of 39 takes 13 Checks: over an hour.
-    names = [f"restaurant-{i:02}" for i in range(39)]
-    t = tracker([restaurant(name, stars=1) for name in names], now=ny(2026, 12, 14, 10, 0))
-    t.access = ResyAccess(t.resy, budget=WHOLE_RESTAURANT_REQUESTS + 6, sleep=lambda _: None)
-    for name in names:
-        t.resy.open(name, NEAR[0], "18:00")
+    t, names = _slow_rotation_tracker(tracker, 39)  # a rotation of 13 Checks: over an hour
     _check_until_all_read(t)  # the Baseline
 
     t.advance(minutes=5)
@@ -211,3 +199,9 @@ def test_a_blocked_check_does_not_turn_the_wait_of_the_restaurants_it_never_reac
 
     alerted = {s[0] for card in t.page(last_visit=last_visit).alert_cards for s in slots(card)}
     assert set(names[3:]) <= alerted  # they only waited for the budget, as before the block
+
+
+def test_resy_access_refuses_a_budget_above_the_decided_one():
+    with pytest.raises(ValueError):
+        ResyAccess(FakeResy([]), budget=REQUESTS_PER_CHECK + 1)
+
