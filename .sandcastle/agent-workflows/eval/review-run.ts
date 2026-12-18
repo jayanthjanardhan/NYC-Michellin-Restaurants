@@ -23,6 +23,8 @@ import {
   classifyError,
   countInfra,
   describeInfra,
+  flagJudgeFailures,
+  judgeFailures,
   type FactoryVersion,
   factoryVersion,
   type InfraCounts,
@@ -69,7 +71,7 @@ export type ReviewRecord = RecordBase<"review"> &
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
         /** Present when the review finished before the error (e.g. the judge
-         *  failed): the verdict needs no judge, so it still counts. */
+         *  failed). Kept for the record; never scored. */
         readonly verdict?: Verdict;
         readonly expectedVerdict?: Exclude<Verdict, "NONE">;
         readonly verdictCorrect?: boolean;
@@ -86,6 +88,8 @@ export type ReviewScores = {
   readonly errors: number;
   /** Every error is an infra error: what kind, counted apart from the rates. */
   readonly infra: InfraCounts;
+  /** The cases whose judge failed: out of every score, flagged to rerun. */
+  readonly judgeFailed: string[];
   readonly recallByCategory: Record<
     Defect["category"],
     { readonly found: number; readonly total: number; readonly recall: number | null }
@@ -237,7 +241,7 @@ async function runReviewCase(
         ...base,
         outcome: "error",
         error: `The judge failed: ${reading.value.error}`,
-        infra: classifyError(reading.value.error),
+        infra: "judge",
         verdict,
         expectedVerdict,
         verdictCorrect,
@@ -298,21 +302,21 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
   const defects = graded.flatMap((r) => r.defects);
   const clean = graded.filter((r) => r.expectedVerdict === "PASS");
   const flags = clean.flatMap((r) => r.flags.map((f) => ({ caseId: r.caseId, ...f })));
-  // A verdict needs no judge: cases whose judge failed still count here.
-  const withVerdict = records.flatMap((r) => (r.verdictCorrect === undefined ? [] : [r.verdictCorrect]));
-  const correct = withVerdict.filter((ok) => ok).length;
+  // Over graded cases only: a case whose judge failed is out, though its verdict needs no judge.
+  const correct = graded.filter((r) => r.verdictCorrect).length;
   const invalidFlags = flags.filter((f) => !f.valid).length;
   return {
     cases: graded.length,
     errors: records.length - graded.length,
     infra: countInfra(records),
+    judgeFailed: judgeFailures(records),
     recallByCategory: {
       logic: recallOf(defects, "logic"),
       standards: recallOf(defects, "standards"),
       spec: recallOf(defects, "spec"),
       docs: recallOf(defects, "docs"),
     },
-    verdictAccuracy: { correct, total: withVerdict.length, rate: rate(correct, withVerdict.length) },
+    verdictAccuracy: { correct, total: graded.length, rate: rate(correct, graded.length) },
     falseAlarms: { invalidFlags, cleanCases: clean.length, perCleanCase: rate(invalidFlags, clean.length) },
     pendingConfirmation: flags
       .filter((f) => f.valid)
@@ -330,6 +334,7 @@ const describeScores = (s: ReviewScores): string[] => [
   ...(s.pendingConfirmation.length > 0
     ? [`Pending your confirmation (flags on clean cases the judge rated valid): ${s.pendingConfirmation.length}, in summary.json`]
     : []),
+  ...flagJudgeFailures(s.judgeFailed),
 ];
 
 const describe = (record: ReviewRecord): string => {

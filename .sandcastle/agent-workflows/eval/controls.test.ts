@@ -126,7 +126,7 @@ describe("eval run controls", () => {
     assert.equal(limited?.outcome, "error");
     if (limited?.outcome !== "error") return;
     assert.equal(limited.infra, "rate-limit", limited.error);
-    assert.deepEqual(summary.infra, { rateLimit: 1, harness: 0 });
+    assert.deepEqual(summary.infra, { rateLimit: 1, harness: 0, judge: 0 });
     assert.deepEqual(summary.rates.strictPass, { n: 0, total: 1, rate: 0 }, "only the graded case is in the rate");
     assert.equal(summary.rates.correct.total, 1);
     assert.deepEqual(JSON.parse(fs.readFileSync(path.join(runDir, "summary.json"), "utf8")).infra, summary.infra);
@@ -135,9 +135,39 @@ describe("eval run controls", () => {
   test("a harness failure is an infra error too", async () => {
     const { records, summary } = await runSet({ gone: { meta: { baseCommit: "0000000" } } }, () => "true");
     assert.equal(records[0]?.outcome, "error");
-    assert.deepEqual(summary.infra, { rateLimit: 0, harness: 1 });
+    assert.deepEqual(summary.infra, { rateLimit: 0, harness: 1, judge: 0 });
     assert.equal(summary.rates.strictPass.total, 0);
     assert.equal(summary.rates.strictPass.rate, null);
+  });
+
+  test("a judge failure is its own infra error: out of every rate, correct included, and flagged to rerun", async () => {
+    const evalsDir = makeImplementEvals({ unjudged: {}, fine: {} });
+    const lines: string[] = [];
+    const { records, summary, runDir } = await runImplementSet({
+      sourceRepo: REPO,
+      evalsDir,
+      runsDir: path.join(evalsDir, "runs"),
+      agent: fakeAgent(() => "true"),
+      // The judge answers every case but one with nothing it can read.
+      judge: fakeAgent((prompt) => (prompt.includes("unjudged") ? { result: "no verdict" } : judgeSaysYes()), { name: "fake-judge" }),
+      log: (line) => lines.push(line),
+      projectsDir: path.join(evalsDir, "claude-projects"),
+      models: FAKE_MODELS,
+    });
+    const unjudged = records.find((r) => r.caseId === "unjudged");
+    assert.equal(unjudged?.outcome, "error");
+    if (unjudged?.outcome !== "error") return;
+    assert.equal(unjudged.infra, "judge");
+    assert.notEqual(unjudged.correct, undefined, "its tests ran, for the record");
+    assert.deepEqual(summary.infra, { rateLimit: 0, harness: 0, judge: 1 });
+    assert.equal(summary.rates.correct.total, 1, "correct leaves it out though its tests ran");
+    assert.equal(summary.rates.strictPass.total, 1);
+    assert.deepEqual(summary.judgeFailed, ["unjudged"]);
+    assert.deepEqual(JSON.parse(fs.readFileSync(path.join(runDir, "summary.json"), "utf8")).judgeFailed, ["unjudged"]);
+    assert.ok(
+      lines.some((l) => /⚠ The judge failed on 1 case, left out of every score: unjudged\. Rerun with --case unjudged/.test(l)),
+      lines.join("\n")
+    );
   });
 
   test("classifyError tells the API's limits from everything else", () => {

@@ -23,6 +23,9 @@ import {
   classifyError,
   countInfra,
   describeInfra,
+  flagJudgeFailures,
+  infraTotal,
+  judgeFailures,
   type FactoryVersion,
   factoryVersion,
   type InfraCounts,
@@ -67,7 +70,7 @@ export type ImplementRecord = RecordBase<"implement"> &
         /** Whatever the case got to: a failed case keeps its evidence. */
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
-        /** Present when grading finished before the error (e.g. the judge failed). */
+        /** Present when grading finished before the error (e.g. the judge failed). Never scored. */
         readonly correct?: boolean;
         readonly grade?: ImplementGrade;
         readonly judge?: { readonly error: string; readonly trace: TraceResult };
@@ -97,10 +100,12 @@ export type ImplementSummary = {
   /** Cases with a grade and a spec verdict. */
   readonly graded: number;
   readonly infra: InfraCounts;
+  /** The cases whose judge failed: out of every rate, flagged to rerun. */
+  readonly judgeFailed: string[];
   readonly rates: {
     /** Correct and meets the spec, over graded cases. */
     readonly strictPass: Rate;
-    /** Over every case whose tests ran, including those whose judge then failed. */
+    /** Over graded cases: a case whose judge failed is out, though its tests ran. */
     readonly correct: Rate;
     readonly meetsSpec: Rate;
   };
@@ -138,7 +143,7 @@ export async function runImplementSet({
   const summary = implementSummary(records, factory);
   writeJson(runDir, "summary.json", summary);
   const { strictPass } = summary.rates;
-  const infra = summary.infra.rateLimit + summary.infra.harness;
+  const infra = infraTotal(summary.infra);
   log(`${strictPass.n}/${strictPass.total} passed${infra > 0 ? `, ${describeInfra(summary.infra)}` : ""}. Records in ${runDir}`);
   scoreRun(scoreboard, {
     date: started.toISOString(),
@@ -155,6 +160,7 @@ export async function runImplementSet({
       ...costMetrics(records),
     },
   }, log);
+  for (const line of flagJudgeFailures(summary.judgeFailed)) log(line);
   return { runDir, records, summary };
 }
 
@@ -162,14 +168,14 @@ const rateOf = (n: number, total: number): Rate => ({ n, total, rate: total === 
 
 export const implementSummary = (records: readonly ImplementRecord[], factory: FactoryVersion): ImplementSummary => {
   const graded = records.filter((r) => r.outcome !== "error");
-  const tested = records.flatMap((r) => (r.correct === undefined ? [] : [r.correct]));
   return {
     cases: records.length,
     graded: graded.length,
     infra: countInfra(records),
+    judgeFailed: judgeFailures(records),
     rates: {
       strictPass: rateOf(graded.filter((r) => r.outcome === "pass").length, graded.length),
-      correct: rateOf(tested.filter((ok) => ok).length, tested.length),
+      correct: rateOf(graded.filter((r) => r.correct).length, graded.length),
       meetsSpec: rateOf(graded.filter((r) => r.meetsSpec).length, graded.length),
     },
     factory,
@@ -247,7 +253,7 @@ async function runImplementCase(
         ...base,
         outcome: "error",
         error: `The judge failed: ${judged.value.error}`,
-        infra: classifyError(judged.value.error),
+        infra: "judge",
         correct,
         grade: grading.value,
         judge: { error: judged.value.error, trace: judgeTrace() },

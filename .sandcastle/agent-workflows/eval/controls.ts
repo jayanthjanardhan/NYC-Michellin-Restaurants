@@ -80,27 +80,46 @@ export const mapLimit = async <T, R>(
 
 /**
  * Why a case errored, when the agent's work isn't to blame: the API's rate or
- * usage limits, or the harness itself (setup, the judge). Infra errors are
- * counted apart and never enter a rate as a failure. The agent's own failure
- * (a crash, a non-zero exit, a timeout) is not one: that case is graded as
- * the agent left it, and fails.
+ * usage limits, the harness itself (setup, grading), or the judge. Infra
+ * errors are counted apart and the case is left out of every score, even a
+ * part the judge isn't needed for. The agent's own failure (a crash, a
+ * non-zero exit, a timeout) is not one: that case is graded as the agent left
+ * it, and fails.
  */
-export type InfraError = "rate-limit" | "harness";
+export type InfraError = "rate-limit" | "harness" | "judge";
 
 const RATE_LIMIT = /rate.?limit|\b429\b|overloaded|usage limit|too many requests/i;
 
 export const classifyError = (message: string): InfraError =>
   RATE_LIMIT.test(message) ? "rate-limit" : "harness";
 
-export type InfraCounts = { readonly rateLimit: number; readonly harness: number };
+export type InfraCounts = { readonly rateLimit: number; readonly harness: number; readonly judge: number };
 
-export const countInfra = (records: readonly { readonly outcome: string; readonly infra?: InfraError }[]): InfraCounts => ({
+type MaybeInfra = { readonly caseId: string; readonly outcome: string; readonly infra?: InfraError };
+
+export const countInfra = (records: readonly MaybeInfra[]): InfraCounts => ({
   rateLimit: records.filter((r) => r.outcome === "error" && r.infra === "rate-limit").length,
   harness: records.filter((r) => r.outcome === "error" && r.infra === "harness").length,
+  judge: records.filter((r) => r.outcome === "error" && r.infra === "judge").length,
 });
 
+export const infraTotal = (c: InfraCounts): number => c.rateLimit + c.harness + c.judge;
+
 export const describeInfra = (c: InfraCounts): string =>
-  `${c.rateLimit + c.harness} infra errors (${c.rateLimit} rate limit, ${c.harness} harness)`;
+  `${infraTotal(c)} infra errors (${c.rateLimit} rate limit, ${c.harness} harness, ${c.judge} judge)`;
+
+/** The cases whose judge failed: out of every score, to be rerun. */
+export const judgeFailures = (records: readonly MaybeInfra[]): string[] =>
+  records.filter((r) => r.outcome === "error" && r.infra === "judge").map((r) => r.caseId);
+
+/** A warning naming the cases whose judge failed, with the flags to rerun them; none if there are none. */
+export const flagJudgeFailures = (caseIds: readonly string[]): string[] =>
+  caseIds.length === 0
+    ? []
+    : [
+        `⚠ The judge failed on ${caseIds.length} case${caseIds.length === 1 ? "" : "s"}, left out of every score: ${caseIds.join(", ")}. ` +
+          `Rerun with ${caseIds.map((id) => `--case ${id}`).join(" ")}`,
+      ];
 
 /**
  * Runs the agent's stage. Its own failure is returned, for the case to be
