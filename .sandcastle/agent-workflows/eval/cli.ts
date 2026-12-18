@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import { parseArgs } from "node:util";
 import { claudeAgent } from "../shared/common";
+import { judgeAgent } from "./judge";
 import { must } from "./proc";
 import { runImplementSet } from "./run";
 
@@ -30,4 +31,5 @@ await runImplementSet({
   evalsDir,
   runsDir: path.resolve(values["runs-dir"] ?? path.join(evalsDir, "runs")),
   agent: claudeAgent(),
+  judge: judgeAgent(),
 });

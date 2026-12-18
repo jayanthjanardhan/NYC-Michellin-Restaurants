@@ -10,6 +10,9 @@ import { z } from "zod/v4";
 //                    same relative paths. A `.py.txt` name loses its `.txt`,
 //                    so nothing in the eval set is ever collected as a test.
 //   reference.patch  a solution that passes, applied with `git apply`
+//
+// `checklist` is the spec, as yes/no items the judge answers about the
+// agent's change: what the ticket asks for that tests can't see.
 export const implementCaseMetaSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
   set: z.literal("implement"),
@@ -18,6 +21,7 @@ export const implementCaseMetaSchema = z.strictObject({
   baseCommit: z.string().regex(/^[0-9a-f]{7,40}$/),
   smoke: z.boolean().default(false),
   sources: z.array(z.string()).default([]),
+  checklist: z.array(z.string().min(1)).min(1),
 });
 
 export type ImplementCase = z.infer<typeof implementCaseMetaSchema> & {

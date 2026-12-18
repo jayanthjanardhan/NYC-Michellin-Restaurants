@@ -45,7 +45,7 @@ export type Segment = Usage & {
 
 export type SessionTrace = Usage & {
   readonly sessionId: string;
-  /** The file's path in the case's `sessions/` folder. */
+  /** The file's path in the case's folder, e.g. `sessions/<id>.jsonl` or `judge-sessions/<id>.jsonl`. */
   readonly file: string;
   readonly kind: "session" | "subagent";
   /** For a sub-agent: the session that started it. */
@@ -223,28 +223,31 @@ const stamp = (segment: OpenSegment, timestamp: string | undefined, at: string) 
   segment.last = ms;
 };
 
-// Copies every session file started in `cwd` into `<caseDir>/sessions/`,
+// Copies every session file started in `cwd` into `<caseDir>/<folder>/`,
 // keeping Claude Code's layout, and reads each one. An agent that ran always
 // leaves a session, so finding none throws rather than reporting a free run.
 export const collectTrace = ({
   projectsDir,
   cwd,
   caseDir,
+  folder,
 }: {
   readonly projectsDir: string;
   readonly cwd: string;
   readonly caseDir: string;
+  /** The folder in `caseDir` the files go to: the stage's and the judge's are kept apart. */
+  readonly folder: string;
 }): CaseTrace => {
   const source = sessionDirFor(projectsDir, cwd);
   if (!fs.existsSync(source)) throw new Error(`No session folder at ${source}`);
-  const dest = path.join(caseDir, "sessions");
+  const dest = path.join(caseDir, folder);
   fs.cpSync(source, dest, { recursive: true, filter: (from) => !from.endsWith(`${path.sep}memory`) });
   const files = listJsonl(dest);
   if (files.length === 0) throw new Error(`No session files in ${source}`);
   const sessions: SessionTrace[] = files.map((rel) => {
     const parts = rel.split(path.sep);
     const isSubagent = parts.length === 3 && parts[1] === "subagents";
-    const file = path.join("sessions", rel);
+    const file = path.join(folder, rel);
     return {
       sessionId: path.basename(rel, ".jsonl"),
       file,
