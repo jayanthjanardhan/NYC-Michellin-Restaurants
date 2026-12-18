@@ -47,16 +47,19 @@ const loadSet = <T extends { readonly id: string }>(
   evalsDir: string,
   set: EvalSet,
   loadOne: (dir: string) => T
-): T[] => {
+): T[] => caseDirs(evalsDir, set).map(loadOne);
+
+/** Each case folder in a set, in name order. A missing or empty set throws. */
+export const caseDirs = (evalsDir: string, set: EvalSet): string[] => {
   const setDir = path.join(evalsDir, set);
   if (!fs.existsSync(setDir)) throw new InvalidCase(`No ${set} set at ${setDir}`);
-  const cases = fs
+  const dirs = fs
     .readdirSync(setDir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) => loadOne(path.join(setDir, entry.name)))
-    .sort((a, b) => a.id.localeCompare(b.id));
-  if (cases.length === 0) throw new InvalidCase(`No cases in ${setDir}`);
-  return cases;
+    .map((entry) => path.join(setDir, entry.name))
+    .sort();
+  if (dirs.length === 0) throw new InvalidCase(`No cases in ${setDir}`);
+  return dirs;
 };
 
 // case.json, parsed with `schema`; its id must match its folder.

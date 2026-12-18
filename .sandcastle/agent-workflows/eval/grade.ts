@@ -20,34 +20,40 @@ export type ImplementGrade = {
 
 const OUTPUT_TAIL = 20_000;
 
-// Grades the clone as the agent left it. The hidden bundle goes in first, at
-// its relative paths, replacing any file of the same name: the case's test
-// harness wins over whatever the agent wrote there.
-export const gradeImplement = ({
-  clone,
-  hiddenDir,
-  env,
-}: {
+type GradeInputs = {
   readonly clone: string;
   readonly hiddenDir: string;
   readonly env: Record<string, string>;
-}): ImplementGrade => {
+};
+
+const PYTEST = ["run", "--quiet", "pytest", "-q", "-p", "no:cacheprovider"];
+
+const check = (clone: string, env: Record<string, string>, command: string, args: string[]): Check => {
+  const { code, output } = proc(command, args, { cwd: clone, env });
+  return { passed: code === 0, output: output.slice(-OUTPUT_TAIL) };
+};
+
+// The hidden bundle goes in at its relative paths, replacing any file of the
+// same name: the case's test harness wins over whatever the agent wrote there.
+// Then only the hidden tests run. Any non-zero pytest exit is a failure,
+// including a test that can't import the code it tests yet.
+export const runHiddenTests = ({ clone, hiddenDir, env }: GradeInputs): { files: string[]; result: Check } => {
   for (const [from, to] of hiddenFiles(hiddenDir)) {
     const dest = path.join(clone, to);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.copyFileSync(from, dest);
   }
+  const files = hiddenTestFiles(hiddenDir);
+  return { files, result: check(clone, env, "uv", [...PYTEST, ...files]) };
+};
 
-  const check = (command: string, args: string[]): Check => {
-    const { code, output } = proc(command, args, { cwd: clone, env });
-    return { passed: code === 0, output: output.slice(-OUTPUT_TAIL) };
-  };
-  const pytestArgs = ["run", "--quiet", "pytest", "-q", "-p", "no:cacheprovider"];
-
-  const tests = hiddenTestFiles(hiddenDir);
-  const hiddenTests = check("uv", [...pytestArgs, ...tests]);
-  const suite = check("uv", pytestArgs);
-  const lint = check("uv", ["run", "--quiet", "ruff", "check", "."]);
+// Grades the clone as the agent left it: the hidden tests, then the whole
+// suite and ruff.
+export const gradeImplement = (inputs: GradeInputs): ImplementGrade => {
+  const { clone, env } = inputs;
+  const { files: tests, result: hiddenTests } = runHiddenTests(inputs);
+  const suite = check(clone, env, "uv", PYTEST);
+  const lint = check(clone, env, "uv", ["run", "--quiet", "ruff", "check", "."]);
   return {
     pass: hiddenTests.passed && suite.passed && lint.passed,
     hiddenTestFiles: tests,
