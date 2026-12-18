@@ -28,6 +28,7 @@ import {
   type InfraCounts,
   type InfraError,
 } from "./controls";
+import { type JudgeAgreement, labelRun, readLabels } from "./labels";
 import { writeReport } from "./report";
 import { costMetrics, describeFilter, type Metrics, readScoreboard, scoreRun } from "./scoreboard";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
@@ -101,7 +102,11 @@ export type ReviewScores = {
   readonly pendingConfirmation: { readonly caseId: string; readonly finding: string; readonly reason: string }[];
 };
 
-export type ReviewSummary = ReviewScores & { readonly factory: FactoryVersion };
+export type ReviewSummary = ReviewScores & {
+  readonly factory: FactoryVersion;
+  /** How often the judge agreed with the owner's confirmed labels. */
+  readonly judgeAgreement: JudgeAgreement;
+};
 
 export type RunReviewOptions = RunOptions;
 
@@ -121,10 +126,12 @@ export async function runReviewSet({
   filter,
   models,
   scoreboard = path.join(evalsDir, "scoreboard.csv"),
+  labels = path.join(evalsDir, "labels.json"),
 }: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewSummary }> {
   const cases = applyFilter(loadReviewCases(evalsDir), filter);
   // A scoreboard this run can't append to fails now, before any case runs.
   readScoreboard(scoreboard);
+  readLabels(labels);
   const factory = factoryVersion(sourceRepo, models);
   const started = now();
   const runDir = startRun(runsDir, "review", started);
@@ -133,7 +140,8 @@ export async function runReviewSet({
     (evalCase) => runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
     { runDir, log, describe }
   );
-  const scores = { ...reviewScores(records), factory };
+  const judgeAgreement = labelRun(labels, { set: "review", records }, log);
+  const scores = { ...reviewScores(records), factory, judgeAgreement };
   writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
   log(`Records in ${runDir}`);

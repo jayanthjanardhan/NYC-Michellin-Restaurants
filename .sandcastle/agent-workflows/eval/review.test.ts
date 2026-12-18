@@ -7,6 +7,7 @@ import { addedLines, type Defect, InvalidCase, loadReviewCases } from "./cases";
 import { type FakeTurn, fakeAgent } from "./fake-agent";
 import type { LeftComment } from "./judge";
 import { FAKE_MODELS } from "./fixture";
+import { judgeAgreement, readLabels } from "./labels";
 import { embeddedRecords, REPORT_FILE } from "./report";
 import { must } from "./proc";
 import { type ReviewRecord, readVerdict, runReviewSet } from "./review-run";
@@ -131,6 +132,19 @@ describe("eval run review", () => {
     assert.match(drill, /<span class="pass">found<\/span> <code>restaurants\.yaml:116<\/code>/);
     assert.match(drill, /<blockquote><code>restaurants\.yaml:115<\/code> This booking link is a blog post/);
     assert.match(html, /<div class="label">verdict accuracy<\/div><div class="value">100%<\/div>/);
+
+    // The labels: pre-filled with the judge's match, then scored against the
+    // owner's confirmed label, defects and flags apart.
+    const labelsFile = path.join(runDir, "..", "..", "labels.json");
+    assert.deepEqual(readLabels(labelsFile).review.planted, {
+      confirmed: false,
+      defects: [{ file: "restaurants.yaml", line: 116, found: true }],
+      flags: [],
+    });
+    const owner = { ...readLabels(labelsFile), review: { planted: { confirmed: true, defects: [{ file: "restaurants.yaml", line: 116, found: false }], flags: [] } } };
+    const agreement = judgeAgreement(owner, { set: "review", records });
+    assert.deepEqual(agreement.byKind, { defects: { agree: 0, total: 1, rate: 0 }, flags: { agree: 0, total: 0, rate: null } });
+    assert.equal(agreement.labelledCases, 1);
   });
 
   test("a review that misses the defect lowers its category's recall and gets the verdict wrong", async () => {

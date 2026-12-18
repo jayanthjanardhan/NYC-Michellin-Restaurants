@@ -29,6 +29,7 @@ import {
   type InfraError,
 } from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
+import { type JudgeAgreement, labelRun, readLabels } from "./labels";
 import { writeReport } from "./report";
 import { costMetrics, describeFilter, type Metrics, readScoreboard, scoreRun } from "./scoreboard";
 import { gradeImplement, type ImplementGrade } from "./grade";
@@ -123,10 +124,16 @@ export async function runImplementSet({
   filter,
   models,
   scoreboard = path.join(evalsDir, "scoreboard.csv"),
-}: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[]; summary: ImplementSummary }> {
+  labels = path.join(evalsDir, "labels.json"),
+}: RunImplementOptions): Promise<{
+  runDir: string;
+  records: ImplementRecord[];
+  summary: ImplementSummary & { judgeAgreement: JudgeAgreement };
+}> {
   const cases = applyFilter(loadImplementCases(evalsDir), filter);
   // A scoreboard this run can't append to fails now, before any case runs.
   readScoreboard(scoreboard);
+  readLabels(labels);
   const factory = factoryVersion(sourceRepo, models);
   const started = now();
   const runDir = startRun(runsDir, "implement", started);
@@ -136,7 +143,8 @@ export async function runImplementSet({
     (evalCase) => runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
     { runDir, log, describe }
   );
-  const summary = implementSummary(records, factory);
+  const judgeAgreement = labelRun(labels, { set: "implement", records }, log);
+  const summary = { ...implementSummary(records, factory), judgeAgreement };
   writeJson(runDir, "summary.json", summary);
   const { strictPass } = summary.rates;
   const infra = summary.infra.rateLimit + summary.infra.harness;
