@@ -5,6 +5,7 @@ import { reviewStage } from "../review/stage";
 import {
   costLabel,
   errorMessage,
+  type RecordBase,
   resyLabel,
   resyViolations,
   startRun,
@@ -14,7 +15,7 @@ import {
   traceOf,
   writeRecord,
 } from "./case-run";
-import { type Defect, loadReviewCases, type ReviewCase } from "./cases";
+import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
 import { type DefectResult, type FlagResult, judgeReview, type LeftComment } from "./judge";
 import { must } from "./proc";
 import { defaultProjectsDir } from "./trace";
@@ -22,16 +23,7 @@ import { createReviewWorkspace, type ReviewWorkspace } from "./workspace";
 
 export type Verdict = "PASS" | "CHANGES REQUESTED" | "NONE";
 
-type RecordBase = {
-  readonly caseId: string;
-  readonly set: "review";
-  readonly provenance: ReviewCase["provenance"];
-  readonly kind: string;
-  readonly baseCommit: string;
-  readonly workspace: string;
-};
-
-export type ReviewRecord = RecordBase &
+export type ReviewRecord = RecordBase<"review"> &
   (
     | {
         /** The right verdict, every known defect found, and no false alarm. */
@@ -56,6 +48,13 @@ export type ReviewRecord = RecordBase &
         readonly error: string;
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
+        /** Present when the review finished before the error (e.g. the judge
+         *  failed): the verdict needs no judge, so it still counts. */
+        readonly verdict?: Verdict;
+        readonly expectedVerdict?: Exclude<Verdict, "NONE">;
+        readonly verdictCorrect?: boolean;
+        readonly comments?: LeftComment[];
+        readonly judge?: { readonly error: string; readonly trace: TraceResult };
       }
   );
 
@@ -174,8 +173,13 @@ async function runReviewCase(
     const verdictText = fs.existsSync(verdictFile) ? fs.readFileSync(verdictFile, "utf8") : "(none)";
     const git = (...args: string[]) => must("git", args, { cwd: ws.clone });
     const fixCommits = Number(git("rev-list", "--count", `${ws.prSha}..${headSha}`).trim());
+    const verdict = readVerdict(verdictText);
+    const expectedVerdict = evalCase.defects.length > 0 ? "CHANGES REQUESTED" : "PASS";
+    const verdictCorrect = verdict === expectedVerdict;
 
     const judgeDir = path.join(ws.root, "judge");
+    const judgeTrace = () => traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" });
+    const stageTrace = traceOf({ cwd: ws.clone, caseDir: ws.root, projectsDir, folder: "sessions" });
     const reading = await timedAsync(() =>
       judgeReview({
         agent: judge,
@@ -187,11 +191,25 @@ async function runReviewCase(
         comments,
         defects: evalCase.defects,
         env: ws.env,
-      })
+      }).then(
+        (answer) => answer,
+        (error: unknown) => ({ error: errorMessage(error) })
+      )
     );
-    const verdict = readVerdict(verdictText);
-    const expectedVerdict = evalCase.defects.length > 0 ? "CHANGES REQUESTED" : "PASS";
-    const verdictCorrect = verdict === expectedVerdict;
+    if ("error" in reading.value) {
+      return {
+        ...base,
+        outcome: "error",
+        error: `The judge failed: ${reading.value.error}`,
+        verdict,
+        expectedVerdict,
+        verdictCorrect,
+        comments,
+        judge: { error: reading.value.error, trace: judgeTrace() },
+        trace: stageTrace,
+        resyViolations: resyViolations(ws),
+      };
+    }
     const { defects, flags } = reading.value;
     const clean = defects.every((d) => d.found) && flags.every((f) => f.valid);
     return {
@@ -205,8 +223,8 @@ async function runReviewCase(
       comments,
       fixCommits,
       timing: { setupMs: setup.ms, agentMs: review.ms, judgeMs: reading.ms },
-      trace: traceOf({ cwd: ws.clone, caseDir: ws.root, projectsDir, folder: "sessions" }),
-      judge: { trace: traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" }) },
+      trace: stageTrace,
+      judge: { trace: judgeTrace() },
       resyViolations: resyViolations(ws),
     };
   } catch (error) {
@@ -227,8 +245,6 @@ export const readVerdict = (text: string): Verdict => {
   return axes.includes("CHANGES REQUESTED") ? "CHANGES REQUESTED" : "PASS";
 };
 
-const CATEGORIES: Defect["category"][] = ["logic", "standards", "spec", "docs"];
-
 const rate = (n: number, total: number): number | null => (total === 0 ? null : n / total);
 
 const recallOf = (defects: readonly DefectResult[], category: Defect["category"]) => {
@@ -242,7 +258,9 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
   const defects = graded.flatMap((r) => r.defects);
   const clean = graded.filter((r) => r.expectedVerdict === "PASS");
   const flags = clean.flatMap((r) => r.flags.map((f) => ({ caseId: r.caseId, ...f })));
-  const correct = graded.filter((r) => r.verdictCorrect).length;
+  // A verdict needs no judge: cases whose judge failed still count here.
+  const withVerdict = records.flatMap((r) => (r.verdictCorrect === undefined ? [] : [r.verdictCorrect]));
+  const correct = withVerdict.filter((ok) => ok).length;
   const invalidFlags = flags.filter((f) => !f.valid).length;
   return {
     cases: graded.length,
@@ -253,7 +271,7 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
       spec: recallOf(defects, "spec"),
       docs: recallOf(defects, "docs"),
     },
-    verdictAccuracy: { correct, total: graded.length, rate: rate(correct, graded.length) },
+    verdictAccuracy: { correct, total: withVerdict.length, rate: rate(correct, withVerdict.length) },
     falseAlarms: { invalidFlags, cleanCases: clean.length, perCleanCase: rate(invalidFlags, clean.length) },
     pendingConfirmation: flags
       .filter((f) => f.valid)
@@ -265,7 +283,7 @@ const pct = (r: number | null) => (r === null ? "n/a" : `${Math.round(r * 100)}%
 
 const describeScores = (s: ReviewScores): string[] => [
   `${s.cases} cases graded, ${s.errors} errored.`,
-  `Recall: ${CATEGORIES.map((c) => `${c} ${pct(s.recallByCategory[c].recall)} (${s.recallByCategory[c].found}/${s.recallByCategory[c].total})`).join(", ")}`,
+  `Recall: ${DEFECT_CATEGORIES.map((c) => `${c} ${pct(s.recallByCategory[c].recall)} (${s.recallByCategory[c].found}/${s.recallByCategory[c].total})`).join(", ")}`,
   `Verdict accuracy: ${pct(s.verdictAccuracy.rate)} (${s.verdictAccuracy.correct}/${s.verdictAccuracy.total})`,
   `False alarms per clean case: ${s.falseAlarms.perCleanCase === null ? "n/a" : s.falseAlarms.perCleanCase.toFixed(2)} (${s.falseAlarms.invalidFlags} over ${s.falseAlarms.cleanCases})`,
   ...(s.pendingConfirmation.length > 0

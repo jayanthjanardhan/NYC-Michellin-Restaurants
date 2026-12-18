@@ -134,11 +134,11 @@ export async function judgeImplement({
     schema: checklistSchema,
     env,
   });
-  return byNumber(answer.items, checklist.length, "checklist items").map((a, i) => ({
-    item: checklist[i] ?? "",
-    met: a.met,
-    reason: a.reason,
-  }));
+  return byNumber(answer.items, checklist.length, "checklist items").map((a, i) => {
+    const item = checklist[i];
+    if (item === undefined) throw new Error(`No checklist item ${i + 1}`);
+    return { item, met: a.met, reason: a.reason };
+  });
 }
 
 // ---- Review: defects found, and flags on clean cases

@@ -1,7 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { z } from "zod/v4";
-import { diffLines } from "../review/diff-lines";
+import { errorMessage } from "./case-run";
 
 // One Implement case is one folder under <evalsDir>/implement/<id>/:
 //
@@ -14,14 +14,18 @@ import { diffLines } from "../review/diff-lines";
 //
 // `checklist` is the spec, as yes/no items the judge answers about the
 // agent's change: what the ticket asks for that tests can't see.
-export const implementCaseMetaSchema = z.strictObject({
+// What every case's case.json has, whatever its set.
+const caseBaseSchema = z.strictObject({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
-  set: z.literal("implement"),
   provenance: z.enum(["history", "history+planted", "synthetic"]),
   kind: z.string().min(1),
   baseCommit: z.string().regex(/^[0-9a-f]{7,40}$/),
   smoke: z.boolean().default(false),
   sources: z.array(z.string()).default([]),
+});
+
+export const implementCaseMetaSchema = caseBaseSchema.extend({
+  set: z.literal("implement"),
   checklist: z.array(z.string().min(1)).min(1),
 });
 
@@ -64,8 +68,7 @@ const readMeta = <S extends z.ZodType<{ readonly id: string }>>(dir: string, sch
   try {
     json = JSON.parse(fs.readFileSync(metaFile, "utf8"));
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    throw new InvalidCase(`${where}: case.json is not JSON: ${message}`);
+    throw new InvalidCase(`${where}: case.json is not JSON: ${errorMessage(error)}`);
   }
   const parsed = schema.safeParse(json);
   if (!parsed.success) {
@@ -107,22 +110,18 @@ export const loadImplementCase = (dir: string): ImplementCase => {
 // No defects means a clean case: the right verdict is PASS.
 export const defectSchema = z.strictObject({
   file: z.string().min(1),
-  /** A line on the new side of pr.patch, inside one of its hunks. */
+  /** A line pr.patch adds or changes, numbered on the new side. */
   line: z.number().int().positive(),
   category: z.enum(["logic", "standards", "spec", "docs"]),
   severity: z.enum(["high", "medium", "low"]),
   description: z.string().min(1),
 });
 export type Defect = z.infer<typeof defectSchema>;
+/** The defect categories, from the schema: the one list of them. */
+export const DEFECT_CATEGORIES = defectSchema.shape.category.options;
 
-export const reviewCaseMetaSchema = z.strictObject({
-  id: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
+export const reviewCaseMetaSchema = caseBaseSchema.extend({
   set: z.literal("review"),
-  provenance: z.enum(["history", "history+planted", "synthetic"]),
-  kind: z.string().min(1),
-  baseCommit: z.string().regex(/^[0-9a-f]{7,40}$/),
-  smoke: z.boolean().default(false),
-  sources: z.array(z.string()).default([]),
   defects: z.array(defectSchema),
 });
 
@@ -139,10 +138,10 @@ export const loadReviewCase = (dir: string): ReviewCase => {
   const ticketFile = path.join(dir, "ticket.md");
   const prPatch = path.join(dir, "pr.patch");
   requireFiles(dir, [ticketFile, prPatch]);
-  const hunks = diffLines(fs.readFileSync(prPatch, "utf8"));
+  const changed = addedLines(fs.readFileSync(prPatch, "utf8"));
   for (const d of meta.defects) {
-    if (!hunks.get(d.file)?.has(d.line)) {
-      throw new InvalidCase(`${meta.id}: defect at ${d.file}:${d.line} is not on a line of pr.patch's diff`);
+    if (!changed.get(d.file)?.has(d.line)) {
+      throw new InvalidCase(`${meta.id}: defect at ${d.file}:${d.line} is not on a line pr.patch adds or changes`);
     }
   }
   return { ...meta, dir, ticketFile, prPatch };
@@ -167,3 +166,41 @@ export const hiddenTestFiles = (hiddenDir: string): string[] =>
     .map(([, to]) => to)
     .filter((to) => /(^|\/)tests\/(.+\/)?test_[^/]+\.py$/.test(to))
     .sort();
+
+// The lines a diff adds or changes, per file, numbered on the new side.
+// Unchanged context lines are not the PR's: a defect can't be placed there.
+export const addedLines = (diff: string): Map<string, Set<number>> => {
+  const files = new Map<string, Set<number>>();
+  let lines: Set<number> | undefined;
+  let next = 0;
+  for (const line of diff.split("\n")) {
+    if (line.startsWith("diff --git ")) {
+      lines = undefined;
+      continue;
+    }
+    if (line.startsWith("+++ ")) {
+      lines = new Set();
+      files.set(line.replace(/^\+\+\+ (b\/)?/, ""), lines);
+      continue;
+    }
+    const hunk = /^@@ -\d+(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    if (hunk) {
+      next = Number(hunk[1]);
+      continue;
+    }
+    if (!lines) continue;
+    if (line.startsWith("+")) lines.add(next++);
+    else if (line.startsWith(" ")) next++;
+  }
+  return files;
+};
+
+/** Every path a diff touches, on either side. */
+export const touchedPaths = (diff: string): string[] => {
+  const paths = new Set<string>();
+  for (const m of diff.matchAll(/^diff --git a\/(\S+) b\/(\S+)$/gm)) {
+    if (m[1]) paths.add(m[1]);
+    if (m[2]) paths.add(m[2]);
+  }
+  return [...paths];
+};

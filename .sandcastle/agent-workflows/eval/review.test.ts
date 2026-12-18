@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, test } from "node:test";
-import { type Defect, InvalidCase, loadReviewCases } from "./cases";
+import { addedLines, type Defect, InvalidCase, loadReviewCases } from "./cases";
 import { type FakeTurn, fakeAgent } from "./fake-agent";
 import type { LeftComment } from "./judge";
 import { must } from "./proc";
@@ -29,7 +29,7 @@ const DEFECT: Defect = {
   description: "The booking_url is a blog post about Joo Ok, not a page that books it.",
 };
 
-const makeEvals = (cases: Record<string, readonly Defect[]>): string => {
+const makeEvals = (cases: Record<string, readonly Defect[]>, patches: Record<string, string> = {}): string => {
   const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-review-test-"));
   for (const [id, defects] of Object.entries(cases)) {
     const dir = path.join(evalsDir, "review", id);
@@ -47,7 +47,7 @@ const makeEvals = (cases: Record<string, readonly Defect[]>): string => {
       })
     );
     fs.writeFileSync(path.join(dir, "ticket.md"), "# Joo Ok has no way to book it\n\nMake Joo Ok an Offline Restaurant with a way to book it.\n");
-    fs.writeFileSync(path.join(dir, "pr.patch"), git("diff", `${FIX}^`, FIX));
+    fs.writeFileSync(path.join(dir, "pr.patch"), patches[id] ?? git("diff", `${FIX}^`, FIX));
   }
   return evalsDir;
 };
@@ -62,8 +62,13 @@ const reading = (answer: { defects: unknown[]; flags: unknown[] }): FakeTurn => 
   result: `<reading>${JSON.stringify(answer)}</reading>`,
 });
 
-const run = async (cases: Record<string, readonly Defect[]>, reviewer: Reviewer, judge: Reading) => {
-  const evalsDir = makeEvals(cases);
+const run = async (
+  cases: Record<string, readonly Defect[]>,
+  reviewer: Reviewer,
+  judge: Reading,
+  patches: Record<string, string> = {}
+) => {
+  const evalsDir = makeEvals(cases, patches);
   const caseOf = (text: string) => {
     const id = Object.keys(cases).find((c) => text.includes(`${path.sep}cases${path.sep}${c}${path.sep}`));
     if (!id) throw new Error("no case in the prompt");
@@ -183,6 +188,66 @@ describe("eval run review", () => {
     assert.equal(graded(records, "planted").fixCommits, 0);
   });
 
+  test("a clean case the review passes counts as a correct verdict", async () => {
+    const { records, scores } = await run(
+      { clean: [] },
+      () => ({ verdict: verdictText("PASS", "PASS"), comments: [] }),
+      () => reading({ defects: [], flags: [] })
+    );
+    const record = graded(records, "clean");
+    assert.equal(record.outcome, "pass");
+    assert.equal(record.verdictCorrect, true);
+    assert.deepEqual(scores.verdictAccuracy, { correct: 1, total: 1, rate: 1 });
+    assert.deepEqual(scores.falseAlarms, { invalidFlags: 0, cleanCases: 1, perCleanCase: 0 });
+  });
+
+  test("when the judge fails, the verdict still counts and the judge's error is kept", async () => {
+    const { records, scores } = await run(
+      { planted: [DEFECT] },
+      () => ({ verdict: verdictText("CHANGES REQUESTED", "PASS"), comments: [] }),
+      () => ({ result: "no structured answer" })
+    );
+    const [record] = records;
+    assert.equal(record?.outcome, "error");
+    if (record?.outcome !== "error") return;
+    assert.match(record.error, /The judge failed/);
+    assert.equal(record.verdict, "CHANGES REQUESTED");
+    assert.equal(record.verdictCorrect, true);
+    assert.ok(record.judge?.error);
+    assert.deepEqual(scores.verdictAccuracy, { correct: 1, total: 1, rate: 1 });
+    assert.equal(scores.recallByCategory.logic.total, 0, "no reading, so no recall");
+  });
+
+  test("a PR that changes the factory's own context still applies, at its base version", async () => {
+    const base = git("show", `${FIX}^:codingstandards.md`);
+    const changed = `${base}\n## A rule the PR adds\n\nAlways do the thing.\n`;
+    // The PR's diff, made in a scratch repo holding the base version.
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "eval-review-patch-"));
+    const inTmp = (...args: string[]) => must("git", args, { cwd: tmp });
+    inTmp("init", "--quiet");
+    fs.writeFileSync(path.join(tmp, "codingstandards.md"), base);
+    inTmp("add", "codingstandards.md");
+    fs.writeFileSync(path.join(tmp, "codingstandards.md"), changed);
+    const diff = inTmp("diff", "codingstandards.md");
+    const added = Math.max(...(addedLines(diff).get("codingstandards.md") ?? []));
+    let seen = "";
+    const { records } = await run(
+      { standards: [{ ...DEFECT, file: "codingstandards.md", line: added, category: "docs" }] },
+      (_id, ioDir) => {
+        seen = path.join(ioDir, "seen.md");
+        return {
+          verdict: verdictText("PASS", "PASS"),
+          comments: [],
+          commands: [`cp codingstandards.md "${seen}"`, `test -f .claude/skills/code-review/SKILL.md`].join("\n"),
+        };
+      },
+      () => reading({ defects: [{ n: 1, found: false, comment: null, reason: "No." }], flags: [] }),
+      { standards: diff }
+    );
+    graded(records, "standards");
+    assert.equal(fs.readFileSync(seen, "utf8"), changed, "the reviewer sees the PR's version of the file");
+  });
+
   test("a judge that matches a defect to a far-away comment errors the case", async () => {
     const { records } = await run(
       { planted: [DEFECT] },
@@ -199,7 +264,13 @@ describe("the Review case store", () => {
   test("a defect whose line is not in the PR's diff is rejected", () => {
     const evalsDir = makeEvals({ wrong: [{ ...DEFECT, line: 40 }] });
     assert.throws(() => loadReviewCases(evalsDir), InvalidCase);
-    assert.throws(() => loadReviewCases(evalsDir), /restaurants\.yaml:40 is not on a line of pr\.patch's diff/);
+    assert.throws(() => loadReviewCases(evalsDir), /restaurants\.yaml:40 is not on a line pr\.patch adds or changes/);
+  });
+
+  test("a defect on an unchanged context line of the diff is rejected too", () => {
+    // restaurants.yaml:112 is `- short_name: joo-ok`, context the PR didn't change.
+    const evalsDir = makeEvals({ context: [{ ...DEFECT, line: 112 }] });
+    assert.throws(() => loadReviewCases(evalsDir), /restaurants\.yaml:112 is not on a line pr\.patch adds or changes/);
   });
 
   test("the verdict is CHANGES REQUESTED if either axis asks for changes, NONE if there is no verdict", () => {
