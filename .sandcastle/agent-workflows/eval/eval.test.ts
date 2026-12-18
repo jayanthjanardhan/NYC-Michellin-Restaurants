@@ -5,6 +5,7 @@ import * as path from "node:path";
 import { describe, test } from "node:test";
 import { InvalidCase, loadImplementCases } from "./cases";
 import { type FakeTurn, fakeAgent, ioDirFromPrompt, sessionLines } from "./fake-agent";
+import { JUDGE_MODEL, judgeAgent } from "./judge";
 import { must } from "./proc";
 import { type ImplementRecord, runImplementSet } from "./run";
 import { sessionDirFor } from "./trace";
@@ -373,13 +374,38 @@ describe("the spec judge", () => {
     assert.deepEqual(record.trace.sessions.map((s) => s.file), [path.join("sessions", "s1.jsonl")]);
   });
 
-  test("a judge that skips a checklist item errors the case", async () => {
+  test("a judge that skips a checklist item errors the case, and the tests' result is kept", async () => {
     const record = await runRaw(
       ({ patch }) => `git apply "${patch}"\n${commit}`,
       () => ({ result: verdict([true]) })
     );
     assert.equal(record.outcome, "error");
-    if (record.outcome === "error") assert.match(record.error, /checklist has 2/);
+    if (record.outcome !== "error") return;
+    assert.match(record.error, /The judge failed: .*answered .*1; the \w+ has 2/);
+    assert.equal(record.correct, true, "grading still ran");
+    assert.equal(record.grade?.hiddenTests.passed, true);
+    assert.match(record.judge?.error ?? "", /has 2/);
+  });
+
+  test("the judge reads the clone as the agent left it, before the hidden tests go in", async () => {
+    let seenByJudge = "";
+    const record = await runWith(
+      ({ patch }) => `git apply "${patch}"\n${commit}`,
+      ({ prompt }) => {
+        const clone = /to read for context: (\S+)/.exec(prompt)?.[1] ?? "";
+        seenByJudge = fs.readFileSync(path.join(clone, "tests", "test_restaurant_list_2026.py"), "utf8");
+        return { result: verdict([true, true]) };
+      }
+    );
+    assert.equal(seenByJudge, git("show", `${FIX}^:tests/test_restaurant_list_2026.py`));
+    assert.equal(record.grade.hiddenTests.passed, true, "the hidden tests went in after the judge");
+  });
+
+  test("the real judge runs Claude Code on Sonnet 5.5", () => {
+    process.env.CLAUDE_CODE_OAUTH_TOKEN ??= "test-token";
+    const { command } = judgeAgent().buildPrintCommand({ prompt: "x", dangerouslySkipPermissions: true });
+    assert.equal(JUDGE_MODEL, "claude-sonnet-5-5");
+    assert.match(command, /claude-sonnet-5-5/);
   });
 });
 

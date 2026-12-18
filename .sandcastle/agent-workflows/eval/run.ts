@@ -45,6 +45,10 @@ export type ImplementRecord = RecordBase &
         /** Whatever the case got to: a failed case keeps its evidence. */
         readonly trace?: CaseTrace | { readonly error: string };
         readonly resyViolations: string[];
+        /** Present when grading finished before the error (e.g. the judge failed). */
+        readonly correct?: boolean;
+        readonly grade?: ImplementGrade;
+        readonly judge?: { readonly error: string; readonly trace: CaseTrace | { readonly error: string } };
       }
   );
 
@@ -158,25 +162,43 @@ async function runImplementCase(
       env: ws.env,
     });
     const agentMs = Date.now() - agentStart;
-    // The change as the agent left it, before the hidden tests go in.
-    const diff = changeOf(ws);
-    const grading = timed(() =>
-      gradeImplement({ clone: ws.clone, hiddenDir: evalCase.hiddenDir, env: ws.env })
-    );
+    // The judge goes first, while the clone is as the agent left it: grading
+    // installs the hidden tests, and the judge must not read them.
     const judgeDir = path.join(ws.root, "judge");
+    const judgeTrace = () => traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" });
     const judgeStart = Date.now();
-    const checklist = await judgeImplement({
+    const judged = await judgeImplement({
       agent: judge,
       judgeDir,
       clone: ws.clone,
       ticketFile: evalCase.ticketFile,
-      diff,
+      diff: changeOf(ws),
       prBodyFile: path.join(ws.ioDir, "pr-body.md"),
       checklist: evalCase.checklist,
       env: ws.env,
-    });
+    }).then(
+      (checklist) => ({ checklist }),
+      (error: unknown) => ({ error: errorMessage(error) })
+    );
     const judgeMs = Date.now() - judgeStart;
+    const grading = timed(() =>
+      gradeImplement({ clone: ws.clone, hiddenDir: evalCase.hiddenDir, env: ws.env })
+    );
     const correct = grading.value.pass;
+    if ("error" in judged) {
+      // The tests' result stands; only the spec half is missing.
+      return {
+        ...base,
+        outcome: "error",
+        error: `The judge failed: ${judged.error}`,
+        correct,
+        grade: grading.value,
+        judge: { error: judged.error, trace: judgeTrace() },
+        trace: traceOf({ cwd: ws.clone, caseDir: ws.root, projectsDir, folder: "sessions" }),
+        resyViolations: resyViolations(ws),
+      };
+    }
+    const { checklist } = judged;
     const meetsSpec = checklist.every((c) => c.met);
     return {
       ...base,
@@ -184,18 +206,18 @@ async function runImplementCase(
       correct,
       meetsSpec,
       grade: grading.value,
-      judge: { checklist, trace: traceOf(judgeDir, ws.root, projectsDir, "judge-sessions") },
+      judge: { checklist, trace: judgeTrace() },
       agentCommits: run.commits.map((c) => c.sha),
       timing: { setupMs: setup.ms, agentMs, gradingMs: grading.ms, judgeMs },
-      trace: traceOf(ws.clone, ws.root, projectsDir, "sessions"),
+      trace: traceOf({ cwd: ws.clone, caseDir: ws.root, projectsDir, folder: "sessions" }),
       resyViolations: resyViolations(ws),
     };
   } catch (error) {
     return {
       ...base,
       outcome: "error",
-      error: error instanceof Error ? error.message : String(error),
-      trace: opened ? traceOf(opened.clone, opened.root, projectsDir, "sessions") : undefined,
+      error: errorMessage(error),
+      trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
   }
@@ -213,17 +235,14 @@ const changeOf = (ws: Workspace): string => {
   return must("git", ["diff", ws.baseSha], { cwd: ws.clone });
 };
 
+const errorMessage = (error: unknown): string => (error instanceof Error ? error.message : String(error));
+
 // A trace that can't be read doesn't undo the grade: the record says why.
-const traceOf = (
-  cwd: string,
-  caseDir: string,
-  projectsDir: string,
-  folder: string
-): CaseTrace | { error: string } => {
+const traceOf = (options: Parameters<typeof collectTrace>[0]): CaseTrace | { error: string } => {
   try {
-    return collectTrace({ projectsDir, cwd, caseDir, folder });
+    return collectTrace(options);
   } catch (error) {
-    return { error: error instanceof Error ? error.message : String(error) };
+    return { error: errorMessage(error) };
   }
 };
 
