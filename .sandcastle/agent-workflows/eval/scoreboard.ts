@@ -39,8 +39,19 @@ export const COLUMNS = [
 ] as const;
 export type Column = (typeof COLUMNS)[number];
 
-/** A scoreboard row as it is in the CSV: a cell, maybe blank, per column. */
-const cellsSchema = z.record(z.enum(COLUMNS), z.string());
+/** The columns that hold a number, or nothing when it wasn't measured. */
+const NUMERIC: ReadonlySet<Column> = new Set(COLUMNS.slice(COLUMNS.indexOf("cases")));
+
+/** A scoreboard row as it is in the CSV: a cell per column; a number column's
+ *  cell is blank or a finite number. */
+const cellsSchema = z.record(z.enum(COLUMNS), z.string()).superRefine((cells, ctx) => {
+  for (const column of NUMERIC) {
+    const cell = cells[column];
+    if (cell !== "" && !Number.isFinite(Number(cell))) {
+      ctx.addIssue({ code: "custom", message: `${column} is not a number: ${JSON.stringify(cell)}` });
+    }
+  }
+});
 export type Cells = z.infer<typeof cellsSchema>;
 
 /** A metric is a number, or null when the run couldn't measure it. */
@@ -122,14 +133,18 @@ const median = (values: readonly number[]): number | null => {
 const sum = (values: readonly number[]): number | null =>
   values.length === 0 ? null : values.reduce((a, b) => a + b, 0);
 
+type Costed =
+  | { readonly outcome: "error" }
+  | { readonly outcome: "pass" | "fail"; readonly trace: TraceResult; readonly timing: { readonly agentMs: number } };
+
 /**
- * The stage's cost and latency over the graded cases (infra errors are out),
- * counting only cases whose trace could be read. The judge's cost is not the
- * factory's and is left out.
+ * The stage's cost and latency over the graded cases (infra errors are out).
+ * Dollars and tokens count the cases whose trace could be read; agent time
+ * counts every graded case, since it doesn't need a trace. The judge's cost
+ * is not the factory's and is left out.
  */
-export const costMetrics = (
-  graded: readonly { readonly trace: TraceResult; readonly agentMs: number }[]
-): Partial<Record<Metric, number | null>> => {
+export const costMetrics = (records: readonly Costed[]): Partial<Record<Metric, number | null>> => {
+  const graded = records.flatMap((r) => (r.outcome === "error" ? [] : [{ trace: r.trace, agentMs: r.timing.agentMs }]));
   const traced = graded.flatMap((g) => ("error" in g.trace ? [] : [g.trace]));
   const dollars = traced.map((t) => t.dollars);
   const tokens = traced.map((t) => t.tokens.input + t.tokens.cacheWrite5m + t.tokens.cacheWrite1h + t.tokens.cacheRead + t.tokens.output);
@@ -242,6 +257,11 @@ export const recordRun = (file: string, row: ScoreRow): string[] => {
   return summaryLines(row.set, cells, previous);
 };
 
+/** Records the run on the scoreboard and logs its summary. */
+export const scoreRun = (file: string, row: ScoreRow, log: (line: string) => void) => {
+  for (const line of recordRun(file, row)) log(line);
+};
+
 const show = (kind: Headline["kind"], n: number): string => {
   switch (kind) {
     case "rate":
@@ -257,17 +277,8 @@ const show = (kind: Headline["kind"], n: number): string => {
 
 const showChange = (kind: Headline["kind"], d: number): string => {
   const sign = d > 0 ? "+" : d < 0 ? "−" : "±";
-  const a = Math.abs(d);
-  switch (kind) {
-    case "rate":
-      return `${sign}${Math.round(a * 100)} pts`;
-    case "dollars":
-      return `${sign}$${a.toFixed(2)}`;
-    case "count":
-      return `${sign}${Number.isInteger(a) ? a.toLocaleString("en-US") : a.toFixed(2)}`;
-    case "ms":
-      return `${sign}${(a / 1000).toFixed(0)}s`;
-  }
+  // A rate's change is in percentage points, not a percentage.
+  return kind === "rate" ? `${sign}${Math.round(Math.abs(d) * 100)} pts` : `${sign}${show(kind, Math.abs(d))}`;
 };
 
 const parsed = (cell: string | undefined): number | null =>

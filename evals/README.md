@@ -19,13 +19,13 @@ npm run eval -- run implement --case joo-ok-offline   # by id
 npm run eval -- run review --provenance synthetic --kind board-ui
 ```
 
-A case or filter that matches nothing is a usage error (exit 2).
+An unknown case, a provenance or kind no case has (a typo), or filters that match nothing are a usage error (exit 2).
 
 Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>.json` record per case, the run's `summary.json`, and a `cases/<case-id>/` folder with the case's clone, its `io/` folder, the agent's log, and the stage's and the judge's session files.
 
 Every record and summary carries the **factory version** it measured: the source repo's commit, a `dirtyHash` (sha256 of uncommitted changes under `.sandcastle/agent-workflows/`, `.claude/skills/` and `codingstandards.md`, null when there are none), and the stage and judge model IDs. Two runs with the same version measured the same factory.
 
-A case that errors is an **infra error**, `rate-limit` (the API's rate or usage limits, overloaded) or `harness` (setup, a crash, the judge). It never counts as a failure: it is left out of every rate it couldn't measure and counted apart in `summary.json`. A case whose judge failed still counts where its measurement is complete: correctness for Implement, verdict accuracy for Review.
+A case that errors is an **infra error**, `rate-limit` (the API's rate or usage limits, overloaded) or `harness` (setup, the judge). It never counts as a failure: it is left out of every rate it couldn't measure and counted apart in `summary.json`. The agent's own failure (a crash, a non-zero exit, a timeout) is not an infra error: the case is judged and graded as the agent left it, records `agentError`, and fails, as it would in the factory, where a crashed stage opens no PR. A case whose judge failed still counts where its measurement is complete: correctness for Implement, verdict accuracy for Review.
 
 ### The scoreboard
 
@@ -33,7 +33,7 @@ Every run appends one row to `evals/scoreboard.csv`, which is committed: the tre
 
 At the end of a run, the terminal shows each headline metric and its change since the last run of the same set on the scoreboard. Implement and Review runs are never compared with each other. Commit the new row with the change it measured.
 
-The row is written once every case has finished. A run that crashes partway writes no row. So does a run that finds `scoreboard.csv` with columns other than the current ones: the harness refuses to append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case.
+The row is written once every case has finished. A run that crashes partway writes no row. A `scoreboard.csv` with columns other than the current ones, or a cell that isn't a number where one belongs, stops the run before any case starts: the harness won't append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case. Tokens are every token the stage's sessions used, cache reads and writes included; the record's `split` breaks them down, and dollars weigh them by price.
 
 ### Every case
 

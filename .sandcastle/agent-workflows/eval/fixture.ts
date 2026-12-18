@@ -18,6 +18,9 @@ export const baseTest = (): string => git("show", `${FIX}^:tests/test_restaurant
 /** The fix itself, minus its test: the reference solution. */
 export const fixPatch = (): string => git("diff", `${FIX}^`, FIX, "--", "restaurants.yaml");
 
+/** What the tests stamp their runs with: the fakes run on no model. */
+export const FAKE_MODELS = { stage: "fake-stage", judge: "fake-judge" };
+
 export const CHECKLIST = [
   "Joo Ok is an Offline Restaurant, not a Resy one.",
   "Joo Ok's entry gives a way to book it.",

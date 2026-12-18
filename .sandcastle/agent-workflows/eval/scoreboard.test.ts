@@ -4,7 +4,7 @@ import * as os from "node:os";
 import * as path from "node:path";
 import { describe, test } from "node:test";
 import { fakeAgent, ioDirFromPrompt } from "./fake-agent";
-import { CHECKLIST, makeImplementEvals, REPO } from "./fixture";
+import { CHECKLIST, FAKE_MODELS, makeImplementEvals, REPO } from "./fixture";
 import { proc } from "./proc";
 import { runImplementSet } from "./run";
 import { COLUMNS, parseCsv, readScoreboard, recordRun, type ScoreRow } from "./scoreboard";
@@ -47,6 +47,7 @@ describe("eval scoreboard", () => {
         judge: fakeAgent(judgeSaysYes, { name: "fake-judge" }),
         log: (line) => lines.push(line),
         projectsDir: path.join(evalsDir, "claude-projects"),
+        models: FAKE_MODELS,
       });
       return lines.join("\n");
     };
@@ -106,6 +107,37 @@ describe("eval scoreboard", () => {
     const file = tmpFile();
     fs.writeFileSync(file, "date,set\n2026-01-01,implement\n");
     assert.throws(() => recordRun(file, row("implement", {})), /header is not the scoreboard's columns/);
+  });
+
+  test("a corrupt number on the scoreboard is refused when it is read", () => {
+    const file = tmpFile();
+    recordRun(file, row("implement", { strictPass: 1 }));
+    fs.writeFileSync(file, fs.readFileSync(file, "utf8").replace(",1,", ",oops,"));
+    assert.throws(() => readScoreboard(file), /strictPass is not a number/);
+  });
+
+  test("a scoreboard the run can't append to stops it before any case runs", async () => {
+    const evalsDir = makeImplementEvals({ "joo-ok-offline": {} });
+    fs.writeFileSync(path.join(evalsDir, "scoreboard.csv"), "date,set\n");
+    let ran = false;
+    await assert.rejects(
+      runImplementSet({
+        sourceRepo: REPO,
+        evalsDir,
+        runsDir: path.join(evalsDir, "runs"),
+        agent: fakeAgent(() => {
+          ran = true;
+          return "true";
+        }),
+        judge: fakeAgent(judgeSaysYes, { name: "fake-judge" }),
+        log: () => {},
+        projectsDir: path.join(evalsDir, "claude-projects"),
+        models: FAKE_MODELS,
+      }),
+      /header is not the scoreboard's columns/
+    );
+    assert.equal(ran, false);
+    assert.equal(fs.existsSync(path.join(evalsDir, "runs")), false, "no run folder either");
   });
 
   test("the run folders are gitignored; the scoreboard is not", () => {
