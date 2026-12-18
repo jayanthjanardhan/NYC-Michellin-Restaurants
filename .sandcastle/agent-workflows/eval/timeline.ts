@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
 import { z } from "zod/v4";
+import { readJsonFile } from "./json-file";
 import { totalTokens } from "./prices";
 import { assistantSchema, startsPrompt, tokensOf, userSchema } from "./trace";
 
@@ -294,14 +295,10 @@ const readMeta = (
 ): { readonly toolUseId?: string; readonly description?: string } | { readonly problem: string } => {
   const name = path.basename(file);
   if (!fs.existsSync(file)) return { problem: `no ${name}` };
-  let json: unknown;
   try {
-    json = JSON.parse(fs.readFileSync(file, "utf8"));
+    const meta = readJsonFile(file, metaSchema, { name });
+    return meta.toolUseId === undefined ? { problem: `${name} names no toolUseId` } : meta;
   } catch (error) {
-    return { problem: `${name} is not JSON: ${error instanceof Error ? error.message : String(error)}` };
+    return { problem: error instanceof Error ? error.message : String(error) };
   }
-  const meta = metaSchema.safeParse(json);
-  if (!meta.success) return { problem: `${name}: ${z.prettifyError(meta.error)}` };
-  if (meta.data.toolUseId === undefined) return { problem: `${name} names no toolUseId` };
-  return meta.data;
 };
