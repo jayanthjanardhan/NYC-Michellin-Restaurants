@@ -11,3 +11,4 @@ A Check skips the rest of a restaurant's Reads after 3 of them fail in a row, an
 ## Consequences
 
 - A restaurant whose first 3 dates fail every Check (and only those) never has its other dates read. That is an unlikely pattern, and its Reads show in the Read log.
+- Since the request budget (ADR 0007) a Check reads restaurants least recently read first, counting failed Reads as reads. A broken restaurant goes to the back after each try, so broken restaurants can't gather at the front and stop every Check. The restaurants a stopped Check never reached are not logged as failed: like those the budget left out, they wait for the next Check, which reads them first.

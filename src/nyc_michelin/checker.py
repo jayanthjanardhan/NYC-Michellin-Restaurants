@@ -127,8 +127,8 @@ def run_check(
     checked = [r for r in restaurants if r.is_checked]
     read: list[_RestaurantRead] = []
     for restaurant in _least_recently_read_first(db, checked):
-        if session.remaining < WHOLE_RESTAURANT_REQUESTS:
-            break
+        if session.blocked or session.remaining < WHOLE_RESTAURANT_REQUESTS:
+            break  # a restaurant not reached waits, as for the budget; it isn't logged as failing
         read.append(_read_near_dates(db, restaurant, session, clock, check_at))
     for reading in read:
         if reading.later_due:
@@ -153,12 +153,14 @@ def run_check(
 
 
 def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
-    """Never-read restaurants first, then by their last good calendar Read, oldest first.
+    """Never-read restaurants first, then by their last calendar Read, failed or not, oldest first.
 
-    So a restaurant the budget left out of one Check is first in the next.
+    So a restaurant the budget (or a block) left out of one Check is first in the
+    next, and a broken one goes to the back after each try instead of staying in
+    front and stopping every Check (ADR 0006).
     """
     never = datetime.min.replace(tzinfo=UTC)  # sorts before any real Read
-    last_read = {r.short_name: _last_good_calendar_read(db, r.short_name) or never for r in restaurants}
+    last_read = {r.short_name: _last_calendar_read(db, r.short_name) or never for r in restaurants}
     return sorted(restaurants, key=lambda r: last_read[r.short_name])
 
 
@@ -296,7 +298,7 @@ def _read_later_dates(
         for day in sorted(calendar.available):
             if not reading.is_later(day):
                 continue
-            if resy.remaining <= 0:
+            if resy.blocked or resy.remaining <= 0:
                 reading.later_reads_ok = False
                 return
             _read_times(db, reading, resy, clock, check_at, day, party_size)
@@ -488,9 +490,9 @@ def _later_times_offset(short_name: str) -> timedelta:
     return timedelta(seconds=zlib.crc32(short_name.encode()) % int(LATER_TIMES_EVERY.total_seconds()))
 
 
-def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
+def _last_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
     found = db.execute(
-        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
+        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar'",
         (short_name,),
     ).fetchone()[0]
     return from_db(found) if found else None
