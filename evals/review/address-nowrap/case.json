@@ -1,0 +1,22 @@
+{
+  "id": "address-nowrap",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "7a1bac4dd134",
+  "smoke": false,
+  "sources": [
+    "PR #47 as merged, with 4ea9066 and a01ced0 undone",
+    "4ea9066",
+    "a01ced0"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/templates/board.html",
+      "line": 23,
+      "category": "logic",
+      "severity": "low",
+      "description": "white-space: nowrap makes the Address column as wide as the longest address, pushing the 14 day columns right and off a laptop screen. Let addresses wrap within a set width."
+    }
+  ]
+}

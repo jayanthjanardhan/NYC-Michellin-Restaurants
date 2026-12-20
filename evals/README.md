@@ -112,6 +112,8 @@ One folder per case, `evals/review/<id>/`:
 | `ticket.md` | The PR's ticket or spec, as the review would read it. |
 | `pr.patch` | The PR's diff, applied with `git apply` at the base commit. |
 
+[`review-inventory.md`](review-inventory.md) lists every Review case, with its defects and where it came from. A case's defect is planted or undone in the PR's code only; any test that would catch it is taken out of the patch too, so the defect isn't given away by a failing test.
+
 ## Testing the harness
 
 `npm run eval:test` tests the harness itself, end to end, with scripted fakes for the agent and the judge. It needs uv's cache to hold the app's dependencies, because grading runs offline.

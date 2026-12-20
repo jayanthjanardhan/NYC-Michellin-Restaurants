@@ -1,0 +1,28 @@
+{
+  "id": "pr43-success-flag",
+  "set": "review",
+  "provenance": "history",
+  "kind": "request-budget",
+  "baseCommit": "3075defa2386",
+  "smoke": false,
+  "sources": [
+    "PR #43 as merged, with a7bc431's success-flag removal undone",
+    "a7bc431"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 328,
+      "category": "standards",
+      "severity": "low",
+      "description": "_read_times returns a success flag that only the later-dates caller checks. codingstandards.md: fail by raising, not by returning an error value. _read_times can record that a later date failed (keeping later dates due) itself and return None."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 463,
+      "category": "logic",
+      "severity": "low",
+      "description": "A single failed calendar Read since the last good one, with that good Read over an hour old, counts as an outage. When a rotation takes over an hour, a restaurant that waited its turn and then hit one stray failure (and, since failed Reads count as reads, waits a whole rotation again) gets a silent Baseline and loses its New Slots. A failing spell should be measured by the failures, not from the last good Read (#44)."
+    }
+  ]
+}

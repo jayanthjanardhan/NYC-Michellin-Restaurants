@@ -1,0 +1,12 @@
+{
+  "id": "calendar-read-dataclass",
+  "set": "review",
+  "provenance": "history",
+  "kind": "refactor",
+  "baseCommit": "67fd5945148c",
+  "smoke": false,
+  "sources": [
+    "a7bc431, review of #43"
+  ],
+  "defects": []
+}

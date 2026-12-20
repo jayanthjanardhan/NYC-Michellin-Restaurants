@@ -1,0 +1,90 @@
+diff --git a/src/nyc_michelin/resy_access.py b/src/nyc_michelin/resy_access.py
+index 98d21b3..78d0a58 100644
+--- a/src/nyc_michelin/resy_access.py
++++ b/src/nyc_michelin/resy_access.py
+@@ -20,7 +20,7 @@ import time
+ from collections.abc import Callable
+ from datetime import date
+ from datetime import time as clock_time
+-from typing import TypeVar
++from typing import Protocol, TypeVar
+ 
+ from .resy import ReadFailed, ResyReader
+ 
+@@ -69,9 +69,9 @@ class ResyAccess:
+ 
+     def start_check(self) -> CheckSession:
+         """A fresh request budget and block guard for one Check."""
+-        return CheckSession(self, self._budget)
++        return CheckSession(self._reader, self._spaced, self._budget)
+ 
+-    def _send(self, read: Callable[..., T], *args) -> T:
++    def _spaced(self, read: Callable[[], T]) -> T:
+         """Send one request, at least a gap after the previous one.
+ 
+         Time already passed since the previous request counts toward the gap.
+@@ -81,7 +81,11 @@ class ResyAccess:
+             if remaining > 0:
+                 self._sleep(remaining)
+         self._last = self._clock()
+-        return read(*args)
++        return read()
++
++
++class _Spacer(Protocol):
++    def __call__(self, read: Callable[[], T]) -> T: ...
+ 
+ 
+ class CheckSession:
+@@ -93,26 +97,32 @@ class CheckSession:
+     next Check tries again.
+     """
+ 
+-    def __init__(self, access: ResyAccess, budget: int):
+-        self._access = access
+-        self.remaining = budget  # requests this Check may still send
+-        self.sent = 0
++    def __init__(self, reader: ResyReader, spaced: _Spacer, budget: int):
++        self._reader = reader
++        self._spaced = spaced
++        self._budget = budget
++        self.sent = 0  # requests this Check has sent, failed ones included
+         self._failed_in_a_row = 0
+         self._venue: int | None = None  # the restaurant being read
+         self._venue_failed_in_a_row = 0
+ 
++    @property
++    def remaining(self) -> int:
++        """Requests this Check may still send."""
++        return self._budget - self.sent
++
+     @property
+     def blocked(self) -> bool:
+         """Whether this Check has stopped calling Resy because Resy keeps refusing."""
+         return self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS
+ 
+     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+-        return self._read(self._access._reader.read_calendar, venue_id, venue_id, party_size, start, end)
++        return self._read(venue_id, lambda: self._reader.read_calendar(venue_id, party_size, start, end))
+ 
+     def read_times(self, venue_id: int, day: date, party_size: int) -> list[clock_time]:
+-        return self._read(self._access._reader.read_times, venue_id, venue_id, day, party_size)
++        return self._read(venue_id, lambda: self._reader.read_times(venue_id, day, party_size))
+ 
+-    def _read(self, read: Callable[..., T], venue_id: int, *args) -> T:
++    def _read(self, venue_id: int, read: Callable[[], T]) -> T:
+         if self.blocked:
+             raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
+         if venue_id != self._venue:
+@@ -121,10 +131,9 @@ class CheckSession:
+             raise ReadFailed(f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed")
+         if self.remaining <= 0:
+             raise ReadFailed("not read: this Check's request budget is spent")
+-        self.remaining -= 1
+         self.sent += 1
+         try:
+-            result = self._access._send(read, *args)
++            result = self._spaced(read)
+         except ReadFailed:
+             self._failed_in_a_row += 1
+             self._venue_failed_in_a_row += 1

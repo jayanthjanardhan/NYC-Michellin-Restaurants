@@ -1,0 +1,1311 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index 7097323..d771fa1 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -17,7 +17,7 @@ _Avoid_: Untracked restaurant, phone-only
+ ### Checking
+ 
+ **Check**:
+-One scheduled pass over every **Tracked Restaurant** that is not an **Offline Restaurant**, every 5 minutes; it produces at most one **Alert**.
++One scheduled pass, every 5 minutes, over as many **Tracked Restaurants** (not **Offline Restaurants**) as its budget of Resy requests allows, least recently read first; it produces at most one **Alert**.
+ _Avoid_: Run, poll, sweep, scan
+ 
+ **Read**:
+@@ -43,7 +43,7 @@ An **Open Slot** that exists now but did not at the previous successful **Read**
+ _Avoid_: Drop, reopening, new availability
+ 
+ **Baseline**:
+-A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed or missed **Reads**; it is recorded without comparison, so it produces no **New Slots**.
++A **Tracked Restaurant**'s first successful **Read**, or its first successful **Read** after more than an hour of failed **Reads** or of the tracker not running (waiting for a **Check**'s request budget doesn't count); it is recorded without comparison, so it produces no **New Slots**.
+ _Avoid_: Initial sync, reset
+ 
+ ### Alerts
+diff --git a/SPEC.md b/SPEC.md
+index 81faeda..35e719d 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -1,6 +1,6 @@
+ # NYC Michelin Availability Tracker: v1 Spec
+ 
+-Status: **draft**, 2026-12-11. Section 7 lists the decisions still open; v1 is build-ready once those are settled.
++Status: **built**, 2026-12-17. v1 is on `main` and runs on the owner's MacBook (§5). Section 7 records each decision; later changes are in [docs/adr/](docs/adr/).
+ Vocabulary follows [GLOSSARY.md](GLOSSARY.md). Detailed findings are in [docs/research/](docs/research/).
+ 
+ ## 1. Goal
+@@ -9,7 +9,7 @@ A personal tool for one user (the repo owner) that:
+ 
+ 1. Tracks every **Open Slot** for party sizes **2 and 3** at every **Tracked Restaurant** across the 90-day **Tracking Window**.
+ 2. Shows them all on a simple, read-only web page.
+-3. Shows an **Alert** on that page within about **10 minutes** when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
++3. Shows an **Alert** on that page usually within about **25 minutes**, at worst about an hour, when a **New Slot** appears inside the **Alert Window** (today plus the next 13 days) during **Preferred Seating**. Alerts are page-only: the user checks the page; nothing is sent.
+ 
+ The tool only tracks. The user books every reservation themselves through the links it provides.
+ 
+@@ -26,7 +26,7 @@ The tool only tracks. The user books every reservation themselves through the li
+ | Preferred Seating | 5–8 pm every day, plus 12 noon–3 pm on Saturday and Sunday. Friday counts as a weekday. Applies to Alerts only. |
+ | Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
+ | Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
+-| Alert latency | A New Slot appears in the Alert list within about 10 minutes. Seeing it is up to the user. |
++| Alert latency | A New Slot usually appears in the Alert list within about 25 minutes, at worst about an hour: each restaurant is read every 15–25 minutes when it has a few open dates, and about hourly when every near date is open at every restaurant (only 3 fit in a Check), within a budget of 100 Resy requests per Check (§7.3, [ADR 0007](docs/adr/0007-a-request-budget-per-check.md)). Seeing it is up to the user. |
+ | Web page | Read-only "Board": new-Alert cards on top, then a restaurant × day grid of every current Open Slot with booking links per time. Layout in §7.4. |
+ | Offline Restaurants | Shown on the web page with their booking link or phone number, but not checked. |
+ | Booking | Not automated. Links only. |
+@@ -37,18 +37,16 @@ The tool only tracks. The user books every reservation themselves through the li
+ 
+ Source: [docs/research/nyc-starred-restaurant-platforms.md](docs/research/nyc-starred-restaurant-platforms.md) (full table with booking URLs, sources and confidence).
+ 
+-- **Edition:** MICHELIN Guide New York 2025. **The 2026 stars are announced on 14 Dec 2026**; re-check the list right after and diff it.
+-- **69 Tracked Restaurants:** 5 three-star, 14 two-star, 50 one-star.
++- **Edition:** MICHELIN Guide New York 2026 (stars announced 14 Dec 2026; [#36](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/36)). The list itself is `restaurants.yaml`.
++- **71 Tracked Restaurants:** 5 three-star, 15 two-star, 51 one-star.
+ 
+ | Platform | Restaurants | Status in v1 |
+ |---|---|---|
+-| Resy | 30 | Checked (subject to decision 7.1) |
+-| Tock | 16 | Checked or Offline (decision 7.1) |
+-| OpenTable | 16 | Checked or Offline (decision 7.1) |
+-| SevenRooms | 6 (Sushi Noz, Noz 17, Meju, Semma, YingTao, Rezdôra) | Offline Restaurant |
+-| Unknown | 1 (Oxomoco) | Offline Restaurant until verified |
+-
+-Before building, verify by hand in a browser the 10 low-confidence rows and the 7 missing Resy venue links flagged in the research file.
++| Resy | 36 | Checked |
++| Tock | 15 | Offline Restaurant (decision 7.1) |
++| OpenTable | 14 | Offline Restaurant (decision 7.1) |
++| SevenRooms | 4 (Sushi Noz, Noz 17, Semma, Rezdôra) | Offline Restaurant |
++| Unknown | 2 (Joo Ok, Or'esh) | Offline Restaurant. Joo Ok books on Resy; it is checked once its venue id is found. |
+ 
+ ## 4. Reading availability, per platform
+ 
+@@ -103,7 +101,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 1. **Same slot** = restaurant + date + seating time + party size (+ Tock experience, if Tock is tracked).
+ 2. **Baseline:** a restaurant's first successful read (first check ever, or newly added to the list) is recorded with no Alert.
+ 3. **Failed reads are unknown, never empty.** A failed read (whole restaurant, or one Resy date's times) never overwrites the last good state and never counts as a slot being gone.
+-4. **Re-baseline after an outage:** if a restaurant's scheduled reads failed or did not run for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, and reads that are old only because of their normal schedule, are compared normally.
++4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, and a restaurant that only waited its turn for the request budget (§7.3), however long, are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
+ 5. **Reappearing slots:** a slot that comes back after being gone (across successful reads) for less than 1 hour never alerts, whatever its history. Gone 1 hour or more, it alerts again.
+ 6. **No confirmation:** a New Slot alerts on the first check that sees it.
+ 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
+@@ -114,7 +112,13 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
+ 
+ **7.3 Checking schedule.**
+-*Recommendation (if Resy only):* every 5 minutes, re-read all 90 days via the calendar call, plus times for available dates inside the Alert Window; times for dates beyond the Alert Window every 60 minutes. Space requests 1–2 s apart. That is about 60–100 requests per check, well inside the 10-minute target.
++*Decided* ([#34](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/34), [#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)): a Check every 5 minutes, sending **at most 100 requests to Resy**, spaced 1–2 s apart ([ADR 0007](docs/adr/0007-a-request-budget-per-check.md)).
++
++1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
++2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
++3. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
++
++The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342 requests in 33 minutes, and Resy blocked the home IP (#40).
+ 
+ **7.4 Web page layout.** *Decided: the "Board" layout* ([#17](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/17); prototype variant B on branch [`prototype/availability-page`](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/blob/prototype/availability-page/prototypes/availability-page/index.html)). One page, top to bottom:
+ 
+@@ -124,7 +128,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day. It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with how to book it (link or phone).
+ 
+-The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has about 30 checked rows and 39 offline rows.
++The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
+ 
+ **7.5 Access to the web page.**
+ *Decided:* the page is served on the MacBook itself at `127.0.0.1` only, so it is not reachable from any network and needs no password. (While the tracker ran on the Droplet, the page was reachable only over **Tailscale**.)
+@@ -142,9 +146,9 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
+ 
+ 1. **Appearances:** one row per Appearance: restaurant, date, seating time, party size, first seen, last seen, gone at (empty while open). A slot that closes and reopens gets a new row. Current Open Slots = Appearances not yet gone.
+ 2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, back within 1 hour of its last Appearance).
+-3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, §7.3) the page may notice a slot is gone up to an hour late; Alerts are unaffected.
++3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, or less often when a Check's budget is spent, §7.3) the page may notice a slot is gone an hour or more late; Alerts are unaffected.
+ 4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
+-5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed or missed Reads (§7.2 rule 4), and the last successful check times.
++5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed Reads or of the tracker not running (§7.2 rule 4), and the last successful check times.
+ 6. **Retention:** Appearances and Alerts for 1 year; the Read log for 15 days. No raw platform responses are stored.
+ 7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
+ 8. **No backups in v1.** If the database is lost, the checker restarts from a fresh Baseline.
+diff --git a/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md b/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
+index 12fbedd..08d8418 100644
+--- a/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
++++ b/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
+@@ -11,3 +11,4 @@ A Check skips the rest of a restaurant's Reads after 3 of them fail in a row, an
+ ## Consequences
+ 
+ - A restaurant whose first 3 dates fail every Check (and only those) never has its other dates read. That is an unlikely pattern, and its Reads show in the Read log.
++- Since the request budget (ADR 0007) a Check reads restaurants least recently read first, counting failed Reads as reads. A broken restaurant goes to the back after each try, so broken restaurants can't gather at the front and stop every Check. The restaurants a stopped Check never reached are not logged as failed: like those the budget left out, they wait for the next Check, which reads them first.
+diff --git a/docs/adr/0007-a-request-budget-per-check.md b/docs/adr/0007-a-request-budget-per-check.md
+new file mode 100644
+index 0000000..b25956b
+--- /dev/null
++++ b/docs/adr/0007-a-request-budget-per-check.md
+@@ -0,0 +1,23 @@
++# A request budget per Check, read whole restaurants least recently read first
++
++A Check sends at most 100 requests to Resy (`REQUESTS_PER_CHECK`). It reads whole restaurants, its calendars and the times of its next 15 days, least recently read first, and starts one only while the worst case for it (32 requests) still fits. Whatever is left goes to the hourly reads of later dates. A restaurant the budget leaves out waits for the next Check, and nothing about it changes, as with a failed Read. The tracker's first real Check from the MacBook was a Baseline of all 36 Resy restaurants: 1,342 requests in 33 minutes, which got the home IP blocked ([#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)). Even a normal Check sent 300 to 350, one every 1.5 s with no break. Now a Check is a burst of at most 100 requests, about 2.5 minutes, then a pause until the next one.
++
++The budget, the 1-2 s spacing and the block guard (ADR 0006) all live in one module, `resy_access.py`. The Checker can reach Resy only through it, so no caller can forget to wrap a reader.
++
++## Why whole restaurants
++
++A Baseline cut short would be worse than none. If a Check read a restaurant's calendar but not all its near dates' times, its next Check would no longer be a Baseline, and the dates it missed would alert as New Slots (SPEC §7.2 rule 7). Reading a restaurant whole or not at all keeps the budget from doing that without a new column to mark a Baseline as unfinished, so the database stays as it is. A failed Read can still leave a Baseline short, as before this ADR: if a near date's times Read fails (a stray error, the block guard), its slots are first seen on a later, normal Read and can alert. Later dates can be cut short: they're outside the Alert Window, so their slots never alert, and an unread later date keeps its slots as last read.
++
++## Consequences
++
++- **Alerts are slower.** With about 36 restaurants and a few available dates each, a Check reads 5 to 10 restaurants, so each is read every 15 to 25 minutes, not every 5. A New Slot can take up to about 25 minutes to alert, not 10. At worst, when every near date is open at every restaurant, only 3 fit in a Check and each is read about hourly. That was the trade the owner chose ([#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
++- **A Baseline is spread out.** After the MacBook sleeps for more than an hour, every restaurant is re-baselined over the next few Checks, never in one burst, and none of them alerts. A slot that opens after the MacBook wakes but before its restaurant's turn is part of that Baseline, so it doesn't alert either: up to about an hour of openings after waking go unalerted.
++- **Waiting for the budget is not an outage.** A restaurant unread for more than an hour used to be re-baselined (SPEC §7.2 rule 4), which silently drops its Alerts. With every near date open, a full rotation takes over an hour (the review of #43 lost 13 of 37 Alerts that way). So rule 4 now counts only an hour of the tracker not running, or of the restaurant's own Reads failing; a restaurant that waited its turn compares normally and its Alert is late, not lost ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)). Each Check logs "Check read N of M restaurants with K Resy requests"; if N stays small and Alerts feel slow, raise the budget.
++- **Later dates are read less often than hourly** when the budget is tight: they get only what the near dates leave.
++
++## Considered Options
++
++- **Cap the requests and cut a restaurant off partway.** Rejected: the dates left unread alert on the next Check (rule 7), unless a "Baseline pending" marker is stored, which changes the database on the Mac (a one-way door).
++- **Space a Baseline's requests more widely.** Rejected: it spreads the same 1,300 requests over longer, and the block came from the volume.
++- **Re-read only what has gone stale after sleep.** Rejected for now: the re-baseline after an hour (rule 4) is what stops a night's openings alerting in the morning, and the budget already keeps that Baseline small.
++- **A time budget as well as a request budget.** Not needed: 100 requests at 1-2 s apart is at most about 3.5 minutes.
+diff --git a/docs/running-on-the-mac.md b/docs/running-on-the-mac.md
+index e793b76..16f625e 100644
+--- a/docs/running-on-the-mac.md
++++ b/docs/running-on-the-mac.md
+@@ -22,12 +22,12 @@ launchctl kickstart -k gui/$(id -u)/com.nyc-michelin.tracker  # restart
+ 
+ ## Redeploy after a change
+ 
+-Push the change to the branch the Mac runs (`integration/v1-tracker`, or `main` once merged), then from the repo:
++Merge the change to `main`, then from the repo:
+ 
+ ```bash
+ A=~/Library/Application\ Support/nyc-michelin
+ git fetch origin
+-git archive origin/integration/v1-tracker | tar -x -C "$A/app"
++git archive origin/main | tar -x -C "$A/app"
+ (cd "$A/app" && uv sync --no-dev)
+ launchctl kickstart -k gui/$(id -u)/com.nyc-michelin.tracker
+ ```
+@@ -39,7 +39,7 @@ Editing `restaurants.yaml` also needs this: the list is loaded at start-up. A re
+ ```bash
+ A=~/Library/Application\ Support/nyc-michelin
+ mkdir -p "$A/app" ~/Library/Logs ~/Library/LaunchAgents
+-git archive origin/integration/v1-tracker | tar -x -C "$A/app"
++git archive origin/main | tar -x -C "$A/app"
+ (cd "$A/app" && uv sync --no-dev)
+ ```
+ 
+diff --git a/src/nyc_michelin/__main__.py b/src/nyc_michelin/__main__.py
+index 74ff978..511f607 100644
+--- a/src/nyc_michelin/__main__.py
++++ b/src/nyc_michelin/__main__.py
+@@ -16,19 +16,20 @@ from collections.abc import Callable
+ from flask import Flask
+ 
+ from .restaurants import RestaurantListError, load_restaurants
+-from .resy import HttpResyReader, ResyReader
+-from .schedule import SpacedReader, start_scheduler
++from .resy import HttpResyReader
++from .resy_access import ResyAccess
++from .schedule import start_scheduler
+ from .web import create_app, ny_now
+ 
+ 
+ def main(
+     argv: list[str] | None = None,
+     *,
+-    reader: ResyReader | None = None,
++    resy: ResyAccess | None = None,
+     serve: Callable[[Flask, threading.Event], None] | None = None,
+ ) -> None:
+-    """`reader` and `serve` are for tests: by default the real Resy reader (spaced
+-    1-2 s apart) and Flask's threaded server."""
++    """`resy` and `serve` are for tests: by default the real Resy reader behind
++    `ResyAccess` (spaced, budgeted, block-guarded) and Flask's threaded server."""
+     parser = argparse.ArgumentParser(prog="nyc_michelin")
+     parser.add_argument("--restaurants", default="restaurants.yaml")
+     parser.add_argument("--db", default="tracker.sqlite3")
+@@ -45,7 +46,7 @@ def main(
+     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+     stop = threading.Event()
+     checker = start_scheduler(
+-        args.db, restaurants, reader or SpacedReader(HttpResyReader()), clock=ny_now, stop=stop
++        args.db, restaurants, resy or ResyAccess(HttpResyReader()), clock=ny_now, stop=stop
+     )
+     app = create_app(args.db, restaurants)
+     try:
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 3605df1..da3d6d9 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -10,11 +10,15 @@ Implemented so far: a restaurant's first successful Read is a silent Baseline
+ (#28). `decide_alert` suppresses slots outside the Alert Window or Preferred
+ Seating, or starting within 1 hour (#29). An Appearance ends at the first
+ successful Read that no longer shows it, failed Reads change nothing, and a
+-slot back within 1 hour doesn't alert (#30). A restaurant whose Reads failed
+-or didn't run for more than an hour is re-baselined (#31). Restaurants off the
++slot back within 1 hour doesn't alert (#30). A restaurant whose Reads kept failing
++for more than an hour, or after the tracker stopped for more than an hour, is
++re-baselined (#31, #40). Restaurants off the
+ list have their open Appearances ended, and history past its retention is
+ deleted at the end of every Check (#35). Each Check reads the calendars and
+-the Alert Window's times; times beyond the Alert Window are read hourly (#34).
++the Alert Window's times; times beyond the Alert Window are read hourly (#34). A Check sends at most a set number of
++requests: it reads whole restaurants, least recently read first, while the
++worst case for one fits in what is left, then spends the rest on later dates
++(#40, ADR 0007).
+ """
+ 
+ from __future__ import annotations
+@@ -23,11 +27,12 @@ import logging
+ import sqlite3
+ import zlib
+ from collections.abc import Callable, Collection
+-from dataclasses import dataclass
+-from datetime import date, datetime, time, timedelta
++from dataclasses import dataclass, field
++from datetime import UTC, date, datetime, time, timedelta
+ 
+ from .restaurants import Restaurant
+-from .resy import ReadFailed, ResyReader
++from .resy import ReadFailed
++from .resy_access import CheckSession, ResyAccess
+ from .store import from_db, to_db
+ from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
+ 
+@@ -48,9 +53,9 @@ REAPPEAR_QUIET = timedelta(minutes=60)
+ # A New Slot alerts only if it starts at least this long after the Check.
+ MIN_LEAD_TIME = timedelta(hours=1)
+ 
+-# A restaurant whose Reads failed or didn't run for more than this gets a
+-# silent Baseline on its next good Read; exactly this long compares normally
+-# (SPEC §7.2 rule 4).
++# A restaurant whose own Reads kept failing, or the tracker stopped, for more
++# than this gets a silent Baseline on its next good Read; exactly this long
++# compares normally, and so does any wait for the request budget (SPEC §7.2 rule 4).
+ OUTAGE_REBASELINE = timedelta(minutes=60)
+ 
+ # Times for available dates beyond the Alert Window are read this often
+@@ -61,17 +66,12 @@ LATER_TIMES_EVERY = timedelta(minutes=60)
+ # at the next midnight, so its slots are already seen when it does (SPEC §7.2
+ # rule 7) instead of being read for the first time after midnight and alerting.
+ TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
+-# After this many failed Reads in a row at one restaurant, the rest of that
+-# restaurant's Reads this Check are skipped: it is broken or Resy is blocking,
+-# and either way more requests to it won't help. So one restaurant gives at most
+-# this many failures in a row, and a block that starts partway through one
+-# can't send it all its remaining dates' requests.
+-SKIP_RESTAURANT_AFTER_FAILED_READS = 3
+-# After this many failed Reads in a row, a Check makes no more requests: Resy
+-# is refusing (blocked), and more requests dig the block deeper. Being more than
+-# SKIP_RESTAURANT_AFTER_FAILED_READS, the run always spans 2+ restaurants, so
+-# one broken restaurant (plus a stray failure) never stops the restaurants after it.
+-BLOCK_AFTER_FAILED_READS = 6
++# The most requests reading one restaurant's near dates can take: both
++# calendars, then the times of every date read every Check, for both party
++# sizes. A Check starts a restaurant only while this much budget is left, so a
++# restaurant is never part-read: a Baseline cut short would let the dates it
++# missed alert on the next Check (SPEC §7.2 rule 7).
++WHOLE_RESTAURANT_REQUESTS = len(PARTY_SIZES) * (1 + TIMES_EVERY_CHECK_DAYS)
+ 
+ log = logging.getLogger(__name__)
+ 
+@@ -111,70 +111,58 @@ def decide_alert(
+ def run_check(
+     db: sqlite3.Connection,
+     restaurants: list[Restaurant],
+-    reader: ResyReader,
++    resy: ResyAccess,
+     clock: Callable[[], datetime],
+ ) -> None:
+     """Run one Check. `clock` gives the time as the Check goes: a Check can run
+     long, so each Read is logged, and each slot judged, at the time it happened.
++
++    The Check reads in two passes within its request budget. First whole
++    restaurants (calendars and the near dates' times), least recently read
++    first, while the worst case for one still fits. Then, with what is left,
++    the later dates of the restaurants it read whose hourly read is due. A
++    restaurant not read waits for the next Check; nothing about it changes.
+     """
+-    check_at = clock()  # tells this Check's Reads apart in the Read log
+-    reader = _BlockGuard(reader)
++    session = resy.start_check()
++    check = _CheckReads(db, session, clock, check_at=clock())
++    checked = [r for r in restaurants if r.is_checked]
++    read: list[_RestaurantReads] = []
++    for restaurant in _least_recently_read_first(db, checked):
++        if session.remaining < WHOLE_RESTAURANT_REQUESTS:
++            break  # a restaurant not reached waits, as for the budget; it isn't logged as failing
++        read.append(_read_near_dates(check, restaurant))
++    for reading in read:
++        if reading.later_due:
++            _read_later_dates(check, reading)
++
+     alerted: list[tuple[int, datetime]] = []  # new Appearances that alert in this Check, and when seen
+-    for restaurant in restaurants:
+-        if restaurant.is_checked:
+-            alerted += _check_restaurant(db, restaurant, reader, clock, check_at)
++    for reading in read:
++        alerted += _record(db, reading, clock)
+     now = clock()
++    names_read = {reading.restaurant.short_name for reading in read}
++    for restaurant in checked:
++        if restaurant.short_name not in names_read:
++            _end_past(db, restaurant.short_name, (), now)
+     if alerted:
+         # The Alert is as of its last New Slot's Read.
+         _write_alert(db, max(seen_at for _, seen_at in alerted), [id for id, _ in alerted])
+     _end_removed(db, restaurants, now)
+     apply_retention(db, now)
++    log.info(
++        "Check read %d of %d restaurants with %d Resy requests", len(read), len(checked), session.sent
++    )
+ 
+ 
+-class _BlockGuard:
+-    """One Check's Resy reader, which stops calling Resy once Resy keeps refusing.
++def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
++    """Never-read restaurants first, then by their last calendar Read, failed or not, oldest first.
+ 
+-    Resy's bot protection answers every request with an error once it blocks an
+-    address (seen live on 2026-12-15: empty HTTP 500s), and more requests only
+-    dig the block deeper. After SKIP_RESTAURANT_AFTER_FAILED_READS failed Reads
+-    in a row at one restaurant, its other Reads fail at once without a request;
+-    after BLOCK_AFTER_FAILED_READS in a row, every further Read in this Check does. Failed
+-    Reads change nothing (SPEC §7.2 rule 3), and the next Check tries again.
++    So a restaurant the budget (or a block) left out of one Check is first in the
++    next, and a broken one goes to the back after each try instead of staying in
++    front and stopping every Check (ADR 0006).
+     """
+-
+-    def __init__(self, reader: ResyReader):
+-        self._reader = reader
+-        self._failed_in_a_row = 0
+-        self._venue: int | None = None  # the restaurant being read
+-        self._venue_failed_in_a_row = 0
+-
+-    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+-        return self._read(self._reader.read_calendar, venue_id, venue_id, party_size, start, end)
+-
+-    def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
+-        return self._read(self._reader.read_times, venue_id, venue_id, day, party_size)
+-
+-    def _read(self, read, venue_id: int, *args):
+-        if self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS:
+-            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
+-        if venue_id != self._venue:
+-            self._venue, self._venue_failed_in_a_row = venue_id, 0
+-        if self._venue_failed_in_a_row >= SKIP_RESTAURANT_AFTER_FAILED_READS:
+-            raise ReadFailed(
+-                f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed"
+-            )
+-        try:
+-            result = read(*args)
+-        except ReadFailed:
+-            self._failed_in_a_row += 1
+-            self._venue_failed_in_a_row += 1
+-            if self._failed_in_a_row == BLOCK_AFTER_FAILED_READS:
+-                log.warning("Resy refused %d requests in a row: no more requests this Check",
+-                            BLOCK_AFTER_FAILED_READS)
+-            raise
+-        self._failed_in_a_row = 0
+-        self._venue_failed_in_a_row = 0
+-        return result
++    never = datetime.min.replace(tzinfo=UTC)  # sorts before any real Read
++    last_read = {r.short_name: _last_calendar_read(db, r.short_name) or never for r in restaurants}
++    return sorted(restaurants, key=lambda r: last_read[r.short_name])
+ 
+ 
+ def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
+@@ -228,75 +216,144 @@ def _write_alert(db: sqlite3.Connection, now: datetime, appearance_ids: list[int
+     )
+ 
+ 
+-def _check_restaurant(
+-    db: sqlite3.Connection,
+-    restaurant: Restaurant,
+-    reader: ResyReader,
+-    clock: Callable[[], datetime],
+-    check_at: datetime,
+-) -> list[tuple[int, datetime]]:
+-    """Read one restaurant; return its new Appearances that alert: (id, when seen)."""
+-    now = clock()  # when this restaurant's Reads start
+-
+-    def log_read(kind: str, party_size: int, day: date | None, error: Exception | None) -> datetime:
+-        """Log a Read that just finished; return when it did."""
+-        at = clock()
+-        _log_read(db, restaurant, at, check_at, kind, party_size, day, error)
++@dataclass
++class _Calendar:
++    """One party size's successful calendar Read, and which of its dates' times were read."""
++
++    available: set[date]
++    times_read: set[date] = field(default_factory=set)
++
++
++@dataclass(frozen=True)
++class _CheckReads:
++    """What every Read of one Check goes through: Resy, the Read log, and the clock."""
++
++    db: sqlite3.Connection
++    resy: CheckSession
++    clock: Callable[[], datetime]
++    check_at: datetime  # when the Check started: tells its Reads apart in the Read log
++
++    def log(
++        self, restaurant: Restaurant, kind: str, party_size: int, day: date | None, error: ReadFailed | None
++    ) -> datetime:
++        """Log one Read, as of now; return when that was."""
++        at = self.clock()
++        self.db.execute(
++            """INSERT INTO reads (restaurant, at, check_at, kind, party_size, date, ok, error)
++               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
++            (
++                restaurant.short_name,
++                to_db(at),
++                to_db(self.check_at),
++                kind,
++                party_size,
++                day.isoformat() if day else None,
++                0 if error else 1,
++                str(error) if error else None,
++            ),
++        )
+         return at
+ 
+-    is_baseline = _needs_baseline(db, restaurant.short_name, now)
+-    reads_later_times = _later_times_due(db, restaurant.short_name, now)
+-    first, last = tracking_window(now)
+-    seen: dict[Slot, datetime] = {}  # slots this Check's Reads show, and when each was read
+-    # Per party size, what this Check's successful Reads show: dates the
+-    # calendar showed as available, and those of them whose times were read.
+-    calendars: dict[int, tuple[set[date], set[date]]] = {}
+ 
+-    later_reads_ok = reads_later_times  # every later-dates Read this Check succeeded
++@dataclass
++class _RestaurantReads:
++    """What one Check's Reads of one restaurant showed, gathered over both passes."""
++
++    restaurant: Restaurant
++    started: datetime  # when its Reads started
++    is_baseline: bool
++    later_due: bool  # whether this Check reads its times beyond the near dates
++    first: date
++    last: date
++    calendars: dict[int, _Calendar] = field(default_factory=dict)  # per party size, successful Reads only
++    seen: dict[Slot, datetime] = field(default_factory=dict)  # slots the Reads show, and when each was read
++    later_reads_ok: bool = False  # every later-dates Read this Check succeeded
++
++    def is_later(self, day: date) -> bool:
++        return day >= self.first + timedelta(days=TIMES_EVERY_CHECK_DAYS)
++
++    def read_shows(self, day: date, party_size: int) -> bool:
++        """Whether this Check's successful Reads show the slots of that date and party size."""
++        if party_size not in self.calendars or not self.first <= day <= self.last:
++            return False
++        calendar = self.calendars[party_size]
++        return day not in calendar.available or day in calendar.times_read
++
++
++def _read_near_dates(check: _CheckReads, restaurant: Restaurant) -> _RestaurantReads:
++    """Read one restaurant's calendars and the times of its near dates (read every Check)."""
++    now = check.clock()
++    first, last = tracking_window(now)
++    reading = _RestaurantReads(
++        restaurant=restaurant,
++        started=now,
++        is_baseline=_needs_baseline(check.db, restaurant.short_name, now, check.check_at),
++        later_due=_later_times_due(check.db, restaurant.short_name, now),
++        first=first,
++        last=last,
++    )
++    reading.later_reads_ok = reading.later_due
+     for party_size in PARTY_SIZES:
+         try:
+-            available = reader.read_calendar(restaurant.resy_venue_id, party_size, first, last)
++            available = check.resy.read_calendar(restaurant.resy_venue_id, party_size, first, last)
+         except ReadFailed as error:
+-            log_read("calendar", party_size, None, error)
+-            later_reads_ok = False
++            check.log(restaurant, "calendar", party_size, None, error)
++            reading.later_reads_ok = False
+             continue
+-        log_read("calendar", party_size, None, None)
+-        times_read: set[date] = set()
+-        calendars[party_size] = (available, times_read)
+-
++        check.log(restaurant, "calendar", party_size, None, None)
++        reading.calendars[party_size] = _Calendar(available)
+         for day in sorted(available):
+-            is_later = day >= first + timedelta(days=TIMES_EVERY_CHECK_DAYS)
+-            if is_later and not reads_later_times:
+-                continue  # read hourly; its slots stay as last read
+-            try:
+-                times = reader.read_times(restaurant.resy_venue_id, day, party_size)
+-            except ReadFailed as error:
+-                log_read("times", party_size, day, error)
+-                later_reads_ok = later_reads_ok and not is_later
+-                continue
+-            read_at = log_read("times", party_size, day, None)
+-            times_read.add(day)
+-            seen.update({(day, t, party_size): read_at for t in times})
++            if not reading.is_later(day):
++                _read_times(check, reading, day, party_size)
++    return reading
+ 
+-    def read_shows(day: date, party_size: int) -> bool:
+-        """Whether this Check's successful Reads show the slots of that date and party size."""
+-        if party_size not in calendars or not first <= day <= last:
+-            return False
+-        available, times_read = calendars[party_size]
+-        return day not in available or day in times_read
+ 
++def _read_later_dates(check: _CheckReads, reading: _RestaurantReads) -> None:
++    """Read the times of the restaurant's later dates, as far as the budget goes.
++
++    A later date left unread keeps its slots as last read, and the restaurant's
++    later dates stay due, so the next Check reads them again.
++    """
++    for party_size, calendar in sorted(reading.calendars.items()):
++        for day in sorted(calendar.available):
++            if not reading.is_later(day):
++                continue
++            if check.resy.blocked or check.resy.remaining <= 0:
++                reading.later_reads_ok = False
++                return
++            _read_times(check, reading, day, party_size)
++
++
++def _read_times(check: _CheckReads, reading: _RestaurantReads, day: date, party_size: int) -> None:
++    """Read one date's times into `reading`. A failed Read is logged and changes
++    nothing, except that a failed later date keeps the later dates due."""
++    restaurant = reading.restaurant
++    try:
++        times = check.resy.read_times(restaurant.resy_venue_id, day, party_size)
++    except ReadFailed as error:
++        check.log(restaurant, "times", party_size, day, error)
++        if reading.is_later(day):
++            reading.later_reads_ok = False
++        return
++    read_at = check.log(restaurant, "times", party_size, day, None)
++    reading.calendars[party_size].times_read.add(day)
++    reading.seen.update({(day, t, party_size): read_at for t in times})
++
++
++def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[], datetime]) -> list[tuple[int, datetime]]:
++    """Store what a restaurant's Reads showed; return its new Appearances that alert: (id, when seen)."""
++    short_name = reading.restaurant.short_name
+     ended_at = clock()
+-    _end_closed(db, restaurant.short_name, seen.keys(), read_shows, ended_at)
+-    _end_past(db, restaurant.short_name, seen.keys(), ended_at)
+-    if later_reads_ok:  # a failed later-dates Read is retried on the next Check
++    _end_closed(db, short_name, reading.seen.keys(), reading.read_shows, ended_at)
++    _end_past(db, short_name, reading.seen.keys(), ended_at)
++    if reading.later_reads_ok:  # a failed or unread later date is read again on the next Check
+         db.execute(
+             "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
+-            (restaurant.short_name, to_db(now)),
++            (short_name, to_db(reading.started)),
+         )
+-
+     alerted = []
+-    for slot, seen_at in sorted(seen.items()):
+-        new_id = _record_seen(db, restaurant.short_name, slot, seen_at, is_baseline)
++    for slot, seen_at in sorted(reading.seen.items()):
++        new_id = _record_seen(db, short_name, slot, seen_at, reading.is_baseline)
+         if new_id is not None:
+             alerted.append((new_id, seen_at))
+     return alerted
+@@ -377,17 +434,48 @@ def _record_seen(
+     return inserted.lastrowid if decision.alerted else None
+ 
+ 
+-def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
+-    """A silent Baseline: the restaurant's first good Read, or its first after an outage.
++def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, check_at: datetime) -> bool:
++    """A silent Baseline: the restaurant's first good Read, or its first after an outage (SPEC §7.2 rule 4).
++
++    An outage is more than an hour in which this restaurant could have been read
++    and wasn't, measured from its last successful calendar Read:
+ 
+-    The outage is measured from the real time of the last successful calendar
+-    Read to `now`, when this restaurant's Reads start, so a long Check (other
+-    restaurants read in between) isn't an outage. Calendar Reads run on every
+-    Check, so a gap there means Reads failed or the checker didn't run; times
+-    Reads on a slower schedule (#34) never cause a Baseline.
++    - the tracker wasn't running (the Mac asleep, the app stopped): more than an
++      hour between one Check's last Read and the next Check's start; or
++    - its own Reads kept failing: a failed calendar Read since the last good one,
++      and that good one more than an hour before `now`, when its Reads start.
++
++    Waiting for the request budget is not an outage (ADR 0007): a restaurant the
++    last few Checks left out compares normally, however long it waited. So does
++    one whose later dates are read on a slower schedule (#34).
+     """
+-    last_good = _last_good_calendar_read(db, short_name)
+-    return last_good is None or now - last_good > OUTAGE_REBASELINE
++    last_good = db.execute(
++        """SELECT at, check_at FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1
++           ORDER BY at DESC LIMIT 1""",
++        (short_name,),
++    ).fetchone()
++    if last_good is None:
++        return True
++    last_good_at = from_db(last_good["at"])
++    failed_since = db.execute(
++        "SELECT 1 FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 0 AND at > ? LIMIT 1",
++        (short_name, last_good["at"]),
++    ).fetchone()
++    if failed_since and now - last_good_at > OUTAGE_REBASELINE:
++        return True
++    return _tracker_stopped_since(db, from_db(last_good["check_at"]), check_at)
++
++
++def _tracker_stopped_since(db: sqlite3.Connection, since_check_at: datetime, check_at: datetime) -> bool:
++    """Whether, from the Check at `since_check_at` to this one, the tracker stopped for more
++    than an hour: from one Check's last Read to the next Check's start."""
++    checks = db.execute(
++        """SELECT check_at, MAX(at) AS ended FROM reads WHERE check_at >= ? AND check_at < ?
++           GROUP BY check_at ORDER BY check_at""",
++        (to_db(since_check_at), to_db(check_at)),
++    ).fetchall()
++    starts = [from_db(row["check_at"]) for row in checks[1:]] + [check_at]
++    return any(start - from_db(row["ended"]) > OUTAGE_REBASELINE for row, start in zip(checks, starts))
+ 
+ 
+ def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
+@@ -413,35 +501,10 @@ def _later_times_offset(short_name: str) -> timedelta:
+     return timedelta(seconds=zlib.crc32(short_name.encode()) % int(LATER_TIMES_EVERY.total_seconds()))
+ 
+ 
+-def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
++def _last_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
+     found = db.execute(
+-        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
++        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar'",
+         (short_name,),
+     ).fetchone()[0]
+     return from_db(found) if found else None
+ 
+-
+-def _log_read(
+-    db: sqlite3.Connection,
+-    restaurant: Restaurant,
+-    at: datetime,
+-    check_at: datetime,
+-    kind: str,
+-    party_size: int,
+-    day: date | None,
+-    error: Exception | None,
+-) -> None:
+-    db.execute(
+-        """INSERT INTO reads (restaurant, at, check_at, kind, party_size, date, ok, error)
+-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+-        (
+-            restaurant.short_name,
+-            to_db(at),
+-            to_db(check_at),
+-            kind,
+-            party_size,
+-            day.isoformat() if day else None,
+-            0 if error else 1,
+-            str(error) if error else None,
+-        ),
+-    )
+diff --git a/src/nyc_michelin/resy_access.py b/src/nyc_michelin/resy_access.py
+new file mode 100644
+index 0000000..0bb55bd
+--- /dev/null
++++ b/src/nyc_michelin/resy_access.py
+@@ -0,0 +1,152 @@
++"""Resy access: the only way the Checker reaches Resy (#40, ADR 0007).
++
++Every rule about how the tracker talks to Resy lives here, behind one object,
++so no caller has to put them together by hand:
++
++- requests go out 1-2 s apart (`MIN_GAP`, `MAX_GAP`);
++- a Check sends at most `REQUESTS_PER_CHECK` requests;
++- a Check stops calling Resy once Resy keeps refusing (the block guard, ADR 0006).
++
++Only the reader underneath is swappable: production passes `HttpResyReader`,
++tests pass a fake. Build one `ResyAccess` at start-up and hand it to the
++scheduler; each Check calls `start_check()` for a fresh `CheckSession`.
++"""
++
++from __future__ import annotations
++
++import logging
++import random
++import time
++from collections.abc import Callable
++from datetime import date
++from datetime import time as clock_time
++from typing import Protocol, TypeVar
++
++from .resy import ReadFailed, ResyReader
++
++# The most requests one Check sends to Resy, failed ones included (#40). A
++# Check that reads every restaurant used to send 300-350, and a Baseline of
++# all of them about 1,300: enough for Resy's bot protection to block the home IP.
++REQUESTS_PER_CHECK = 100
++
++MIN_GAP, MAX_GAP = 1.0, 2.0  # seconds between Resy requests
++
++# After this many failed Reads in a row at one restaurant, the rest of that
++# restaurant's Reads this Check are skipped: it is broken or Resy is blocking,
++# and either way more requests to it won't help. So one restaurant gives at most
++# this many failures in a row, and a block that starts partway through one
++# can't send it all its remaining dates' requests.
++SKIP_RESTAURANT_AFTER_FAILED_READS = 3
++# After this many failed Reads in a row, a Check makes no more requests: Resy
++# is refusing (blocked), and more requests dig the block deeper. Being more than
++# SKIP_RESTAURANT_AFTER_FAILED_READS, the run always spans 2+ restaurants, so
++# one broken restaurant (plus a stray failure) never stops the restaurants after it.
++BLOCK_AFTER_FAILED_READS = 6
++
++log = logging.getLogger(__name__)
++
++T = TypeVar("T")
++
++
++class ResyAccess:
++    """The tracker's one connection to Resy. Spacing carries over from one Check to the next."""
++
++    def __init__(
++        self,
++        reader: ResyReader,
++        *,
++        budget: int = REQUESTS_PER_CHECK,
++        clock: Callable[[], float] = time.monotonic,
++        sleep: Callable[[float], None] = time.sleep,
++    ):
++        """`budget` can be lowered (for tests) but never raised above `REQUESTS_PER_CHECK`.
++        `clock` and `sleep` are for tests, so the spacing doesn't really wait."""
++        if not 0 < budget <= REQUESTS_PER_CHECK:
++            raise ValueError(f"budget must be 1-{REQUESTS_PER_CHECK} requests per Check, not {budget}")
++        self._reader = reader
++        self._budget = budget
++        self._clock = clock
++        self._sleep = sleep
++        self._last: float | None = None  # when the previous request went out
++
++    def start_check(self) -> CheckSession:
++        """A fresh request budget and block guard for one Check."""
++        return CheckSession(self._reader, self._spaced, self._budget)
++
++    def _spaced(self, read: Callable[[], T]) -> T:
++        """Send one request, at least a gap after the previous one.
++
++        Time already passed since the previous request counts toward the gap.
++        """
++        if self._last is not None:
++            remaining = self._last + random.uniform(MIN_GAP, MAX_GAP) - self._clock()
++            if remaining > 0:
++                self._sleep(remaining)
++        self._last = self._clock()
++        return read()
++
++
++class _Spacer(Protocol):
++    def __call__(self, read: Callable[[], T]) -> T: ...
++
++
++class CheckSession:
++    """One Check's reads from Resy. Same methods as `ResyReader`, plus what is left to spend.
++
++    Each method returns what Resy says or raises `ReadFailed`. It also raises
++    `ReadFailed`, without sending a request, once the budget is spent or Resy
++    keeps refusing; failed Reads change nothing (SPEC §7.2 rule 3), and the
++    next Check tries again.
++    """
++
++    def __init__(self, reader: ResyReader, spaced: _Spacer, budget: int):
++        self._reader = reader
++        self._spaced = spaced
++        self._budget = budget
++        self._sent = 0
++        self._failed_in_a_row = 0
++        self._venue: int | None = None  # the restaurant being read
++        self._venue_failed_in_a_row = 0
++
++    @property
++    def sent(self) -> int:
++        """Requests this Check has sent, failed ones included."""
++        return self._sent
++
++    @property
++    def remaining(self) -> int:
++        """Requests this Check may still send."""
++        return self._budget - self._sent
++
++    @property
++    def blocked(self) -> bool:
++        """Whether this Check has stopped calling Resy because Resy keeps refusing."""
++        return self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS
++
++    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
++        return self._read(venue_id, lambda: self._reader.read_calendar(venue_id, party_size, start, end))
++
++    def read_times(self, venue_id: int, day: date, party_size: int) -> list[clock_time]:
++        return self._read(venue_id, lambda: self._reader.read_times(venue_id, day, party_size))
++
++    def _read(self, venue_id: int, read: Callable[[], T]) -> T:
++        if self.blocked:
++            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
++        if venue_id != self._venue:
++            self._venue, self._venue_failed_in_a_row = venue_id, 0
++        if self._venue_failed_in_a_row >= SKIP_RESTAURANT_AFTER_FAILED_READS:
++            raise ReadFailed(f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed")
++        if self.remaining <= 0:
++            raise ReadFailed("not read: this Check's request budget is spent")
++        self._sent += 1
++        try:
++            result = self._spaced(read)
++        except ReadFailed:
++            self._failed_in_a_row += 1
++            self._venue_failed_in_a_row += 1
++            if self.blocked:
++                log.warning("Resy refused %d requests in a row: no more requests this Check", BLOCK_AFTER_FAILED_READS)
++            raise
++        self._failed_in_a_row = 0
++        self._venue_failed_in_a_row = 0
++        return result
+diff --git a/src/nyc_michelin/schedule.py b/src/nyc_michelin/schedule.py
+index 4b1db63..c1f5745 100644
+--- a/src/nyc_michelin/schedule.py
++++ b/src/nyc_michelin/schedule.py
+@@ -2,71 +2,33 @@
+ 
+ Thin wiring around the Checker core:
+ 
+-- `SpacedReader` wraps a Resy reader so requests go out 1-2 s apart.
+ - `run_checks` runs Checks one after another, starting one every 5 minutes;
+   a Check that overruns delays the next, so two Checks never overlap.
+ - `start_scheduler` runs that loop on a daemon thread next to the web server.
+ 
+-Clocks and waits are injectable so tests never really sleep.
++Clocks and waits are injectable so tests never really sleep. How requests to
++Resy are spaced and limited is `resy_access.ResyAccess`'s job.
+ """
+ 
+ from __future__ import annotations
+ 
+ import logging
+-import random
+ import threading
+ import time
+ from collections.abc import Callable
+-from datetime import date, datetime
++from datetime import datetime
+ from pathlib import Path
+ 
+ from . import store
+ from .checker import run_check
+ from .restaurants import Restaurant
+-from .resy import ResyReader
++from .resy_access import ResyAccess
+ 
+ CHECK_EVERY = 5 * 60.0  # seconds between Check starts
+-MIN_GAP, MAX_GAP = 1.0, 2.0  # seconds between Resy requests
+ 
+ log = logging.getLogger(__name__)
+ 
+ 
+-class SpacedReader:
+-    """A Resy reader that spaces its requests `gap()` seconds apart (1-2 s by default).
+-
+-    Time already passed since the previous request counts toward the gap.
+-    """
+-
+-    def __init__(
+-        self,
+-        reader: ResyReader,
+-        *,
+-        clock: Callable[[], float] = time.monotonic,
+-        sleep: Callable[[float], None] = time.sleep,
+-        gap: Callable[[], float] = lambda: random.uniform(MIN_GAP, MAX_GAP),
+-    ):
+-        self._reader = reader
+-        self._clock = clock
+-        self._sleep = sleep
+-        self._gap = gap
+-        self._last: float | None = None
+-
+-    def _space(self) -> None:
+-        if self._last is not None:
+-            remaining = self._last + self._gap() - self._clock()
+-            if remaining > 0:
+-                self._sleep(remaining)
+-        self._last = self._clock()
+-
+-    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+-        self._space()
+-        return self._reader.read_calendar(venue_id, party_size, start, end)
+-
+-    def read_times(self, venue_id: int, day: date, party_size: int):
+-        self._space()
+-        return self._reader.read_times(venue_id, day, party_size)
+-
+-
+ def run_checks(
+     check: Callable[[], None],
+     *,
+@@ -97,21 +59,18 @@ def run_checks(
+ def start_scheduler(
+     db_path: str | Path,
+     restaurants: list[Restaurant],
+-    reader: ResyReader,
++    resy: ResyAccess,
+     clock: Callable[[], datetime],
+     stop: threading.Event | None = None,
+ ) -> threading.Thread:
+-    """Start the 5-minute Check loop on a daemon thread; set `stop` to end it.
+-
+-    `reader` is used as given: wrap a real reader in `SpacedReader`.
+-    """
++    """Start the 5-minute Check loop on a daemon thread; set `stop` to end it."""
+     stop = stop or threading.Event()
+ 
+     def check() -> None:
+         now = clock()
+         log.info("Check started at %s", now.isoformat(timespec="seconds"))
+         with store.connect(db_path) as db:
+-            run_check(db, restaurants, reader, clock)
++            run_check(db, restaurants, resy, clock)
+         log.info("Check finished in %.0f s", (clock() - now).total_seconds())
+ 
+     thread = threading.Thread(
+diff --git a/tests/seam1.py b/tests/seam1.py
+index a1d0bf6..8ab357b 100644
+--- a/tests/seam1.py
++++ b/tests/seam1.py
+@@ -24,6 +24,7 @@ from nyc_michelin.checker import run_check
+ from nyc_michelin.page import PageView, build_page
+ from nyc_michelin.restaurants import Restaurant
+ from nyc_michelin.resy import ReadFailed
++from nyc_michelin.resy_access import ResyAccess
+ 
+ NY = ZoneInfo("America/New_York")
+ 
+@@ -135,6 +136,8 @@ class Tracker:
+         self.now = now
+         self.request_takes = timedelta(0)
+         self.resy = FakeResy(self.restaurants, on_request=self._request_took)
++        # Resy access as in production (budget, block guard, spacing), but the spacing never really waits.
++        self.access = ResyAccess(self.resy, sleep=lambda _: None)
+ 
+     def _request_took(self) -> None:
+         self.now += self.request_takes
+@@ -146,7 +149,7 @@ class Tracker:
+     def check(self) -> None:
+         """Run one Check on the fake clock (it moves only if requests take time)."""
+         with store.connect(self.db_path) as db:
+-            run_check(db, self.restaurants, self.resy, lambda: self.now)
++            run_check(db, self.restaurants, self.access, lambda: self.now)
+ 
+     def remove(self, short_name: str) -> None:
+         """Take a restaurant off the list, as an edit of restaurants.yaml plus a restart would."""
+diff --git a/tests/test_block_guard.py b/tests/test_block_guard.py
+index a584560..5fe17fe 100644
+--- a/tests/test_block_guard.py
++++ b/tests/test_block_guard.py
+@@ -4,14 +4,15 @@ Seen live on 2026-12-15: after a short burst, Resy answered every request with
+ an empty HTTP 500. Carrying on only digs the block deeper, so after
+ BLOCK_AFTER_FAILED_READS failed Reads in a row the Check stops making requests
+ (and after SKIP_RESTAURANT_AFTER_FAILED_READS at one restaurant, it skips that restaurant);
+-the rest of its Reads are logged as failed, and failed Reads change nothing.
++the restaurants it hasn't reached wait for the next Check, as for the request
++budget (ADR 0007), and failed Reads change nothing.
+ """
+ 
+ from datetime import date
+ 
+ from seam1 import counts, ny, restaurant
+ 
+-from nyc_michelin.checker import BLOCK_AFTER_FAILED_READS
++from nyc_michelin.resy_access import BLOCK_AFTER_FAILED_READS
+ 
+ DAY = date(2026, 12, 20)
+ COL = 6  # DAY's Board column: today is 2026-12-14
+diff --git a/tests/test_read_log.py b/tests/test_read_log.py
+index 6c65d8e..8862808 100644
+--- a/tests/test_read_log.py
++++ b/tests/test_read_log.py
+@@ -191,26 +191,27 @@ def test_the_status_line_says_just_now_and_hours_ago(tracker):
+     assert t.page().status.text.startswith("Resy checked 2 h 10 min ago")
+ 
+ 
+-def test_a_check_longer_than_an_hour_doesnt_rebaseline_every_restaurant_on_the_next(tracker):
+-    names = [f"restaurant-{i}" for i in range(12)]
++def test_a_check_longer_than_an_hour_is_not_an_outage(tracker):
++    names = ["restaurant-0", "restaurant-1", "restaurant-2"]
+     t = tracker([restaurant(name, stars=2) for name in names], now=ny(2026, 12, 14, 10, 0))
+     for name in names:
+-        for days in range(30):  # 30 available later dates each: a long first read
+-            t.resy.open(name, date(2027, 1, 1) + timedelta(days=days), DINNER)
+-    t.each_request_takes(seconds=12)
+-    t.check()  # Baseline: 12 x (2 calendars + 30 times) x 12 s = 76.8 min, so 10:00 to 11:16:48
+-    assert t.now == ny(2026, 12, 14, 11, 16) + timedelta(seconds=48)
+-    last_visit = ny(2026, 12, 14, 11, 16)
++        for days in range(10):  # 10 available near dates each, all read every Check
++            t.resy.open(name, date(2026, 12, 19) + timedelta(days=days), DINNER)
++    t.each_request_takes(minutes=3)  # Resy is very slow
++    t.check()  # Baseline: 3 x (2 calendars + 10 times) x 3 min = 108 min, so 10:00 to 11:48
++    assert t.now == ny(2026, 12, 14, 11, 48)
++    last_visit = ny(2026, 12, 14, 11, 30)
+ 
+     t.each_request_takes(seconds=0)
+     for name in names:
+         t.resy.open(name, NEW_SLOT_DAY, DINNER)
+-    # At once. Restaurant i's last calendar Read was at 10:00 + 6.4 min x (i + 1),
+-    # so only the first two went more than an hour unread.
++    # At once. Restaurant 0's last calendar Read was at 10:36, 72 minutes ago, but
++    # the tracker ran the whole time and its Reads didn't fail, so it compares
++    # normally (ADR 0007): every restaurant alerts.
+     t.check()
+ 
+     [card] = t.page(last_visit=last_visit).alert_cards
+-    assert {short_name for short_name, *_ in slots(card)} == set(names[2:])
++    assert {short_name for short_name, *_ in slots(card)} == set(names)
+ 
+     # The Check after compares every restaurant normally.
+     t.advance(minutes=5)
+diff --git a/tests/test_request_budget.py b/tests/test_request_budget.py
+new file mode 100644
+index 0000000..e75a81a
+--- /dev/null
++++ b/tests/test_request_budget.py
+@@ -0,0 +1,186 @@
++"""A Check's request budget (#40, ADR 0007).
++
++The first real Check, a Baseline of 36 restaurants, sent 1,342 requests in 33
++minutes and got the home IP blocked. Now no Check sends more than
++REQUESTS_PER_CHECK: it reads whole restaurants, least recently read first,
++while the worst case for one still fits, and spends what is left on later
++dates. A Baseline is spread over several Checks and still alerts on nothing.
++
++Asserted on the fake Resy's request log, the one allowed look at an outside
++boundary (#25 test 41), and on the Page view.
++"""
++
++from datetime import date, timedelta
++
++import pytest
++from seam1 import FakeResy, ny, restaurant, slots
++
++from nyc_michelin.checker import WHOLE_RESTAURANT_REQUESTS
++from nyc_michelin.resy import ReadFailed
++from nyc_michelin.resy_access import REQUESTS_PER_CHECK, ResyAccess
++
++TODAY = date(2026, 12, 14)
++NEAR = [TODAY + timedelta(days=d) for d in (1, 3, 5, 7, 9, 11)]  # read every Check
++LATER = [TODAY + timedelta(days=d) for d in range(20, 80, 5)]  # read hourly, from what is left
++NEW_SLOT_DAY = TODAY + timedelta(days=2)  # in the Alert Window, not one of NEAR
++DINNER = "19:00"  # Preferred Seating
++NAMES = [f"restaurant-{i:02}" for i in range(36)]  # as many as the live list
++MOST_REQUESTS_PER_CHECK = 100  # decided on #40: near a normal Check's 60-100 (SPEC §7.3)
++
++
++def _busy_tracker(tracker):
++    """36 restaurants, each with 6 near and 12 later available dates for both party sizes:
++    a full read of all of them is 36 x (2 + 2 x 18) = 1,368 requests, like the first live Check."""
++    t = tracker([restaurant(name, stars=1) for name in NAMES], now=ny(2026, 12, 14, 10, 0))
++    for name in NAMES:
++        for day in NEAR + LATER:
++            for party_size in (2, 3):
++                t.resy.open(name, day, DINNER, party_size=party_size)
++    return t
++
++
++def _check(t):
++    """Run one Check; return the requests it sent."""
++    t.resy.requests.clear()
++    t.check()
++    return list(t.resy.requests)
++
++
++def _venues_read(requests):
++    return {r[1] for r in requests if r[0] == "calendar"}
++
++
++def _check_until_all_read(t, limit=20):
++    """Checks every 5 minutes until every restaurant has been read; return each Check's requests."""
++    venues = {r.resy_venue_id for r in t.restaurants}
++    checks, read = [], set()
++    while read != venues:
++        assert len(checks) < limit, f"{len(venues - read)} restaurants never read"
++        if checks:
++            t.advance(minutes=5)
++        checks.append(_check(t))
++        read |= _venues_read(checks[-1])
++    return checks
++
++
++def test_no_check_sends_more_than_the_budget_even_a_baseline_of_every_restaurant(tracker):
++    t = _busy_tracker(tracker)
++    checks = _check_until_all_read(t)
++    for _ in range(24):  # and two hours of normal Checks after
++        t.advance(minutes=5)
++        checks.append(_check(t))
++
++    assert max(len(requests) for requests in checks) <= MOST_REQUESTS_PER_CHECK
++    # Every restaurant is still read well within the hour that would re-baseline it.
++    assert len(checks[:-24]) <= 10
++
++
++def test_a_baseline_spread_over_several_checks_alerts_on_nothing(tracker):
++    t = _busy_tracker(tracker)
++    last_visit = t.now
++    checks = _check_until_all_read(t)
++    assert len(checks) > 1  # spread out, not one burst
++
++    page = t.page(last_visit=last_visit)
++    assert page.alert_cards == []
++
++
++def test_a_full_baseline_after_more_than_an_hour_asleep_alerts_on_nothing_then_alerts_normally(tracker):
++    t = _busy_tracker(tracker)
++    _check_until_all_read(t)
++
++    t.advance(hours=8)  # the MacBook slept: every restaurant re-baselines
++    last_visit = t.now
++    for name in NAMES:
++        t.resy.open(name, NEW_SLOT_DAY, DINNER)  # opened while asleep: not a New Slot
++    checks = _check_until_all_read(t)
++
++    assert max(len(requests) for requests in checks) <= MOST_REQUESTS_PER_CHECK
++    assert t.page(last_visit=last_visit).alert_cards == []
++
++    # Once every restaurant has its Baseline, a slot that opens alerts as usual.
++    for _ in range(12):  # an hour of Checks: every restaurant read again, and its later dates too
++        t.advance(minutes=5)
++        t.check()
++    last_visit = t.now
++    t.advance(minutes=5)
++    t.resy.open("restaurant-00", NEW_SLOT_DAY, "20:00")
++    _check_until_all_read(t)
++    [card] = t.page(last_visit=last_visit).alert_cards
++    assert slots(card) == [("restaurant-00", NEW_SLOT_DAY, "20:00", 2)]
++
++
++def test_restaurants_left_out_of_one_check_are_read_first_in_the_next(tracker):
++    t = _busy_tracker(tracker)
++    first = _venues_read(_check(t))
++    t.advance(minutes=5)
++    second = _venues_read(_check(t))
++
++    assert first and second
++    assert not first & second
++
++
++def test_a_check_never_reads_part_of_a_restaurants_near_dates(tracker):
++    t = _busy_tracker(tracker)
++    for requests in _check_until_all_read(t):
++        for venue in _venues_read(requests):
++            near_reads = {(r[2], r[3]) for r in requests if r[0] == "times" and r[1] == venue and r[2] in NEAR}
++            assert near_reads == {(day, party_size) for day in NEAR for party_size in (2, 3)}
++
++
++def test_later_dates_are_read_only_with_what_is_left_after_the_near_dates(tracker):
++    t = _busy_tracker(tracker)
++    requests = _check(t)
++    last_near = max(i for i, r in enumerate(requests) if r[0] == "calendar" or (r[0] == "times" and r[2] in NEAR))
++    later = [i for i, r in enumerate(requests) if r[0] == "times" and r[2] in LATER]
++    assert later, "the leftover budget went unused"
++    assert min(later) > last_near
++
++
++def test_the_budget_is_the_decided_one_and_leaves_room_for_one_whole_restaurant():
++    assert WHOLE_RESTAURANT_REQUESTS <= REQUESTS_PER_CHECK <= MOST_REQUESTS_PER_CHECK
++
++
++def test_resy_access_refuses_a_request_past_the_budget_without_sending_it():
++    resy = FakeResy([])
++    session = ResyAccess(resy, budget=2, sleep=lambda _: None).start_check()
++    session.read_calendar(1, 2, TODAY, TODAY)
++    session.read_times(1, TODAY, 2)
++    with pytest.raises(ReadFailed, match="budget"):
++        session.read_times(1, TODAY, 3)
++    assert len(resy.requests) == 2
++
++
++def _slow_rotation_tracker(tracker, how_many):
++    """Restaurants of 3 requests each (one near date, for party size 2) under a budget of
++    WHOLE_RESTAURANT_REQUESTS + 6: each Check starts 3, as when every near date is open at
++    every restaurant, so 36 take an hour to read and 37 more. Cheap enough for the hook."""
++    names = [f"restaurant-{i:02}" for i in range(how_many)]
++    t = tracker([restaurant(name, stars=1) for name in names], now=ny(2026, 12, 14, 10, 0))
++    t.access = ResyAccess(t.resy, budget=WHOLE_RESTAURANT_REQUESTS + 6, sleep=lambda _: None)
++    for name in names:
++        t.resy.open(name, NEAR[0], "18:00")
++    return t, names
++
++
++@pytest.mark.parametrize("how_many", [36, 37])
++def test_a_restaurant_that_waited_more_than_an_hour_for_the_budget_still_alerts(tracker, how_many):
++    t, names = _slow_rotation_tracker(tracker, how_many)
++    _check_until_all_read(t)  # the Baseline
++    _check_until_all_read(t)  # a full rotation after it
++    rotation = _check_until_all_read(t)
++    assert len(rotation) * 5 >= 60  # a restaurant waits an hour or more between Reads
++
++    last_visit = t.now
++    t.advance(minutes=5)
++    for name in names:
++        t.resy.open(name, NEW_SLOT_DAY, DINNER)
++    _check_until_all_read(t)
++
++    alerted = {s[0] for card in t.page(last_visit=last_visit).alert_cards for s in slots(card)}
++    assert alerted == set(names)
++
++
++def test_resy_access_refuses_a_budget_above_the_decided_one():
++    with pytest.raises(ValueError):
++        ResyAccess(FakeResy([]), budget=REQUESTS_PER_CHECK + 1)
+diff --git a/tests/test_scheduler.py b/tests/test_scheduler.py
+index 54c14cc..5a63b48 100644
+--- a/tests/test_scheduler.py
++++ b/tests/test_scheduler.py
+@@ -14,7 +14,8 @@ from nyc_michelin import store
+ from nyc_michelin.__main__ import main
+ from nyc_michelin.checker import run_check
+ from nyc_michelin.restaurants import load_restaurants
+-from nyc_michelin.schedule import SpacedReader, run_checks
++from nyc_michelin.resy_access import ResyAccess
++from nyc_michelin.schedule import run_checks
+ from nyc_michelin.web import create_app, ny_now
+ from nyc_michelin.windows import ny_today
+ 
+@@ -49,7 +50,7 @@ def test_requests_to_resy_are_spaced_1_to_2_seconds_apart(tracker):
+             return t.resy.read_times(*args)
+ 
+     with store.connect(t.db_path) as db:
+-        run_check(db, t.restaurants, SpacedReader(Timed(), clock=clock, sleep=clock.sleep), lambda: t.now)
++        run_check(db, t.restaurants, ResyAccess(Timed(), clock=clock, sleep=clock.sleep), lambda: t.now)
+ 
+     gaps = [b - a for a, b in itertools.pairwise(sent_at)]
+     assert len(sent_at) == 8
+@@ -58,10 +59,10 @@ def test_requests_to_resy_are_spaced_1_to_2_seconds_apart(tracker):
+ 
+ def test_spacing_counts_time_already_passed_since_the_last_request():
+     clock = FakeClock()
+-    reader = SpacedReader(FakeResy([]), clock=clock, sleep=clock.sleep, gap=lambda: 1.5)
+-    reader.read_calendar(1, 2, date(2026, 12, 14), date(2027, 3, 13))
++    resy = ResyAccess(FakeResy([]), clock=clock, sleep=clock.sleep)
++    resy.start_check().read_calendar(1, 2, date(2026, 12, 14), date(2027, 3, 13))
+     clock.now += 60  # e.g. the wait between Checks
+-    reader.read_calendar(1, 2, date(2026, 12, 14), date(2027, 3, 13))
++    resy.start_check().read_calendar(1, 2, date(2026, 12, 14), date(2027, 3, 13))
+     assert clock.now == 60
+ 
+ 
+@@ -115,7 +116,7 @@ def test_the_page_is_served_while_a_check_is_running(tracker):
+ 
+     def slow_check():
+         with store.connect(t.db_path) as db:
+-            run_check(db, t.restaurants, SlowResy(), lambda: t.now)
++            run_check(db, t.restaurants, ResyAccess(SlowResy(), sleep=lambda _: None), lambda: t.now)
+ 
+     # The first Read wrote to the Read log, so the Check holds an open write transaction.
+     checking = threading.Thread(target=slow_check)
+@@ -152,7 +153,7 @@ def test_start_up_runs_checks_in_the_background_and_the_page_shows_their_data(tm
+             threading.Event().wait(0.01)
+         stop.set()
+ 
+-    main(["--restaurants", str(path), "--db", str(tmp_path / "t.sqlite3")], reader=resy, serve=serve)
++    main(["--restaurants", str(path), "--db", str(tmp_path / "t.sqlite3")], resy=ResyAccess(resy, sleep=lambda _: None), serve=serve)
+ 
+     assert "html" in served
+     assert ("calendar", 1387, 2, day, day + timedelta(days=89)) in resy.requests

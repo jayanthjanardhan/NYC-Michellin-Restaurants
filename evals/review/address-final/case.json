@@ -1,0 +1,12 @@
+{
+  "id": "address-final",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "7a1bac4dd134",
+  "smoke": false,
+  "sources": [
+    "PR #47 as merged (a01ced0)"
+  ],
+  "defects": []
+}

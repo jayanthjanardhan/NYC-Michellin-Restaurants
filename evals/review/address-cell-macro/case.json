@@ -1,0 +1,12 @@
+{
+  "id": "address-cell-macro",
+  "set": "review",
+  "provenance": "history",
+  "kind": "refactor",
+  "baseCommit": "4ea9066b448d",
+  "smoke": true,
+  "sources": [
+    "0c2607c, review of #46"
+  ],
+  "defects": []
+}

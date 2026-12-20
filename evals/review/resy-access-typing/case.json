@@ -1,0 +1,12 @@
+{
+  "id": "resy-access-typing",
+  "set": "review",
+  "provenance": "history",
+  "kind": "refactor",
+  "baseCommit": "a9d2bfaaade4",
+  "smoke": false,
+  "sources": [
+    "67fd594, review of #43"
+  ],
+  "defects": []
+}

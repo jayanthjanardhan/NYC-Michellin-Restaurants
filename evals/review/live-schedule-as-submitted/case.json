@@ -1,0 +1,35 @@
+{
+  "id": "live-schedule-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "schedule",
+  "baseCommit": "67a77a936ff5",
+  "smoke": false,
+  "sources": [
+    "#34 as first written (25b30c7)",
+    "review of #38: ae9adfd, 1d59096"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/schedule.py",
+      "line": 113,
+      "category": "logic",
+      "severity": "high",
+      "description": "run_check gets one `now` for the whole Check, but with requests spaced 1-2 s a Check now takes many minutes (a Baseline of the full list, over half an hour). Every Read is logged, every slot judged 'too soon' and every Alert timed as of the Check's start; and since the outage rule compares those logged times, a Check longer than an hour makes the next one re-baseline restaurants that were read moments ago. Pass a clock and stamp each Read when it happens."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 237,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Later dates fall due an hour after they were last read, and every restaurant's were first read in the same Check, so all of them come due together: one Check an hour reads every restaurant's later dates at once (hundreds of requests) while the others read none. Spread them, e.g. a moment in the hour per restaurant."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 155,
+      "category": "logic",
+      "severity": "medium",
+      "description": "later_times_reads is updated whenever this Check meant to read the later dates, even if those Reads failed, so a failed later-dates read waits a full hour before it is tried again. Record the read only when every later-dates Read succeeded."
+    }
+  ]
+}

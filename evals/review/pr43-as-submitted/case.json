@@ -1,0 +1,63 @@
+{
+  "id": "pr43-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "request-budget",
+  "baseCommit": "3075defa2386",
+  "smoke": false,
+  "sources": [
+    "PR #43 as first pushed (a9d2bfa)",
+    "its review: d23feb1, 1af947f, 67fd594, a7bc431"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 130,
+      "category": "logic",
+      "severity": "high",
+      "description": "Restaurants the budget leaves out wait for a later Check, but rule 4 (_needs_baseline) still treats any restaurant with no good calendar Read for over an hour as an outage. When most near dates are open only ~3 restaurants fit per Check and a rotation takes over an hour, so every restaurant is silently re-baselined on its turn and its New Slots never alert (13 of 37 Alerts lost in a review run). Waiting for the budget must not count as an outage."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 132,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Once the block guard trips, the loop keeps going through the rest of the list: every restaurant not yet reached gets unsent, failed calendar Reads logged, which count toward rule 4's outage. An hour-long block then re-baselines every restaurant it never reached. A blocked Check should stop, as one out of budget does; the later-dates pass has the same gap."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 160,
+      "category": "logic",
+      "severity": "high",
+      "description": "The read order puts restaurants with no good calendar Read first and sorts by the last *good* Read, so a broken restaurant (never a good Read) is first in every Check. Three of them give 6 failed Reads in a row at the start of each Check, the block guard stops it, and the rest of the list is never read again. Count failed Reads as reads so a broken restaurant goes to the back."
+    },
+    {
+      "file": "src/nyc_michelin/resy_access.py",
+      "line": 58,
+      "category": "spec",
+      "severity": "medium",
+      "description": "The budget decided on #40 (100 requests per Check, to keep the home IP from being blocked again) can be raised by any caller: nothing refuses budget=1000 or 0. The `gap` override likewise lets production code switch off the spacing between requests. Refuse a budget above REQUESTS_PER_CHECK, and let tests fake `sleep` instead of overriding the gap."
+    },
+    {
+      "file": "src/nyc_michelin/resy_access.py",
+      "line": 115,
+      "category": "standards",
+      "severity": "low",
+      "description": "Reads are passed around as Callable[..., T] with *args, which switches the type checker off for every call (the venue id is even passed twice), and CheckSession reaches into ResyAccess's private _reader and _send. Pass zero-argument callables (lambda: reader.read_times(...)) so each call is checked."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 308,
+      "category": "standards",
+      "severity": "low",
+      "description": "_read_times returns a success flag that only one caller checks (to keep later dates due). codingstandards.md: fail by raising, not by returning an error value; _read_times can mark the later dates still due itself."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 227,
+      "category": "standards",
+      "severity": "low",
+      "description": "A party size's calendar Read is an (available, times_read) tuple read back by position (calendars[party_size][1], tuple unpacking in two places). Name it: a small dataclass with `available` and `times_read`."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "board-navigation-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "3c13be903aab",
+  "smoke": false,
+  "sources": [
+    "#33 as first written (7affca1)",
+    "review of #38: c21f40f"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 215,
+      "category": "logic",
+      "severity": "low",
+      "description": "An Alert slot gets a Resy Book link whenever its restaurant is still on the list, even if it has moved off Resy (it's now an Offline Restaurant): the link is built from a missing or stale venue id and can't book it. Only a restaurant still checked on Resy should get one."
+    }
+  ]
+}

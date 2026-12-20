@@ -1,0 +1,37 @@
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 02525ef..e5dfb34 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -105,11 +105,15 @@ restaurants:
+     platform: resy
+     resy_venue_id: 5951
+ 
++  # Joo Ok books on Resy (tables released on the 1st and 15th at noon), but its
++  # Resy venue id isn't known yet, so it's an Offline Restaurant for now. The link
++  # is Resy's own page on how to book it. Once the venue id is found, switch it to
++  # platform: resy with resy_venue_id, and it gets checked.
+   - short_name: joo-ok
+     name: "Joo Ok"
+     stars: 2
+     platform: unknown
+-    booking_url: https://guide.michelin.com/us/en/new-york-state/new-york/restaurant/joo-ok-1214822
++    booking_url: https://blog.resy.com/2025/05/joo-ok-nyc/
+ 
+   - short_name: masa
+     name: "Masa"
+diff --git a/tests/test_restaurant_list_2026.py b/tests/test_restaurant_list_2026.py
+index 4614c4b..9342c65 100644
+--- a/tests/test_restaurant_list_2026.py
++++ b/tests/test_restaurant_list_2026.py
+@@ -43,3 +43,11 @@ def test_36_restaurants_are_checked_on_resy_each_with_its_own_venue_id(shipped_r
+ 
+     assert len(venue_ids) == 36
+     assert len(set(venue_ids)) == len(venue_ids)
++
++
++def test_no_offline_restaurant_points_at_its_michelin_guide_page_as_how_to_book_it(shipped_restaurants):
++    # The loader only checks that a booking link is there. A Michelin Guide page
++    # passes that, but you can't book from it (review of #42).
++    offline = [r for r in shipped_restaurants if not r.is_checked]
++
++    assert [r.name for r in offline if "guide.michelin.com" in (r.booking_url or "")] == []

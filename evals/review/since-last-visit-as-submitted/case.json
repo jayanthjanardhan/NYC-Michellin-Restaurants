@@ -1,0 +1,21 @@
+{
+  "id": "since-last-visit-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "ebd3f16ae2f7",
+  "smoke": false,
+  "sources": [
+    "#32 as first written (34bf2cd)",
+    "review of #38: c21f40f"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 98,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Mark all seen stores the moment the page was built. A Check commits its Alert at its end, timed by when its New Slot was read, which can be before the page was built: an Alert committed after the page was shown then has a time before the stored last visit and is never shown as unseen. Store the newest Alert the page showed instead (or the build time if it showed none)."
+    }
+  ]
+}

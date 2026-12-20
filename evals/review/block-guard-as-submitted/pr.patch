@@ -1,0 +1,146 @@
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index cb0faf2..0540710 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -19,6 +19,7 @@ the Alert Window's times; times beyond the Alert Window are read hourly (#34).
+ 
+ from __future__ import annotations
+ 
++import logging
+ import sqlite3
+ import zlib
+ from dataclasses import dataclass
+@@ -60,6 +61,12 @@ LATER_TIMES_EVERY = timedelta(minutes=60)
+ # at the next midnight, so its slots are already seen when it does (SPEC §7.2
+ # rule 7) instead of being read for the first time after midnight and alerting.
+ TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
++# After this many failed Reads in a row, a Check makes no more requests: Resy
++# is refusing (blocked), and more requests dig the block deeper. One failing
++# restaurant gives at most 2 in a row (its two calendar Reads), so it can't trip this.
++BLOCK_AFTER_FAILED_READS = 6
++
++log = logging.getLogger(__name__)
+ 
+ # Retention (SPEC §7.9 rule 6): history for a year, the Read log for 15 days.
+ HISTORY_KEPT = timedelta(days=365)
+@@ -104,6 +111,7 @@ def run_check(
+     long, so each Read is logged, and each slot judged, at the time it happened.
+     """
+     check_at = clock()  # tells this Check's Reads apart in the Read log
++    reader = _BlockGuard(reader)
+     alerted: list[tuple[int, datetime]] = []  # new Appearances that alert in this Check, and when seen
+     for restaurant in restaurants:
+         if restaurant.is_checked:
+@@ -116,6 +124,41 @@ def run_check(
+     apply_retention(db, now)
+ 
+ 
++class _BlockGuard:
++    """One Check's Resy reader, which stops calling Resy once Resy keeps refusing.
++
++    Resy's bot protection answers every request with an error once it blocks an
++    address (seen live on 2026-12-15: empty HTTP 500s), and more requests only
++    dig the block deeper. After BLOCK_AFTER_FAILED_READS failed Reads in a row,
++    every further Read in this Check fails at once without a request. Failed
++    Reads change nothing (SPEC §7.2 rule 3), and the next Check tries again.
++    """
++
++    def __init__(self, reader: ResyReader):
++        self._reader = reader
++        self._failed_in_a_row = 0
++
++    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
++        return self._read(self._reader.read_calendar, venue_id, party_size, start, end)
++
++    def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
++        return self._read(self._reader.read_times, venue_id, day, party_size)
++
++    def _read(self, read, *args):
++        if self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS:
++            raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
++        try:
++            result = read(*args)
++        except ReadFailed:
++            self._failed_in_a_row += 1
++            if self._failed_in_a_row == BLOCK_AFTER_FAILED_READS:
++                log.warning("Resy refused %d requests in a row: no more requests this Check",
++                            BLOCK_AFTER_FAILED_READS)
++            raise
++        self._failed_in_a_row = 0
++        return result
++
++
+ def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
+     """Delete history older than it is kept (SPEC §7.9 rule 6). Runs at the end of every Check.
+ 
+diff --git a/tests/test_block_guard.py b/tests/test_block_guard.py
+new file mode 100644
+index 0000000..f9f48e1
+--- /dev/null
++++ b/tests/test_block_guard.py
+@@ -0,0 +1,65 @@
++"""A Check stops calling Resy once Resy keeps refusing (blocked by its bot protection).
++
++Seen live on 2026-12-15: after a short burst, Resy answered every request with
++an empty HTTP 500. Carrying on only digs the block deeper, so after
++BLOCK_AFTER_FAILED_READS failed Reads in a row the Check stops making requests;
++the rest of its Reads are logged as failed, and failed Reads change nothing.
++"""
++
++from datetime import date
++
++from nyc_michelin.checker import BLOCK_AFTER_FAILED_READS
++from seam1 import counts, ny, restaurant
++
++DAY = date(2026, 12, 20)
++COL = 6  # DAY's Board column: today is 2026-12-14
++NAMES = ["le-bernardin", "daniel", "crown-shy", "corima", "torrisi", "huso"]
++
++
++def _tracker(tracker):
++    t = tracker([restaurant(name, stars=1) for name in NAMES], now=ny(2026, 12, 14, 10, 0))
++    for name in NAMES:
++        t.resy.open(name, DAY, "19:00")
++    t.check()  # Baseline
++    return t
++
++
++def test_a_check_stops_calling_resy_after_repeated_failed_reads(tracker):
++    t = _tracker(tracker)
++    for name in NAMES:
++        t.resy.fail(name)
++    t.advance(minutes=5)
++    t.resy.requests.clear()
++
++    t.check()
++
++    assert len(t.resy.requests) == BLOCK_AFTER_FAILED_READS
++    # Nothing looks gone: every restaurant's slot is still on the Board.
++    assert all(counts(t.page(), name)[COL] == 1 for name in NAMES)
++
++
++def test_one_failing_restaurant_does_not_stop_the_check(tracker):
++    t = _tracker(tracker)
++    t.resy.fail("le-bernardin")
++    t.resy.open("huso", DAY, "19:30")
++    t.advance(minutes=5)
++
++    t.check()
++
++    assert counts(t.page(), "huso")[COL] == 2  # the last restaurant was still read
++
++
++def test_the_count_starts_again_each_check(tracker):
++    t = _tracker(tracker)
++    for name in NAMES:
++        t.resy.fail(name)
++    t.advance(minutes=5)
++    t.check()
++    for name in NAMES:
++        t.resy.recover(name)
++    t.resy.open("huso", DAY, "19:30")
++    t.advance(minutes=5)
++
++    t.check()
++
++    assert counts(t.page(), "huso")[COL] == 2

@@ -1,0 +1,28 @@
+{
+  "id": "pr43-broken-first",
+  "set": "review",
+  "provenance": "history",
+  "kind": "request-budget",
+  "baseCommit": "3075defa2386",
+  "smoke": false,
+  "sources": [
+    "PR #43 as merged, with 1af947f's read order undone",
+    "1af947f"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 157,
+      "category": "logic",
+      "severity": "high",
+      "description": "The order is meant to count failed Reads (see this docstring), but _last_calendar_read selects only good Reads (ok = 1). A broken restaurant then never moves back: it stays first in every Check, and three of them give 6 failed Reads in a row at the start of each Check, so the block guard stops it before anything else is read."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 464,
+      "category": "logic",
+      "severity": "low",
+      "description": "A single failed calendar Read since the last good one, with that good Read over an hour old, counts as an outage. When a rotation takes over an hour, a restaurant that waited its turn and then hit one stray failure (and, since failed Reads count as reads, waits a whole rotation again) gets a silent Baseline and loses its New Slots. A failing spell should be measured by the failures, not from the last good Read (#44)."
+    }
+  ]
+}

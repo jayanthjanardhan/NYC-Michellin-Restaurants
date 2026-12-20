@@ -1,0 +1,28 @@
+{
+  "id": "address-maps-url-stored",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "7a1bac4dd134",
+  "smoke": false,
+  "sources": [
+    "PR #47 as merged, with 0c2607c undone",
+    "0c2607c"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 68,
+      "category": "standards",
+      "severity": "medium",
+      "description": "maps_url is derived from the name and address, yet it is stored on both BoardRow and OfflineRow and computed in both builders. Keep the address on the rows and build the link where it's shown."
+    },
+    {
+      "file": "src/nyc_michelin/templates/board.html",
+      "line": 137,
+      "category": "standards",
+      "severity": "low",
+      "description": "The address cell is written out twice (checked rows and Offline rows), identical but for the variable. One macro for the cell keeps them from drifting."
+    }
+  ]
+}

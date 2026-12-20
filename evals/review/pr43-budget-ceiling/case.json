@@ -1,0 +1,28 @@
+{
+  "id": "pr43-budget-ceiling",
+  "set": "review",
+  "provenance": "history",
+  "kind": "request-budget",
+  "baseCommit": "3075defa2386",
+  "smoke": false,
+  "sources": [
+    "PR #43 as merged, with the budget check of d23feb1 undone",
+    "d23feb1"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/resy_access.py",
+      "line": 58,
+      "category": "spec",
+      "severity": "medium",
+      "description": "Nothing enforces the docstring's promise that the budget can be lowered but never raised: ResyAccess accepts budget=1000 (or 0). The 100-request ceiling decided on #40 is what keeps the home IP from being blocked again; refuse a budget outside 1..REQUESTS_PER_CHECK."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 464,
+      "category": "logic",
+      "severity": "low",
+      "description": "A single failed calendar Read since the last good one, with that good Read over an hour old, counts as an outage. When a rotation takes over an hour, a restaurant that waited its turn and then hit one stray failure (and, since failed Reads count as reads, waits a whole rotation again) gets a silent Baseline and loses its New Slots. A failing spell should be measured by the failures, not from the last good Read (#44)."
+    }
+  ]
+}

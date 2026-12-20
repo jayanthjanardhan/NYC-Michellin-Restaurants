@@ -1,0 +1,12 @@
+{
+  "id": "past-slots-ended-fix",
+  "set": "review",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "baseCommit": "1d590962971f",
+  "smoke": false,
+  "sources": [
+    "318c6bf, review of #38"
+  ],
+  "defects": []
+}
