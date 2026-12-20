@@ -1,0 +1,16 @@
+{
+  "id": "resy-api-key-env",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "resy-reader",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "RESY_API_KEY, trimmed, replaces the built-in key in the Authorization header; blank or unset keeps the default.",
+    "Every other header is unchanged.",
+    "docs/running-on-the-mac.md says what to do when the key rotates."
+  ]
+}

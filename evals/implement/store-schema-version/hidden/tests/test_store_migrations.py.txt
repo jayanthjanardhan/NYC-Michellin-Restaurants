@@ -1,0 +1,77 @@
+"""Database migrations are numbered by SQLite's user_version (refactor case)."""
+
+import sqlite3
+
+import pytest
+
+from nyc_michelin import store
+
+OLD_READS = """CREATE TABLE reads (
+    id INTEGER PRIMARY KEY, restaurant TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL,
+    party_size INTEGER NOT NULL, date TEXT, ok INTEGER NOT NULL, error TEXT)"""
+
+
+def version(path):
+    with sqlite3.connect(path) as db:
+        return db.execute("PRAGMA user_version").fetchone()[0]
+
+
+def test_a_new_database_is_at_the_latest_version(tmp_path):
+    path = tmp_path / "t.sqlite3"
+    with store.connect(path):
+        pass
+
+    assert version(path) == len(store.MIGRATIONS) >= 1
+
+
+def test_a_database_from_before_check_at_is_migrated_and_numbered(tmp_path):
+    path = tmp_path / "t.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute(OLD_READS)
+        db.execute(
+            "INSERT INTO reads (restaurant, at, kind, party_size, ok) VALUES ('saga', '2026-12-14T15:00:00+00:00', 'calendar', 2, 1)"
+        )
+
+    with store.connect(path) as db:
+        [row] = db.execute("SELECT at, check_at FROM reads").fetchall()
+
+    assert row["check_at"] == row["at"]
+    assert version(path) == len(store.MIGRATIONS)
+
+
+def test_a_database_already_migrated_by_the_old_code_is_numbered_without_changes(tmp_path):
+    path = tmp_path / "t.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.executescript(store.SCHEMA)  # has check_at, but user_version 0
+        db.execute(
+            "INSERT INTO reads (restaurant, at, check_at, kind, party_size, ok)"
+            " VALUES ('saga', '2026-12-14T15:00:05+00:00', '2026-12-14T15:00:00+00:00', 'calendar', 2, 1)"
+        )
+
+    with store.connect(path) as db:
+        [row] = db.execute("SELECT check_at FROM reads").fetchall()
+
+    assert row["check_at"] == "2026-12-14T15:00:00+00:00"
+    assert version(path) == len(store.MIGRATIONS)
+
+
+def test_migrations_run_once(tmp_path, monkeypatch):
+    path = tmp_path / "t.sqlite3"
+    ran = []
+    monkeypatch.setattr(store, "MIGRATIONS", [*store.MIGRATIONS, lambda db: ran.append(True)])
+
+    for _ in range(3):
+        with store.connect(path):
+            pass
+
+    assert ran == [True]
+    assert version(path) == len(store.MIGRATIONS)
+
+
+def test_a_database_from_a_newer_app_is_refused(tmp_path):
+    path = tmp_path / "t.sqlite3"
+    with sqlite3.connect(path) as db:
+        db.execute(f"PRAGMA user_version = {len(store.MIGRATIONS) + 1}")
+
+    with pytest.raises(RuntimeError, match="newer"), store.connect(path):
+        pass

@@ -1,0 +1,103 @@
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..5aca6f6 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -61,25 +61,49 @@ def maps_link(name: str, address: str) -> str:
+ 
+ 
+ @dataclass(frozen=True)
+-class BoardRow:
+-    short_name: str
+-    name: str
+-    address: str
+-    stars: int
++class _RestaurantRow:
++    """A Board row about one restaurant: its details are the restaurant's own, not copies."""
++
++    restaurant: Restaurant
++
++    @property
++    def short_name(self) -> str:
++        return self.restaurant.short_name
++
++    @property
++    def name(self) -> str:
++        return self.restaurant.name
++
++    @property
++    def address(self) -> str:
++        return self.restaurant.address
++
++    @property
++    def stars(self) -> int:
++        return self.restaurant.stars
++
++
++@dataclass(frozen=True)
++class BoardRow(_RestaurantRow):
+     cells: list[Cell]
+ 
+ 
+ @dataclass(frozen=True)
+-class OfflineRow:
++class OfflineRow(_RestaurantRow):
+     """An Offline Restaurant: a grey row at the bottom of the Board, no counts."""
+ 
+-    short_name: str
+-    name: str
+-    address: str
+-    stars: int
+-    platform: str  # tock, opentable, sevenrooms, phone or unknown
+-    booking_url: str | None
+-    phone: str | None
++    @property
++    def platform(self) -> str:
++        """tock, opentable, sevenrooms, phone or unknown."""
++        return self.restaurant.platform
++
++    @property
++    def booking_url(self) -> str | None:
++        return self.restaurant.booking_url
++
++    @property
++    def phone(self) -> str | None:
++        return self.restaurant.phone
+ 
+ 
+ @dataclass(frozen=True)
+@@ -146,19 +170,7 @@ def build_page(
+     open_slots = _open_slots(db, days[0], days[-1], party_size)
+     by_stars = sorted(restaurants, key=lambda r: -r.stars)
+     checked = [r for r in by_stars if r.is_checked]
+-    offline_rows = [
+-        OfflineRow(
+-            short_name=r.short_name,
+-            name=r.name,
+-            address=r.address,
+-            stars=r.stars,
+-            platform=r.platform,
+-            booking_url=r.booking_url,
+-            phone=r.phone,
+-        )
+-        for r in by_stars
+-        if not r.is_checked
+-    ]
++    offline_rows = [OfflineRow(r) for r in by_stars if not r.is_checked]
+     alert_list = _alert_list(db, restaurants, now, last_visit)
+     unseen = [card for card in alert_list if card.is_unseen]
+     unseen_slots = {  # still open: a slot that closed and came back is a later Appearance
+@@ -168,13 +180,7 @@ def build_page(
+         if slot.is_open
+     }
+     rows = [
+-        BoardRow(
+-            short_name=r.short_name,
+-            name=r.name,
+-            address=r.address,
+-            stars=r.stars,
+-            cells=[_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days],
+-        )
++        BoardRow(r, [_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days])
+         for r in checked
+     ]
+     return PageView(

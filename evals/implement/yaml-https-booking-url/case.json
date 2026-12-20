@@ -1,0 +1,16 @@
+{
+  "id": "yaml-https-booking-url",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "A booking_url that isn't a full https:// link with a host stops start-up, naming the file, entry and field.",
+    "Full https links, query strings included, still load; the shipped list still loads.",
+    "The field notes in restaurants.yaml say what a booking link must be."
+  ]
+}

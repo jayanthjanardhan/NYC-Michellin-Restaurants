@@ -1,0 +1,58 @@
+"""A New Slot today needs 3 hours' notice to alert; other days keep the 1-hour rule."""
+
+from datetime import date, time
+
+from seam1 import counts, ny, restaurant, slots
+
+from nyc_michelin.checker import decide_alert
+
+TODAY, TOMORROW = date(2026, 12, 14), date(2026, 12, 15)
+
+
+def test_a_slot_today_2_h_59_away_does_not_alert_and_one_3_h_away_does(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 15, 0))
+    t.check()
+
+    t.advance(minutes=1)  # 3:01 pm
+    t.resy.open("le-bernardin", TODAY, "18:00")  # 2 h 59 min away
+    t.resy.open("le-bernardin", TODAY, "18:01")  # exactly 3 h away
+    t.check()
+    page = t.page()
+
+    [card] = page.alert_cards
+    assert slots(card) == [("le-bernardin", TODAY, "18:01", 2)]
+    assert counts(page, "le-bernardin")[0] == 2
+    assert t.reason("le-bernardin", TODAY, "18:00") == "today-within-3-hours"
+
+
+def test_tomorrow_is_not_today_even_within_3_hours(tracker):
+    # Rule order: Preferred Seating first, so this checks the rule at the decision itself.
+    decision = decide_alert((TOMORROW, time(0, 30), 2), ny(2026, 12, 14, 22, 0), is_baseline=False)
+    assert decision.reason != "today-within-3-hours"
+
+
+def test_a_slot_tomorrow_evening_alerts_whenever_it_is_read(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 18, 0))
+    t.check()
+
+    t.advance(minutes=5)
+    t.resy.open("le-bernardin", TOMORROW, "17:00")
+    t.check()
+
+    [card] = t.page().alert_cards
+    assert slots(card) == [("le-bernardin", TOMORROW, "17:00", 2)]
+
+
+def test_today_is_new_york_today(tracker):
+    # 9:30 pm on 14 Dec in New York is 15 Dec in UTC: a 15 Dec slot is tomorrow, and is not held to 3 hours.
+    decision = decide_alert((TOMORROW, time(12, 0), 2), ny(2026, 12, 14, 21, 30), is_baseline=False)
+    assert decision.reason == "outside-preferred-seating"  # Tuesday lunch: not Preferred Seating, nor today
+    decision = decide_alert((TODAY, time(20, 0), 2), ny(2026, 12, 14, 17, 30), is_baseline=False)
+    assert (decision.alerted, decision.reason) == (False, "today-within-3-hours")
+
+
+def test_the_reason_is_today_within_3_hours_only_past_the_1_hour_rule():
+    now = ny(2026, 12, 14, 17, 0)
+    assert decide_alert((TODAY, time(17, 30), 2), now, is_baseline=False).reason == "starts-within-1-hour"
+    assert decide_alert((TODAY, time(19, 0), 2), now, is_baseline=False).reason == "today-within-3-hours"
+    assert decide_alert((TODAY, time(20, 0), 2), now, is_baseline=False).reason == "alerted"

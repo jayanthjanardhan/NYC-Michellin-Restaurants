@@ -1,0 +1,18 @@
+{
+  "id": "failing-spell",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "request-budget",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "#44 part 1",
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "A failing spell is the restaurant's failed calendar Reads since its last good one, first to last; more than an hour is an outage.",
+    "One stray failure followed by a long wait for the budget compares normally and alerts.",
+    "Repeated failures over an hour apart are still an outage; the tracker-stopped rule is unchanged.",
+    "The read-log tests change on purpose; SPEC rule 4 and ADR 0007 state the measure."
+  ]
+}

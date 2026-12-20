@@ -1,0 +1,105 @@
+"""A failing spell is a restaurant's failed calendar Reads, first to last (#44 part 1).
+
+When a full rotation through the restaurants takes over an hour, a restaurant
+that fails once goes to the back and isn't read again for over an hour. That
+wait is not a failing spell: only failures spanning more than an hour are.
+"""
+
+from datetime import date, timedelta
+
+from seam1 import ny, restaurant, slots
+
+from nyc_michelin.checker import WHOLE_RESTAURANT_REQUESTS
+from nyc_michelin.resy_access import ResyAccess
+
+NEAR = date(2026, 12, 15)
+NEW_SLOT_DAY = date(2026, 12, 16)
+DINNER = "19:00"
+
+
+def _slow_rotation(tracker, how_many=39):
+    """Restaurants of 3 requests each under a budget that starts 3 per Check: 13 Checks, 65 minutes, a rotation."""
+    names = [f"restaurant-{i:02}" for i in range(how_many)]
+    t = tracker([restaurant(name) for name in names], now=ny(2026, 12, 14, 10, 0))
+    t.access = ResyAccess(t.resy, budget=WHOLE_RESTAURANT_REQUESTS + 6, sleep=lambda _: None)
+    for name in names:
+        t.resy.open(name, NEAR, "18:00")
+    return t, names
+
+
+def _calendar_reads_of(t, name):
+    venue = next(r.resy_venue_id for r in t.restaurants if r.short_name == name)
+    return sum(1 for r in t.resy.requests if r[0] == "calendar" and r[1] == venue and r[2] == 2)
+
+
+def _check_until_read(t, name, times):
+    """Checks every 5 minutes until `name`'s calendar has been read `times` more times."""
+    target = _calendar_reads_of(t, name) + times
+    for _ in range(100):
+        t.advance(minutes=5)
+        t.check()
+        if _calendar_reads_of(t, name) >= target:
+            return
+    raise AssertionError(f"{name} not read {times} times")
+
+
+def _alerted(t, last_visit):
+    return {s[0] for card in t.page(last_visit=last_visit).alert_cards for s in slots(card)}
+
+
+def test_one_failed_read_then_a_wait_of_over_an_hour_for_the_budget_still_alerts(tracker):
+    t, names = _slow_rotation(tracker)
+    stray = names[0]
+    _check_until_read(t, stray, 1)  # the Baseline of the first restaurants
+    _check_until_read(t, names[-1], 1)  # ... and of the rest
+    last_visit = t.now
+
+    t.resy.fail(stray)
+    _check_until_read(t, stray, 1)  # one Check's Reads of it fail: a stray 500
+    t.resy.recover(stray)
+    failed_at = t.now
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, DINNER)
+    _check_until_read(t, stray, 1)  # back of the queue: its next turn is a rotation later
+
+    assert t.now - failed_at > timedelta(hours=1)
+    assert stray in _alerted(t, last_visit)
+
+
+def test_failures_spanning_more_than_an_hour_are_still_an_outage_when_reads_are_an_hour_apart(tracker):
+    t, names = _slow_rotation(tracker)
+    broken = names[0]
+    _check_until_read(t, broken, 1)
+    _check_until_read(t, names[-1], 1)
+    last_visit = t.now
+
+    t.resy.fail(broken)
+    _check_until_read(t, broken, 1)
+    first_failure = t.now
+    _check_until_read(t, broken, 1)  # failed again, a rotation later
+    assert t.now - first_failure > timedelta(hours=1)
+    t.resy.recover(broken)
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, DINNER)
+    _check_until_read(t, broken, 1)
+
+    assert broken not in _alerted(t, last_visit)  # a silent Baseline
+    assert names[1] in _alerted(t, last_visit)
+
+
+def test_the_restaurants_a_block_hit_alert_after_their_wait(tracker):
+    t, names = _slow_rotation(tracker)
+    _check_until_read(t, names[-1], 1)  # the Baseline
+
+    t.advance(minutes=5)
+    for name in names:
+        t.resy.fail(name)
+    t.check()  # Resy blocks: the first 3 restaurants fail once, the rest are not reached
+    for name in names:
+        t.resy.recover(name)
+    last_visit = t.now
+    for name in names:
+        t.resy.open(name, NEW_SLOT_DAY, DINNER)
+    _check_until_read(t, names[2], 1)
+
+    assert _alerted(t, last_visit) == set(names)

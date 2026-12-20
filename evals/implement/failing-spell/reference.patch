@@ -1,0 +1,76 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..5bc18e8 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -101,7 +101,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 1. **Same slot** = restaurant + date + seating time + party size (+ Tock experience, if Tock is tracked).
+ 2. **Baseline:** a restaurant's first successful read (first check ever, or newly added to the list) is recorded with no Alert.
+ 3. **Failed reads are unknown, never empty.** A failed read (whole restaurant, or one Resy date's times) never overwrites the last good state and never counts as a slot being gone.
+-4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, and a restaurant that only waited its turn for the request budget (§7.3), however long, are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
++4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour (its failed calendar reads since its last good one span more than an hour, first to last: one stray failure never does, [#44](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/44)), its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, and a restaurant that only waited its turn for the request budget (§7.3), however long, are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
+ 5. **Reappearing slots:** a slot that comes back after being gone (across successful reads) for less than 1 hour never alerts, whatever its history. Gone 1 hour or more, it alerts again.
+ 6. **No confirmation:** a New Slot alerts on the first check that sees it.
+ 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
+diff --git a/docs/adr/0007-a-request-budget-per-check.md b/docs/adr/0007-a-request-budget-per-check.md
+index b25956b..658bc62 100644
+--- a/docs/adr/0007-a-request-budget-per-check.md
++++ b/docs/adr/0007-a-request-budget-per-check.md
+@@ -12,7 +12,7 @@ A Baseline cut short would be worse than none. If a Check read a restaurant's ca
+ 
+ - **Alerts are slower.** With about 36 restaurants and a few available dates each, a Check reads 5 to 10 restaurants, so each is read every 15 to 25 minutes, not every 5. A New Slot can take up to about 25 minutes to alert, not 10. At worst, when every near date is open at every restaurant, only 3 fit in a Check and each is read about hourly. That was the trade the owner chose ([#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
+ - **A Baseline is spread out.** After the MacBook sleeps for more than an hour, every restaurant is re-baselined over the next few Checks, never in one burst, and none of them alerts. A slot that opens after the MacBook wakes but before its restaurant's turn is part of that Baseline, so it doesn't alert either: up to about an hour of openings after waking go unalerted.
+-- **Waiting for the budget is not an outage.** A restaurant unread for more than an hour used to be re-baselined (SPEC §7.2 rule 4), which silently drops its Alerts. With every near date open, a full rotation takes over an hour (the review of #43 lost 13 of 37 Alerts that way). So rule 4 now counts only an hour of the tracker not running, or of the restaurant's own Reads failing; a restaurant that waited its turn compares normally and its Alert is late, not lost ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)). Each Check logs "Check read N of M restaurants with K Resy requests"; if N stays small and Alerts feel slow, raise the budget.
++- **Waiting for the budget is not an outage.** A restaurant unread for more than an hour used to be re-baselined (SPEC §7.2 rule 4), which silently drops its Alerts. With every near date open, a full rotation takes over an hour (the review of #43 lost 13 of 37 Alerts that way). So rule 4 now counts only an hour of the tracker not running, or of the restaurant's own Reads failing; a restaurant that waited its turn compares normally and its Alert is late, not lost. A failing spell is measured from the restaurant's first failed calendar Read to its last since its last good one ([#44](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/44)): a broken restaurant goes to the back of the order after each try, so one stray failure is followed by a whole rotation's wait, which mustn't count as failing ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)). Each Check logs "Check read N of M restaurants with K Resy requests"; if N stays small and Alerts feel slow, raise the budget.
+ - **Later dates are read less often than hourly** when the budget is tight: they get only what the near dates leave.
+ 
+ ## Considered Options
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..8196cf5 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -287,7 +287,7 @@ def _read_near_dates(check: _CheckReads, restaurant: Restaurant) -> _RestaurantR
+     reading = _RestaurantReads(
+         restaurant=restaurant,
+         started=now,
+-        is_baseline=_needs_baseline(check.db, restaurant.short_name, now, check.check_at),
++        is_baseline=_needs_baseline(check.db, restaurant.short_name, check.check_at),
+         later_due=_later_times_due(check.db, restaurant.short_name, now),
+         first=first,
+         last=last,
+@@ -434,7 +434,7 @@ def _record_seen(
+     return inserted.lastrowid if decision.alerted else None
+ 
+ 
+-def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, check_at: datetime) -> bool:
++def _needs_baseline(db: sqlite3.Connection, short_name: str, check_at: datetime) -> bool:
+     """A silent Baseline: the restaurant's first good Read, or its first after an outage (SPEC §7.2 rule 4).
+ 
+     An outage is more than an hour in which this restaurant could have been read
+@@ -442,8 +442,9 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, chec
+ 
+     - the tracker wasn't running (the Mac asleep, the app stopped): more than an
+       hour between one Check's last Read and the next Check's start; or
+-    - its own Reads kept failing: a failed calendar Read since the last good one,
+-      and that good one more than an hour before `now`, when its Reads start.
++    - its own Reads kept failing: its failed calendar Reads since the last good
++      one span more than an hour, first to last (#44). One stray failure is not
++      an outage, however long the restaurant then waits for the request budget.
+ 
+     Waiting for the request budget is not an outage (ADR 0007): a restaurant the
+     last few Checks left out compares normally, however long it waited. So does
+@@ -456,12 +457,11 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, chec
+     ).fetchone()
+     if last_good is None:
+         return True
+-    last_good_at = from_db(last_good["at"])
+-    failed_since = db.execute(
+-        "SELECT 1 FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 0 AND at > ? LIMIT 1",
++    first_failed, last_failed = db.execute(
++        "SELECT MIN(at), MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 0 AND at > ?",
+         (short_name, last_good["at"]),
+     ).fetchone()
+-    if failed_since and now - last_good_at > OUTAGE_REBASELINE:
++    if first_failed and from_db(last_failed) - from_db(first_failed) > OUTAGE_REBASELINE:
+         return True
+     return _tracker_stopped_since(db, from_db(last_good["check_at"]), check_at)
+ 

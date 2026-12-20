@@ -1,0 +1,17 @@
+{
+  "id": "same-day-notice",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "A New Slot today alerts only if it starts at least 3 hours after it was read; exactly 3 hours alerts.",
+    "Under 1 hour stays starts-within-1-hour; today from 1 up to 3 hours is today-within-3-hours.",
+    "Other days keep the 1-hour rule; the existing 60-minute boundary test is updated on purpose.",
+    "SPEC rule 10, the reasons list and GLOSSARY describe it."
+  ]
+}

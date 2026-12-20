@@ -1,0 +1,16 @@
+{
+  "id": "rows-carry-restaurant",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "refactor",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "BoardRow holds restaurant and cells, and OfflineRow holds restaurant, with no copied fields.",
+    "Rows still read row.name, short_name, stars, address (and platform, booking_url, phone for Offline rows).",
+    "build_page no longer copies fields; behaviour is unchanged and no test was weakened."
+  ]
+}

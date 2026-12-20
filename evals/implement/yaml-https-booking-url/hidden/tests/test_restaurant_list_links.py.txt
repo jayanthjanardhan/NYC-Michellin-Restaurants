@@ -1,0 +1,45 @@
+"""A booking link must be a link the Board can open: a full https:// address."""
+
+import pytest
+
+from nyc_michelin.restaurants import RestaurantListError, load_restaurants
+
+
+def write(tmp_path, booking_url):
+    path = tmp_path / "restaurants.yaml"
+    path.write_text(
+        "restaurants:\n"
+        "  - {short_name: le-bernardin, name: Le Bernardin, address: x, stars: 3, platform: resy, resy_venue_id: 1}\n"
+        f"  - short_name: per-se\n    name: Per Se\n    address: y\n    stars: 3\n    platform: tock\n"
+        f"    booking_url: {booking_url!r}\n"
+    )
+    return path
+
+
+@pytest.mark.parametrize(
+    "booking_url",
+    [
+        "www.exploretock.com/perse",  # no scheme: the browser treats it as a path on the tracker
+        "exploretock.com/perse",
+        "http://www.exploretock.com/perse",  # not https
+        "https:/www.exploretock.com/perse",  # no host
+        "https://www.exploretock.com/per se",  # a space: pasted text, not a link
+        "javascript:alert(1)",
+    ],
+)
+def test_a_booking_link_that_is_not_a_full_https_link_stops_start_up(tmp_path, booking_url):
+    path = write(tmp_path, booking_url)
+
+    with pytest.raises(RestaurantListError) as error:
+        load_restaurants(path)
+
+    message = str(error.value)
+    assert str(path) in message
+    assert "restaurant #2 (per-se)" in message
+    assert "booking_url" in message
+
+
+def test_a_full_https_booking_link_loads(tmp_path):
+    path = write(tmp_path, "https://www.exploretock.com/perse?ref=nyc")
+
+    assert load_restaurants(path)[1].booking_url == "https://www.exploretock.com/perse?ref=nyc"

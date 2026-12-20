@@ -1,0 +1,17 @@
+{
+  "id": "preferred-seating-update",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "Friday lunch 12–3 pm is Preferred Seating; Thursday lunch is not.",
+    "Dinner runs to 9 pm on Friday and Saturday and to 8 pm on other days, both ends included.",
+    "The existing tests that pinned the old rule (Friday 1 pm, Saturday 8:30 pm, the cell-detail highlight) are updated, not deleted.",
+    "SPEC, GLOSSARY and README state the new rule."
+  ]
+}

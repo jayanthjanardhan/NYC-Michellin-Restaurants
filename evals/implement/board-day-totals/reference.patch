@@ -1,0 +1,61 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..695f1c8 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -125,7 +125,7 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ 1. **Red failure banner** (§7.6), only while a platform is failing.
+ 2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
+ 3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+-4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
++4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. A last row, **All restaurants**, totals each day's Open Slots across the checked restaurants. One filter: party size (2, 3 or both); it applies to the totals too.
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+ 
+ The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..275fb97 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -117,6 +117,7 @@ class PageView:
+     has_next_page: bool
+     party_size: int | None  # the filter: 2, 3, or None for both
+     rows: list[BoardRow]  # one per checked Tracked Restaurant
++    day_totals: list[int]  # per day of `days`: Open Slots across every row, for the party-size filter
+     offline_rows: list[OfflineRow]  # most stars first, below the checked rows
+     alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
+     unseen_alert_count: int
+@@ -184,6 +185,7 @@ def build_page(
+         has_next_page=page_offset < LAST_PAGE,
+         party_size=party_size,
+         rows=rows,
++        day_totals=[sum(row.cells[i].count for row in rows) for i in range(len(days))],
+         offline_rows=offline_rows,
+         alert_cards=unseen,
+         unseen_alert_count=len(unseen),
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 19a17fb..70ed006 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -27,6 +27,7 @@
+     .board .c1 { background: #dcfce7; } .board .c2 { background: #86efac; } .board .c3 { background: #22c55e; color: #fff; }
+     .board .cell.selected { box-shadow: 0 0 0 2px #1a1a1a; }
+     .board tr.offline td, .board tr.offline th { color: #6b7280; background: #fafafa; }
++    .board tr.totals th, .board tr.totals td { font-weight: 600; border-bottom: none; border-top: 2px solid #e5e7eb; }
+     .board tr.offline td { text-align: left; }
+     .board .book { font-weight: 600; color: #2563eb; text-decoration: none; }
+     .cell-detail { margin: 0 0 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; }
+@@ -158,6 +159,15 @@
+       </tr>
+       {% endfor %}
+     </tbody>
++    <tfoot>
++      <tr class="totals">
++        <th class="name">All restaurants</th>
++        <td class="address"></td>
++        {% for total in page.day_totals %}
++        <td data-day="{{ page.days[loop.index0].isoformat() }}" data-total="{{ total }}">{{ total if total else '' }}</td>
++        {% endfor %}
++      </tr>
++    </tfoot>
+   </table>
+   <script>
+     // Mark all seen: the browser remembers this page's moment as its last visit (SPEC §7.4).

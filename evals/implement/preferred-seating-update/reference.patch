@@ -1,0 +1,81 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index d771fa1..d0602c7 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -53,7 +53,7 @@ Today and the next 13 days, in New York time: the only dates for which a **New S
+ _Avoid_: Lookback, notice period
+ 
+ **Preferred Seating**:
+-The seating times that matter for **Alerts**: 5 pm to 8 pm every day, plus 12 noon to 3 pm on Saturdays and Sundays, both ends included.
++The seating times that matter for **Alerts**: 5 pm to 8 pm (to 9 pm on Fridays and Saturdays), plus 12 noon to 3 pm from Friday to Sunday, both ends included.
+ _Avoid_: Time filter, dinner window
+ 
+ **Alert**:
+diff --git a/README.md b/README.md
+index f5c580c..8d66695 100644
+--- a/README.md
++++ b/README.md
+@@ -8,7 +8,7 @@ A personal, read-only tracker of reservation openings at NYC's Michelin-starred
+   - The **36 on Resy** are checked automatically.
+   - The rest (Tock, OpenTable, SevenRooms, unknown) are listed as **Offline**, with their booking link or phone number.
+ - **Covers party sizes 2 and 3** across a rolling **90-day** window.
+-- **Alerts** on new openings in the next **14 days** during preferred seating (5–8 pm daily, plus 12–3 pm on weekends).
++- **Alerts** on new openings in the next **14 days** during preferred seating (5–8 pm, to 9 pm on Fridays and Saturdays, plus 12–3 pm Friday to Sunday).
+   - Alerts are shown on the page only: unseen ones are highlighted, the tab title counts them, and each slot shows whether it is still open.
+   - An opening usually shows up within about 25 minutes, and at worst within about an hour.
+ - **The Board** (http://127.0.0.1:8000) shows Alert cards on top, then a restaurant × day grid of every open slot. Each time links to booking, and each address links to Google Maps.
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..b01f285 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -23,7 +23,7 @@ The tool only tracks. The user books every reservation themselves through the li
+ | Tracking Window | Rolling 90 days from today. |
+ | New Slot | An Open Slot that exists now but did not exist at the previous successful check (cancellation or newly added seating). Exceptions in 7.2. |
+ | Alert Window | New Slots on dates from today through the next 13 days (New York time) trigger Alerts. New Slots further out appear only on the web page. |
+-| Preferred Seating | 5–8 pm every day, plus 12 noon–3 pm on Saturday and Sunday. Friday counts as a weekday. Applies to Alerts only. |
++| Preferred Seating | 5–8 pm Sunday to Thursday, 5–9 pm on Friday and Saturday, plus 12 noon–3 pm Friday to Sunday. Applies to Alerts only. |
+ | Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
+ | Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
+ | Alert latency | A New Slot usually appears in the Alert list within about 25 minutes, at worst about an hour: each restaurant is read every 15–25 minutes when it has a few open dates, and about hourly when every near date is open at every restaurant (only 3 fit in a Check), within a budget of 100 Resy requests per Check (§7.3, [ADR 0007](docs/adr/0007-a-request-budget-per-check.md)). Seeing it is up to the user. |
+@@ -106,7 +106,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 6. **No confirmation:** a New Slot alerts on the first check that sees it.
+ 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
+ 8. **Release drops** (dates newly released inside the Alert Window) do alert.
+-9. **Boundaries:** New York time. Alert Window = today plus the next 13 days. Preferred Seating includes both ends: 5:00–8:00 pm daily, 12:00–3:00 pm Saturday and Sunday.
++9. **Boundaries:** New York time. Alert Window = today plus the next 13 days. Preferred Seating includes both ends: 5:00–8:00 pm Sunday to Thursday, 5:00–9:00 pm Friday and Saturday, 12:00–3:00 pm Friday to Sunday.
+ 10. **Too soon:** slots starting within 1 hour of the check (or already past) do not alert; they still show on the page.
+ 11. **No quiet hours:** Alerts are recorded at any hour.
+ 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
+diff --git a/src/nyc_michelin/windows.py b/src/nyc_michelin/windows.py
+index c76535a..c3d82ce 100644
+--- a/src/nyc_michelin/windows.py
++++ b/src/nyc_michelin/windows.py
+@@ -12,11 +12,14 @@ PARTY_SIZES = (2, 3)
+ TRACKING_WINDOW_DAYS = 90
+ # Alert Window: today plus the next 13 days (14 days). Also the Board's page size.
+ ALERT_WINDOW_DAYS = 14
+-# Preferred Seating, both ends included: dinner every day, lunch on Saturday and
+-# Sunday only (Friday is a weekday).
++# Preferred Seating, both ends included: dinner every day, to 9 pm on Friday and
++# Saturday; lunch from Friday to Sunday.
+ DINNER = (time(17, 0), time(20, 0))
+-WEEKEND_LUNCH = (time(12, 0), time(15, 0))
+-SATURDAY, SUNDAY = 5, 6
++LATE_DINNER = (time(17, 0), time(21, 0))
++LUNCH = (time(12, 0), time(15, 0))
++FRIDAY, SATURDAY, SUNDAY = 4, 5, 6
++LATE_DINNER_DAYS = (FRIDAY, SATURDAY)
++LUNCH_DAYS = (FRIDAY, SATURDAY, SUNDAY)
+ 
+ 
+ def ny_today(now: datetime) -> date:
+@@ -38,5 +41,8 @@ def in_alert_window(day: date, now: datetime) -> bool:
+ 
+ def is_preferred_seating(day: date, seating_time: time) -> bool:
+     """Whether a seating time is Preferred Seating on that date (SPEC §7.2)."""
+-    windows = [DINNER, WEEKEND_LUNCH] if day.weekday() in (SATURDAY, SUNDAY) else [DINNER]
++    weekday = day.weekday()
++    windows = [LATE_DINNER if weekday in LATE_DINNER_DAYS else DINNER]
++    if weekday in LUNCH_DAYS:
++        windows.append(LUNCH)
+     return any(start <= seating_time <= end for start, end in windows)

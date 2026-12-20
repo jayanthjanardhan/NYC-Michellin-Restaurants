@@ -1,0 +1,79 @@
+"""The status line says when the tracker has stopped checking (no Check for over 15 minutes)."""
+
+from seam1 import ny, restaurant
+
+from nyc_michelin.web import create_app
+
+
+def test_before_the_first_check_the_status_line_does_not_say_the_tracker_stopped(tracker):
+    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
+
+    status = t.page().status
+
+    assert not status.not_checking
+    assert status.text == "Resy not checked yet"
+
+
+def test_a_check_15_minutes_ago_is_still_checking(tracker):
+    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    t.advance(minutes=15)
+
+    status = t.page().status
+
+    assert not status.not_checking
+    assert status.text == "Resy checked 15 min ago"
+
+
+def test_no_check_for_over_15_minutes_says_the_tracker_may_not_be_running(tracker):
+    t = tracker(
+        [restaurant("daniel"), restaurant("per-se", platform="tock", booking_url="https://example.com/p")],
+        now=ny(2026, 12, 14, 10, 0),
+    )
+    t.check()
+    t.advance(hours=2, minutes=10)
+
+    status = t.page().status
+
+    assert status.not_checking
+    assert status.text == "Resy checked 2 h 10 min ago · Tock not checked · no Check for 2 h 10 min: is the tracker running?"
+
+
+def test_checks_whose_reads_all_fail_are_still_checks(tracker):
+    # The red banner covers a failing Resy; this line is about the tracker not running at all.
+    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    t.resy.fail("daniel")
+    for _ in range(12):
+        t.advance(minutes=5)
+        t.check()
+
+    status = t.page().status
+
+    assert not status.not_checking
+    assert status.text == "Resy checked 1 h ago"
+
+
+def test_the_last_read_counts_even_if_it_failed(tracker):
+    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    t.advance(minutes=30)
+    t.resy.fail("daniel")
+    t.check()
+    t.advance(minutes=20)
+
+    status = t.page().status
+
+    assert status.not_checking
+    assert status.text.endswith(" · no Check for 20 min: is the tracker running?")
+
+
+def test_the_page_shows_the_warning_as_a_not_checking_status(tracker):
+    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+    t.advance(minutes=16)
+
+    html = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client().get("/").get_data(as_text=True)
+
+    assert '<p class="status not-checking">' in html
+    assert "no Check for 16 min: is the tracker running?" in html

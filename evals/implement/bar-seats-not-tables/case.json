@@ -1,0 +1,16 @@
+{
+  "id": "bar-seats-not-tables",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "resy-reader",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "Slots whose seating type has the whole word bar or lounge (any case) are not Open Slots; Barrel Room is.",
+    "A time open at a table and at the bar is one Open Slot; a day open only at the bar reads as a successful empty Read.",
+    "GLOSSARY says bar and lounge seats aren't Open Slots."
+  ]
+}

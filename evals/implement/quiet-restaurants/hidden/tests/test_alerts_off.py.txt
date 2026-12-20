@@ -1,0 +1,71 @@
+"""A restaurant listed with `alerts: false` stays on the Board, but its New Slots never alert."""
+
+from dataclasses import replace
+from datetime import date, time
+
+import pytest
+from seam1 import counts, ny, restaurant, slots
+
+from nyc_michelin.checker import decide_alert
+from nyc_michelin.restaurants import RestaurantListError, load_restaurants
+
+DAY = date(2026, 12, 16)  # Wednesday, in the Alert Window
+
+
+def test_a_restaurant_with_alerts_off_shows_its_slots_but_never_alerts(tracker):
+    t = tracker([replace(restaurant("cote"), alerts=False), restaurant("saga")], now=ny(2026, 12, 14, 10, 0))
+    t.check()
+
+    t.advance(minutes=5)
+    t.resy.open("cote", DAY, "19:00")
+    t.resy.open("saga", DAY, "19:00")
+    t.check()
+    page = t.page()
+
+    [card] = page.alert_cards
+    assert slots(card) == [("saga", DAY, "19:00", 2)]
+    assert counts(page, "cote")[2] == 1
+    assert t.reason("cote", DAY, "19:00") == "alerts-off"
+
+
+def test_with_alerts_off_a_baseline_is_still_a_baseline(tracker):
+    t = tracker([replace(restaurant("cote"), alerts=False)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("cote", DAY, "19:00")
+
+    t.check()
+
+    assert t.reason("cote", DAY, "19:00") == "baseline"
+
+
+def test_the_decision_names_the_reason():
+    decision = decide_alert((DAY, time(19, 0), 2), ny(2026, 12, 14, 10, 0), is_baseline=False, alerts_on=False)
+
+    assert (decision.alerted, decision.reason) == (False, "alerts-off")
+
+
+def write(tmp_path, alerts_line):
+    path = tmp_path / "restaurants.yaml"
+    path.write_text(
+        "restaurants:\n"
+        "  - short_name: cote\n    name: Cote\n    address: x\n    stars: 1\n    platform: resy\n    resy_venue_id: 7\n"
+        f"{alerts_line}"
+        "  - {short_name: saga, name: Saga, address: y, stars: 2, platform: resy, resy_venue_id: 8}\n"
+    )
+    return path
+
+
+def test_the_list_turns_alerts_off_with_alerts_false_and_they_are_on_by_default(tmp_path):
+    cote, saga = load_restaurants(write(tmp_path, "    alerts: false\n"))
+
+    assert (cote.alerts, saga.alerts) == (False, True)
+
+
+@pytest.mark.parametrize("value", ["'no'", "0", "maybe"])
+def test_alerts_must_be_true_or_false(tmp_path, value):
+    path = write(tmp_path, f"    alerts: {value}\n")
+
+    with pytest.raises(RestaurantListError) as error:
+        load_restaurants(path)
+
+    assert "restaurant #1 (cote)" in str(error.value)
+    assert "'alerts'" in str(error.value)

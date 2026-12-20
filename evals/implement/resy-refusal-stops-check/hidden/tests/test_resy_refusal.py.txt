@@ -1,0 +1,100 @@
+"""HTTP 403 or 429 means Resy is refusing this client: the Check stops calling Resy at once."""
+
+from datetime import date
+
+import pytest
+import requests
+import responses
+from seam1 import ny, restaurant
+
+from nyc_michelin.resy import HttpResyReader, ReadFailed, Refused
+from nyc_michelin.resy_access import ResyAccess
+
+CALENDAR_URL = "https://api.resy.com/4/venue/calendar"
+DAY = date(2026, 12, 18)
+
+
+@pytest.mark.parametrize("status", [403, 429])
+def test_403_and_429_are_refusals_and_still_failed_reads(status):
+    with responses.RequestsMock() as resy:
+        resy.get(CALENDAR_URL, body="denied", status=status)
+        with pytest.raises(Refused, match=str(status)) as error:
+            HttpResyReader().read_calendar(1, 2, DAY, DAY)
+    assert isinstance(error.value, ReadFailed)
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [{"status": 500, "body": "{}"}, {"status": 400, "body": "{}"}, {"status": 503, "body": ""},
+     {"body": requests.exceptions.ReadTimeout()}, {"status": 200, "body": "<html>"}],
+    ids=["500", "400", "503", "timeout", "not-json"],
+)
+def test_other_failures_are_not_refusals(answer):
+    with responses.RequestsMock() as resy:
+        resy.get(CALENDAR_URL, **answer)
+        with pytest.raises(ReadFailed) as error:
+            HttpResyReader().read_calendar(1, 2, DAY, DAY)
+    assert not isinstance(error.value, Refused)
+
+
+class RefusingAfter:
+    """A reader that answers from `fake` until `refuse_on` requests have gone out, then raises Refused."""
+
+    def __init__(self, fake, refuse_on):
+        self.fake, self.refuse_on, self.sent = fake, refuse_on, 0
+
+    def _next(self):
+        self.sent += 1
+        if self.sent == self.refuse_on:
+            raise Refused("HTTP 429: Too Many Requests")
+
+    def read_calendar(self, *args):
+        self._next()
+        return self.fake.read_calendar(*args)
+
+    def read_times(self, *args):
+        self._next()
+        return self.fake.read_times(*args)
+
+
+def test_one_refusal_stops_the_session_without_another_request():
+    reader = RefusingAfter(type("Empty", (), {"read_calendar": lambda *a: set(), "read_times": lambda *a: []})(), 2)
+    session = ResyAccess(reader, sleep=lambda _: None).start_check()
+
+    session.read_calendar(1, 2, DAY, DAY)
+    with pytest.raises(Refused):
+        session.read_calendar(1, 3, DAY, DAY)
+
+    assert session.blocked
+    with pytest.raises(ReadFailed):
+        session.read_calendar(2, 2, DAY, DAY)
+    assert reader.sent == 2
+
+
+def test_a_refusal_stops_the_check_and_the_next_check_tries_again(tracker):
+    names = ["le-bernardin", "daniel", "crown-shy"]
+    t = tracker([restaurant(name) for name in names], now=ny(2026, 12, 14, 10, 0))
+    for name in names:
+        t.resy.open(name, DAY, "19:00")
+    reader = RefusingAfter(t.resy, refuse_on=4)  # the first restaurant's 3 requests, then a 429
+    t.access = ResyAccess(reader, sleep=lambda _: None)
+
+    t.check()
+    assert reader.sent == 4  # nothing after the refusal
+    first_check_page = t.page()
+    assert sum(sum(c.count for c in row.cells) for row in first_check_page.rows) == 1
+
+    t.advance(minutes=5)
+    t.check()  # a new Check: a new session, which calls Resy again
+    assert reader.sent > 4
+    assert all(sum(c.count for c in row.cells) == 1 for row in t.page().rows)
+
+
+def test_a_500_still_counts_toward_six_in_a_row_and_does_not_stop_the_check_alone(tracker):
+    t = tracker([restaurant("le-bernardin"), restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("daniel", DAY, "19:00")
+    t.resy.fail("le-bernardin")  # plain ReadFailed, like a 500
+
+    t.check()
+
+    assert sum(c.count for c in next(r for r in t.page().rows if r.short_name == "daniel").cells) == 1

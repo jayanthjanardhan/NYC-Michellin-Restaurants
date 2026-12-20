@@ -1,0 +1,52 @@
+"""The Resy API key can be overridden with RESY_API_KEY, for when Resy rotates it."""
+
+from datetime import date
+
+import pytest
+import responses
+
+from nyc_michelin.resy import API_KEY, HttpResyReader
+
+CALENDAR_URL = "https://api.resy.com/4/venue/calendar"
+
+
+@pytest.fixture
+def resy():
+    with responses.RequestsMock() as mock:
+        mock.get(CALENDAR_URL, json={"scheduled": []})
+        yield mock
+
+
+def _sent_headers(resy):
+    HttpResyReader().read_calendar(10726, 2, date(2026, 12, 14), date(2027, 3, 13))
+    return resy.calls[-1].request.headers
+
+
+def test_by_default_the_built_in_key_is_sent(resy, monkeypatch):
+    monkeypatch.delenv("RESY_API_KEY", raising=False)
+
+    assert _sent_headers(resy)["Authorization"] == f'ResyAPI api_key="{API_KEY}"'
+
+
+def test_resy_api_key_replaces_the_built_in_key(resy, monkeypatch):
+    monkeypatch.setenv("RESY_API_KEY", "  n3wK3yFr0mTh3Bundl3  ")
+
+    assert _sent_headers(resy)["Authorization"] == 'ResyAPI api_key="n3wK3yFr0mTh3Bundl3"'
+
+
+def test_a_blank_resy_api_key_keeps_the_built_in_key(resy, monkeypatch):
+    monkeypatch.setenv("RESY_API_KEY", "   ")
+
+    assert _sent_headers(resy)["Authorization"] == f'ResyAPI api_key="{API_KEY}"'
+
+
+def test_the_key_changes_only_the_authorization_header(resy, monkeypatch):
+    monkeypatch.delenv("RESY_API_KEY", raising=False)
+    default = dict(_sent_headers(resy))
+    monkeypatch.setenv("RESY_API_KEY", "n3wK3y")
+    overridden = dict(_sent_headers(resy))
+
+    assert {k: v for k, v in overridden.items() if k != "Authorization"} == {
+        k: v for k, v in default.items() if k != "Authorization"
+    }
+    assert overridden["X-Origin"] == "https://resy.com"

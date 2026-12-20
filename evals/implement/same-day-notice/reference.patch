@@ -1,0 +1,85 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index d771fa1..3dba127 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -57,5 +57,5 @@ The seating times that matter for **Alerts**: 5 pm to 8 pm every day, plus 12 no
+ _Avoid_: Time filter, dinner window
+ 
+ **Alert**:
+-One entry in the web page's Alert list, grouping every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**, starting at least an hour after the check. Shown on the page only; nothing is sent.
++One entry in the web page's Alert list, grouping every **New Slot** a check found inside the **Alert Window** and **Preferred Seating**, starting at least an hour after the check (three hours, for a slot today). Shown on the page only; nothing is sent.
+ _Avoid_: Notification, ping, email
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..12a5d59 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -107,7 +107,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
+ 8. **Release drops** (dates newly released inside the Alert Window) do alert.
+ 9. **Boundaries:** New York time. Alert Window = today plus the next 13 days. Preferred Seating includes both ends: 5:00–8:00 pm daily, 12:00–3:00 pm Saturday and Sunday.
+-10. **Too soon:** slots starting within 1 hour of the check (or already past) do not alert; they still show on the page.
++10. **Too soon:** slots starting within 1 hour of being read (or already past) do not alert, and neither do slots on today's date starting within 3 hours of being read; they still show on the page.
+ 11. **No quiet hours:** Alerts are recorded at any hour.
+ 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
+ 
+@@ -145,7 +145,7 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
+ **7.9 Storing Open Slot history.** *Decided* ([#24](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/24)). Terms (**Check**, **Read**, **Appearance**) are in GLOSSARY.md.
+ 
+ 1. **Appearances:** one row per Appearance: restaurant, date, seating time, party size, first seen, last seen, gone at (empty while open). A slot that closes and reopens gets a new row. Current Open Slots = Appearances not yet gone.
+-2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, back within 1 hour of its last Appearance).
++2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, today within 3 hours, back within 1 hour of its last Appearance).
+ 3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, or less often when a Check's budget is spent, §7.3) the page may notice a slot is gone an hour or more late; Alerts are unaffected.
+ 4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
+ 5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed Reads or of the tracker not running (§7.2 rule 4), and the last successful check times.
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..2f99c8c 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -34,7 +34,15 @@ from .restaurants import Restaurant
+ from .resy import ReadFailed
+ from .resy_access import CheckSession, ResyAccess
+ from .store import from_db, to_db
+-from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
++from .windows import (
++    ALERT_WINDOW_DAYS,
++    NEW_YORK,
++    PARTY_SIZES,
++    in_alert_window,
++    is_preferred_seating,
++    ny_today,
++    tracking_window,
++)
+ 
+ Slot = tuple[date, time, int]  # date, seating time, party size
+ 
+@@ -45,13 +53,16 @@ BACK_WITHIN_1_HOUR = "back-within-1-hour"
+ OUTSIDE_ALERT_WINDOW = "outside-alert-window"
+ OUTSIDE_PREFERRED_SEATING = "outside-preferred-seating"
+ STARTS_WITHIN_1_HOUR = "starts-within-1-hour"
++TODAY_WITHIN_3_HOURS = "today-within-3-hours"
+ 
+ # A slot back after being gone less than this doesn't alert (SPEC §7.2);
+ # gone exactly this long, it alerts again.
+ REAPPEAR_QUIET = timedelta(minutes=60)
+ 
+-# A New Slot alerts only if it starts at least this long after the Check.
++# A New Slot alerts only if it starts at least this long after it was read;
++# one on today's date (New York) needs at least TODAY_LEAD_TIME.
+ MIN_LEAD_TIME = timedelta(hours=1)
++TODAY_LEAD_TIME = timedelta(hours=3)
+ 
+ # A restaurant whose own Reads kept failing, or the tracker stopped, for more
+ # than this gets a silent Baseline on its next good Read; exactly this long
+@@ -103,8 +114,11 @@ def decide_alert(
+         return AlertDecision(False, OUTSIDE_ALERT_WINDOW)
+     if not is_preferred_seating(day, seating_time):
+         return AlertDecision(False, OUTSIDE_PREFERRED_SEATING)
+-    if datetime.combine(day, seating_time, NEW_YORK) - now < MIN_LEAD_TIME:
++    lead_time = datetime.combine(day, seating_time, NEW_YORK) - now
++    if lead_time < MIN_LEAD_TIME:
+         return AlertDecision(False, STARTS_WITHIN_1_HOUR)
++    if day == ny_today(now) and lead_time < TODAY_LEAD_TIME:
++        return AlertDecision(False, TODAY_WITHIN_3_HOURS)
+     return AlertDecision(True, ALERTED)
+ 
+ 

@@ -1,0 +1,48 @@
+diff --git a/src/nyc_michelin/store.py b/src/nyc_michelin/store.py
+index d3cef34..41d5170 100644
+--- a/src/nyc_michelin/store.py
++++ b/src/nyc_michelin/store.py
+@@ -8,7 +8,7 @@ Restaurants are referred to by their stable short name.
+ from __future__ import annotations
+ 
+ import sqlite3
+-from collections.abc import Iterator
++from collections.abc import Callable, Iterator
+ from contextlib import contextmanager
+ from datetime import UTC, datetime
+ from pathlib import Path
+@@ -75,13 +75,30 @@ def connect(path: str | Path) -> Iterator[sqlite3.Connection]:
+         db.close()
+ 
+ 
+-def _migrate(db: sqlite3.Connection) -> None:
+-    """Bring a database made by an earlier version up to SCHEMA."""
++def _add_check_at(db: sqlite3.Connection) -> None:
++    """1: each Read records when its Check started (#38). Older Reads get their own time."""
+     columns = {row["name"] for row in db.execute("PRAGMA table_info(reads)")}
+-    if "check_at" not in columns:
++    if "check_at" not in columns:  # a new database already has it, from SCHEMA
+         db.execute("ALTER TABLE reads ADD COLUMN check_at TEXT")
+         db.execute("UPDATE reads SET check_at = at")
+-        db.commit()
++
++
++# Every change to an existing database, oldest first. A database's version
++# (SQLite's `user_version`) is how many of these it has had; add new ones at the end.
++MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_add_check_at]
++
++
++def _migrate(db: sqlite3.Connection) -> None:
++    """Bring a database made by an earlier version up to SCHEMA: run the migrations it hasn't had."""
++    version = db.execute("PRAGMA user_version").fetchone()[0]
++    if version > len(MIGRATIONS):
++        raise RuntimeError(
++            f"the database is at version {version}, newer than this app knows ({len(MIGRATIONS)}): update the app"
++        )
++    for number, migration in enumerate(MIGRATIONS[version:], start=version + 1):
++        migration(db)
++        db.execute(f"PRAGMA user_version = {number}")
++    db.commit()
+ 
+ 
+ def to_db(moment: datetime) -> str:
