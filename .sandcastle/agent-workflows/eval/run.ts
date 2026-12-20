@@ -32,6 +32,7 @@ import {
   type InfraError,
 } from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
+import { type JudgeAgreement, labelRun, outputHash, readLabels } from "./labels";
 import { writeReport } from "./report";
 import { costMetrics, describeFilter, type Metrics, readScoreboard, scoreRun } from "./scoreboard";
 import { gradeImplement, type ImplementGrade } from "./grade";
@@ -53,6 +54,8 @@ export type ImplementRecord = RecordBase<"implement"> &
         readonly meetsSpec: boolean;
         readonly grade: ImplementGrade;
         readonly judge: JudgeRecord;
+        /** A hash of what the judge was shown (the diff, the PR body): what a label pins. */
+        readonly judgedOutput: string;
         readonly agentCommits: string[];
         readonly timing: Timing;
         /** What the agent's sessions cost and did, or why they couldn't be read. */
@@ -111,6 +114,8 @@ export type ImplementSummary = {
     readonly meetsSpec: Rate;
   };
   readonly factory: FactoryVersion;
+  /** How often the judge agreed with the owner's confirmed labels. */
+  readonly judgeAgreement: JudgeAgreement;
 };
 
 // Runs the Implement set's cases (all, or those the filter picks) once each,
@@ -128,10 +133,16 @@ export async function runImplementSet({
   filter,
   models,
   scoreboard = path.join(evalsDir, "scoreboard.csv"),
-}: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[]; summary: ImplementSummary }> {
+  labels = path.join(evalsDir, "labels.json"),
+}: RunImplementOptions): Promise<{
+  runDir: string;
+  records: ImplementRecord[];
+  summary: ImplementSummary;
+}> {
   const cases = applyFilter(loadImplementCases(evalsDir), filter);
   // A scoreboard this run can't append to fails now, before any case runs.
   readScoreboard(scoreboard);
+  readLabels(labels);
   const factory = factoryVersion(sourceRepo, models);
   const started = now();
   const runDir = startRun(runsDir, "implement", started);
@@ -141,7 +152,8 @@ export async function runImplementSet({
     (evalCase) => runImplementCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
     { runDir, log, describe }
   );
-  const summary = implementSummary(records, factory);
+  const judgeAgreement = labelRun(labels, { set: "implement", records, id: path.basename(runDir), judgeModel: models.judge }, log);
+  const summary = implementSummary(records, factory, judgeAgreement);
   writeJson(runDir, "summary.json", summary);
   const { strictPass } = summary.rates;
   const infra = infraTotal(summary.infra);
@@ -173,13 +185,18 @@ const ratesOf = (records: readonly ImplementRecord[]): ImplementSummary["rates"]
   };
 };
 
-export const implementSummary = (records: readonly ImplementRecord[], factory: FactoryVersion): ImplementSummary => ({
+export const implementSummary = (
+  records: readonly ImplementRecord[],
+  factory: FactoryVersion,
+  judgeAgreement: JudgeAgreement
+): ImplementSummary => ({
   cases: records.length,
   graded: records.filter((r) => r.outcome !== "error").length,
   infra: countInfra(records),
   judgeFailed: judgeFailures(records),
   rates: ratesOf(records),
   factory,
+  judgeAgreement,
 });
 
 /** The headline metrics of these cases: the whole run's, or a group's. */
@@ -240,6 +257,8 @@ async function runImplementCase(
     const judgeTrace = () => traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" });
     const change = changeOf(ws);
     fs.writeFileSync(path.join(ws.root, CHANGE_FILE), change);
+    const prBodyFile = path.join(ws.ioDir, "pr-body.md");
+    const judgedOutput = outputHash(change, fs.existsSync(prBodyFile) ? fs.readFileSync(prBodyFile, "utf8") : "");
     const judged = await timedAsync(() =>
       judgeImplement({
         agent: judge,
@@ -247,7 +266,7 @@ async function runImplementCase(
         clone: ws.clone,
         ticketFile: evalCase.ticketFile,
         diff: change,
-        prBodyFile: path.join(ws.ioDir, "pr-body.md"),
+        prBodyFile,
         checklist: evalCase.checklist,
         env: ws.env,
       }).then(
@@ -284,6 +303,7 @@ async function runImplementCase(
       meetsSpec,
       grade: grading.value,
       judge: { checklist, trace: judgeTrace() },
+      judgedOutput,
       agentCommits,
       ...(stage.value.agentError === undefined ? {} : { agentError: stage.value.agentError }),
       timing: { setupMs: setup.ms, agentMs: stage.ms, gradingMs: grading.ms, judgeMs: judged.ms },

@@ -30,6 +30,7 @@ import {
   type InfraCounts,
   type InfraError,
 } from "./controls";
+import { type JudgeAgreement, labelRun, outputHash, readLabels } from "./labels";
 import { writeReport } from "./report";
 import { costMetrics, describeFilter, type Metrics, readScoreboard, scoreRun } from "./scoreboard";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
@@ -53,6 +54,8 @@ export type ReviewRecord = RecordBase<"review"> &
         /** Clean cases only: each of the review's findings, rated by the judge. */
         readonly flags: FlagResult[];
         readonly comments: LeftComment[];
+        /** A hash of what the judge was shown (verdict, fixes, comments): what a label pins. */
+        readonly judgedOutput: string;
         /** How many commits the review added: its fixes. */
         readonly fixCommits: number;
         readonly timing: { readonly setupMs: number; readonly agentMs: number; readonly judgeMs: number };
@@ -105,7 +108,11 @@ export type ReviewScores = {
   readonly pendingConfirmation: { readonly caseId: string; readonly finding: string; readonly reason: string }[];
 };
 
-export type ReviewSummary = ReviewScores & { readonly factory: FactoryVersion };
+export type ReviewSummary = ReviewScores & {
+  readonly factory: FactoryVersion;
+  /** How often the judge agreed with the owner's confirmed labels. */
+  readonly judgeAgreement: JudgeAgreement;
+};
 
 export type RunReviewOptions = RunOptions;
 
@@ -125,10 +132,12 @@ export async function runReviewSet({
   filter,
   models,
   scoreboard = path.join(evalsDir, "scoreboard.csv"),
+  labels = path.join(evalsDir, "labels.json"),
 }: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewSummary }> {
   const cases = applyFilter(loadReviewCases(evalsDir), filter);
   // A scoreboard this run can't append to fails now, before any case runs.
   readScoreboard(scoreboard);
+  readLabels(labels);
   const factory = factoryVersion(sourceRepo, models);
   const started = now();
   const runDir = startRun(runsDir, "review", started);
@@ -137,7 +146,8 @@ export async function runReviewSet({
     (evalCase) => runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
     { runDir, log, describe }
   );
-  const scores = { ...reviewScores(records), factory };
+  const judgeAgreement = labelRun(labels, { set: "review", records, id: path.basename(runDir), judgeModel: models.judge }, log);
+  const scores = { ...reviewScores(records), factory, judgeAgreement };
   writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
   log(`Records in ${runDir}`);
@@ -209,6 +219,8 @@ async function runReviewCase(
     const git = (...args: string[]) => must("git", args, { cwd: ws.clone });
     const fixCommits = Number(git("rev-list", "--count", `${ws.prSha}..${headSha}`).trim());
     const verdict = readVerdict(verdictText);
+    const fixes = git("diff", ws.prSha, headSha);
+    const judgedOutput = outputHash(verdictText, fixes, JSON.stringify(comments));
     const expectedVerdict = evalCase.defects.length > 0 ? "CHANGES REQUESTED" : "PASS";
     const verdictCorrect = verdict === expectedVerdict;
 
@@ -222,7 +234,7 @@ async function runReviewCase(
         clone: ws.clone,
         prPatch: evalCase.prPatch,
         verdict: verdictText,
-        fixes: git("diff", ws.prSha, headSha),
+        fixes,
         comments,
         defects: evalCase.defects,
         env: ws.env,
@@ -258,6 +270,7 @@ async function runReviewCase(
       defects,
       flags,
       comments,
+      judgedOutput,
       fixCommits,
       timing: { setupMs: setup.ms, agentMs: review.ms, judgeMs: reading.ms },
       trace: stageTrace,

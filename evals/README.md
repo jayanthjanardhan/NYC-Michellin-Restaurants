@@ -35,6 +35,14 @@ At the end of a run, the terminal shows each headline metric and its change sinc
 
 The row is written once every case has finished. A run that crashes partway writes no row. A `scoreboard.csv` with columns other than the current ones, or a cell that isn't a number where one belongs, stops the run before any case starts: the harness won't append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case. Tokens are every token the stage's sessions used, cache reads and writes included; the record's `split` breaks them down, and dollars weigh them by price.
 
+### Checking the judge
+
+`evals/labels.json` holds your answers to the judge's questions, committed. A label is about one output: one agent's change, or one review. It pins that output with the run it came from, a hash of everything the judge was shown, and the judge's model. For each question it keeps the judge's answer next to yours: each checklist item met or not (Implement); each known defect found or not, and each clean-case finding valid or not (Review).
+
+After each run, every case it graded that has no confirmed label gets one, with your answers starting as the judge's and `"confirmed": false`. Change the `owner` answers you disagree with, set `"confirmed": true`, and commit the file. Confirmed labels are never overwritten. Unconfirmed ones follow the latest run. Labels for cases not in the run stay as they are.
+
+Each run prints, and writes to `summary.json` as `judgeAgreement`, how often the judge agreed with you over every confirmed label: overall, by set, and by kind of answer (checklist, defects, flags). Both answers in a label are about the same output, so the figure measures the judge alone, not how the agent did this time. It changes only when you confirm or correct labels. A malformed labels file stops the run before any case starts.
+
 ### The report
 
 Every run also writes `report.html` into its run folder. Open it in a browser; it works offline and fetches nothing. It shows:
