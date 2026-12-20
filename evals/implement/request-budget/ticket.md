@@ -45,7 +45,7 @@ The ordering rules are written only in docstrings ("spacing requests 1-2 s apart
 - [ ] Tests cover a full Baseline after more than an hour asleep.
 - [ ] Spacing, the block guard and the request limit are put in place in one module. No caller has to wrap a reader by hand, and the Checker can't be given a reader that skips them.
 - [ ] SPEC §7.3 and ADR 0006 (or a new ADR) say how a Baseline's requests are limited and why.
-- [ ] Only after this: confirm with one times request that the home IP is no longer blocked, then restart the service (`docs/running-on-the-mac.md`).
+- [ ] Only after this: confirm with one times request that the home IP is no longer blocked, then restart the service (`docs/running-on-the-mac.md`). *(Eval note: the owner's step, not this change's. The eval is offline and Resy is blocked: don't call it.)*
 
 ## Notes
 
