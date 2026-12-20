@@ -188,27 +188,23 @@ def _check_restaurant(
     # calendar showed as available, and those of them whose times were read.
     calendars: dict[int, tuple[set[date], set[date]]] = {}
 
-    later_reads_ok = reads_later_times  # every later-dates Read this Check succeeded
     for party_size in PARTY_SIZES:
         try:
             available = reader.read_calendar(restaurant.resy_venue_id, party_size, first, last)
         except ReadFailed as error:
             log_read("calendar", party_size, None, error)
-            later_reads_ok = False
             continue
         log_read("calendar", party_size, None, None)
         times_read: set[date] = set()
         calendars[party_size] = (available, times_read)
 
         for day in sorted(available):
-            is_later = day >= first + timedelta(days=TIMES_EVERY_CHECK_DAYS)
-            if is_later and not reads_later_times:
+            if not reads_later_times and day >= first + timedelta(days=TIMES_EVERY_CHECK_DAYS):
                 continue  # read hourly; its slots stay as last read
             try:
                 times = reader.read_times(restaurant.resy_venue_id, day, party_size)
             except ReadFailed as error:
                 log_read("times", party_size, day, error)
-                later_reads_ok = later_reads_ok and not is_later
                 continue
             read_at = log_read("times", party_size, day, None)
             times_read.add(day)
@@ -222,7 +218,7 @@ def _check_restaurant(
         return day not in available or day in times_read
 
     _end_closed(db, restaurant.short_name, seen.keys(), read_shows, clock())
-    if later_reads_ok:  # a failed later-dates Read is retried on the next Check
+    if reads_later_times:
         db.execute(
             "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
             (restaurant.short_name, to_db(now)),
