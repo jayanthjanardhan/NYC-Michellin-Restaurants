@@ -83,7 +83,7 @@ class AlertSlot:
     seating_time: time  # New York wall-clock
     party_size: int
     is_open: bool  # False once the slot has closed: shown as "gone" (#32)
-    book_url: str | None  # None if the restaurant is no longer on the list or no longer on Resy
+    book_url: str | None  # None if the restaurant is no longer on the list
 
 
 @dataclass(frozen=True)
@@ -297,11 +297,7 @@ def _alert_slots(
                 seating_time=time.fromisoformat(row["seating_time"]),
                 party_size=row["party_size"],
                 is_open=row["gone_at"] is None,
-                book_url=(
-                    booking_link(restaurant.resy_venue_id, day, row["party_size"])
-                    if restaurant and restaurant.is_checked
-                    else None
-                ),
+                book_url=booking_link(restaurant.resy_venue_id, day, row["party_size"]) if restaurant else None,
             )
         )
     return slots
