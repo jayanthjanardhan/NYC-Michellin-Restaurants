@@ -11,6 +11,8 @@ npm run eval -- run review
 
 Each command runs one stage, as it is in your working copy (uncommitted edits included), on the cases in `evals/implement/` or `evals/review/`, once each and four at a time, with the real agent and the Sonnet 5.5 judge. It needs `CLAUDE_CODE_OAUTH_TOKEN` (make one with `claude setup-token`). Nothing is written to GitHub.
 
+To run on GitHub's machines instead of your Mac, start the "Eval — Run A Set On GitHub" workflow by hand (`gh workflow run eval.yml -f set=implement -f smoke=true`). It runs the same command with the same filters and uploads the run folder, the updated scoreboard and labels, and a log of any Resy lookups as an artifact. It commits nothing and writes no issue, PR, comment or label. Resy is blocked for every process on the runner, not only Python, by `.sandcastle/agent-workflows/eval/block-resy.sh`: by DNS, which logs every lookup, and by the firewall, which stops any HTTP or TLS connection that names Resy however it found the address. A warning on the run says if anything tried.
+
 To run fewer cases, filter. Each filter can repeat, and all of them must match:
 
 ```sh
