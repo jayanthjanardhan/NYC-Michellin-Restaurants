@@ -30,6 +30,7 @@ import {
   type InfraCounts,
   type InfraError,
 } from "./controls";
+import { costMetrics, describeFilter, readScoreboard, scoreRun } from "./scoreboard";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
 import { type DefectResult, type FlagResult, judgeReview, type LeftComment } from "./judge";
 import { must } from "./proc";
@@ -122,10 +123,14 @@ export async function runReviewSet({
   projectsDir = defaultProjectsDir(),
   filter,
   models,
+  scoreboard = path.join(evalsDir, "scoreboard.csv"),
 }: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewSummary }> {
   const cases = applyFilter(loadReviewCases(evalsDir), filter);
+  // A scoreboard this run can't append to fails now, before any case runs.
+  readScoreboard(scoreboard);
   const factory = factoryVersion(sourceRepo, models);
-  const runDir = startRun(runsDir, "review", now());
+  const started = now();
+  const runDir = startRun(runsDir, "review", started);
   const records = await runCases(
     cases,
     (evalCase) => runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
@@ -135,6 +140,25 @@ export async function runReviewSet({
   writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
   log(`Records in ${runDir}`);
+  const recall = scores.recallByCategory;
+  scoreRun(scoreboard, {
+    date: started.toISOString(),
+    set: "review",
+    filters: describeFilter(filter),
+    factory,
+    cases: records.length,
+    graded: scores.cases,
+    infra: scores.infra,
+    metrics: {
+      recallLogic: recall.logic.recall,
+      recallStandards: recall.standards.recall,
+      recallSpec: recall.spec.recall,
+      recallDocs: recall.docs.recall,
+      verdictAccuracy: scores.verdictAccuracy.rate,
+      falseAlarmsPerCleanCase: scores.falseAlarms.perCleanCase,
+      ...costMetrics(records),
+    },
+  }, log);
   return { runDir, records, scores };
 }
 

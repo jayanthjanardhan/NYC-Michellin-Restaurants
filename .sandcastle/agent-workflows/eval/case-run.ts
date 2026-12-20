@@ -42,6 +42,8 @@ export type RunOptions = {
   readonly projectsDir?: string;
   /** Which cases run. Default: all of them. */
   readonly filter?: CaseFilter;
+  /** The committed CSV each run appends a row to. Default: <evalsDir>/scoreboard.csv. */
+  readonly scoreboard?: string;
 };
 
 /** What running one case needs, in either set. */

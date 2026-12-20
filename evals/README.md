@@ -27,6 +27,14 @@ Every record and summary carries the **factory version** it measured: the source
 
 A case that errors is an **infra error**: `rate-limit` (the API's rate or usage limits, overloaded), `harness` (setup, grading) or `judge` (the judge failed or gave an answer it couldn't read). It never counts as a failure: it is left out of every score and counted apart in `summary.json`. A case whose judge failed is out of every score, even correctness and verdict accuracy, which need no judge; its test results and verdict stay in its record. The run ends with a warning naming those cases, with the `--case` flags to rerun them, and `summary.json` lists them as `judgeFailed`. The agent's own failure (a crash, a non-zero exit, a timeout) is not an infra error: the case is judged and graded as the agent left it, records `agentError`, and fails, as it would in the factory, where a crashed stage opens no PR.
 
+### The scoreboard
+
+Every run appends one row to `evals/scoreboard.csv`, which is committed: the trend line of the factory. A row holds the date, set, filters, factory version, case and infra-error counts, and every headline metric. For Implement that's strict pass, correct and meets spec. For Review it's recall per category, verdict accuracy and false alarms per clean case. Both sets add total and median dollars, tokens and agent time over graded cases, from the stage's sessions; the judge's cost isn't the factory's.
+
+At the end of a run, the terminal shows each headline metric and its change since the last run of the same set on the scoreboard. Implement and Review runs are never compared with each other. Commit the new row with the change it measured.
+
+The row is written once every case has finished. A run that crashes partway writes no row. A `scoreboard.csv` with columns other than the current ones, or a cell that isn't a number where one belongs, stops the run before any case starts: the harness won't append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case. Tokens are every token the stage's sessions used, cache reads and writes included; the record's `split` breaks them down, and dollars weigh them by price.
+
 ### Every case
 
 1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them. A file a Review case's `pr.patch` changes stays at its base version, so the patch applies.

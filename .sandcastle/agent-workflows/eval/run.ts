@@ -32,6 +32,7 @@ import {
   type InfraError,
 } from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
+import { costMetrics, describeFilter, readScoreboard, scoreRun } from "./scoreboard";
 import { gradeImplement, type ImplementGrade } from "./grade";
 import { type ChecklistResult, judgeImplement } from "./judge";
 import { must } from "./proc";
@@ -125,10 +126,14 @@ export async function runImplementSet({
   projectsDir = defaultProjectsDir(),
   filter,
   models,
+  scoreboard = path.join(evalsDir, "scoreboard.csv"),
 }: RunImplementOptions): Promise<{ runDir: string; records: ImplementRecord[]; summary: ImplementSummary }> {
   const cases = applyFilter(loadImplementCases(evalsDir), filter);
+  // A scoreboard this run can't append to fails now, before any case runs.
+  readScoreboard(scoreboard);
   const factory = factoryVersion(sourceRepo, models);
-  const runDir = startRun(runsDir, "implement", now());
+  const started = now();
+  const runDir = startRun(runsDir, "implement", started);
 
   const records = await runCases(
     cases,
@@ -140,6 +145,21 @@ export async function runImplementSet({
   const { strictPass } = summary.rates;
   const infra = infraTotal(summary.infra);
   log(`${strictPass.n}/${strictPass.total} passed${infra > 0 ? `, ${describeInfra(summary.infra)}` : ""}. Records in ${runDir}`);
+  scoreRun(scoreboard, {
+    date: started.toISOString(),
+    set: "implement",
+    filters: describeFilter(filter),
+    factory,
+    cases: summary.cases,
+    graded: summary.graded,
+    infra: summary.infra,
+    metrics: {
+      strictPass: summary.rates.strictPass.rate,
+      correct: summary.rates.correct.rate,
+      meetsSpec: summary.rates.meetsSpec.rate,
+      ...costMetrics(records),
+    },
+  }, log);
   for (const line of flagJudgeFailures(summary.judgeFailed)) log(line);
   return { runDir, records, summary };
 }
