@@ -103,24 +103,3 @@ def test_hourly_reads_of_later_times_never_cause_a_baseline(tracker):
     [card] = t.page().alert_cards
     assert slots(card) == [("le-bernardin", INSIDE, "19:00", 2)]
     assert t.reason("le-bernardin", BEYOND, "20:00") == "outside-alert-window"
-
-
-def test_each_restaurants_later_times_are_read_once_an_hour_staggered_across_the_hour(tracker):
-    names = ["le-bernardin", "atomix", "crown-shy", "jungsik"]
-    t = tracker([restaurant(name, stars=2) for name in names], now=ny(2026, 12, 14, 10, 0))
-    venues = {r.resy_venue_id: r.short_name for r in t.restaurants}
-    for name in names:
-        t.resy.open(name, BEYOND, "19:00")
-    t.check()
-
-    later_reads_by_check = []  # per Check from 10:05 to 11:00: who had their later dates read
-    for _ in range(12):
-        t.advance(minutes=5)
-        requests = _requests_of_one_check(t)
-        later_reads_by_check.append(
-            [venues[r[1]] for r in requests if r[0] == "times" and r[2] == BEYOND]
-        )
-
-    read = [name for check in later_reads_by_check for name in check]
-    assert sorted(read) == sorted(names)  # each exactly once in the hour
-    assert max(len(check) for check in later_reads_by_check) < len(names)  # not all in one Check

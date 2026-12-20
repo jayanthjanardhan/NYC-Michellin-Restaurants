@@ -20,7 +20,6 @@ the Alert Window's times; times beyond the Alert Window are read hourly (#34).
 from __future__ import annotations
 
 import sqlite3
-import zlib
 from dataclasses import dataclass
 from typing import Callable
 from datetime import date, datetime, time, timedelta
@@ -53,8 +52,7 @@ MIN_LEAD_TIME = timedelta(hours=1)
 OUTAGE_REBASELINE = timedelta(minutes=60)
 
 # Times for available dates beyond the Alert Window are read this often
-# (SPEC §7.3), at a moment in the hour that differs by restaurant; every Check
-# reads the calendars and the Alert Window's times.
+# (SPEC §7.3); every Check reads the calendars and the Alert Window's times.
 LATER_TIMES_EVERY = timedelta(minutes=60)
 # Every Check also reads the times of the date that rolls into the Alert Window
 # at the next midnight, so its slots are already seen when it does (SPEC §7.2
@@ -177,7 +175,7 @@ def _check_restaurant(
         _log_read(db, restaurant, clock(), check_at, kind, party_size, day, error)
 
     is_baseline = _needs_baseline(db, restaurant.short_name, now)
-    reads_later_times = _later_times_due(db, restaurant.short_name, now)
+    reads_later_times = is_baseline or _later_times_due(db, restaurant.short_name, now)
     first, last = tracking_window(now)
     seen: set[Slot] = set()
     # Per party size, what this Check's successful Reads show: dates the
@@ -296,26 +294,9 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> b
 
 
 def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
-    """Whether this Check reads the restaurant's times beyond the Alert Window.
-
-    Each restaurant has its own moment in the hour (`_later_times_offset`); its
-    later dates are due once that moment has passed since they were last read.
-    So each is read about once an hour, and restaurants fall due in different
-    Checks instead of all in one.
-    """
+    """Whether this Check reads times beyond the Alert Window: an hour or more since they were last read."""
     found = db.execute("SELECT at FROM later_times_reads WHERE restaurant = ?", (short_name,)).fetchone()
-    if found is None:
-        return True
-    hour_start = now.replace(minute=0, second=0, microsecond=0)
-    latest_moment = hour_start + _later_times_offset(short_name)
-    if latest_moment > now:
-        latest_moment -= LATER_TIMES_EVERY
-    return from_db(found["at"]) < latest_moment
-
-
-def _later_times_offset(short_name: str) -> timedelta:
-    """A stable moment within the hour for this restaurant, spread by its short name."""
-    return timedelta(seconds=zlib.crc32(short_name.encode()) % int(LATER_TIMES_EVERY.total_seconds()))
+    return found is None or now - from_db(found["at"]) >= LATER_TIMES_EVERY
 
 
 def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
