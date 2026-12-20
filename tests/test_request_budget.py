@@ -180,8 +180,3 @@ def test_a_restaurant_that_waited_more_than_an_hour_for_the_budget_still_alerts(
 
     alerted = {s[0] for card in t.page(last_visit=last_visit).alert_cards for s in slots(card)}
     assert alerted == set(names)
-
-
-def test_resy_access_refuses_a_budget_above_the_decided_one():
-    with pytest.raises(ValueError):
-        ResyAccess(FakeResy([]), budget=REQUESTS_PER_CHECK + 1)

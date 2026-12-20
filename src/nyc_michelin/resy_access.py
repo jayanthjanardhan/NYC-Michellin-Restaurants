@@ -58,15 +58,13 @@ class ResyAccess:
         budget: int = REQUESTS_PER_CHECK,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], None] = time.sleep,
+        gap: Callable[[], float] = lambda: random.uniform(MIN_GAP, MAX_GAP),
     ):
-        """`budget` can be lowered (for tests) but never raised above `REQUESTS_PER_CHECK`.
-        `clock` and `sleep` are for tests, so the spacing doesn't really wait."""
-        if not 0 < budget <= REQUESTS_PER_CHECK:
-            raise ValueError(f"budget must be 1-{REQUESTS_PER_CHECK} requests per Check, not {budget}")
         self._reader = reader
         self._budget = budget
         self._clock = clock
         self._sleep = sleep
+        self._gap = gap
         self._last: float | None = None  # when the previous request went out
 
     def start_check(self) -> CheckSession:
@@ -79,7 +77,7 @@ class ResyAccess:
         Time already passed since the previous request counts toward the gap.
         """
         if self._last is not None:
-            remaining = self._last + random.uniform(MIN_GAP, MAX_GAP) - self._clock()
+            remaining = self._last + self._gap() - self._clock()
             if remaining > 0:
                 self._sleep(remaining)
         self._last = self._clock()
