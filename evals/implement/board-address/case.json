@@ -1,0 +1,17 @@
+{
+  "id": "board-address",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "7a1bac4dd134",
+  "smoke": false,
+  "sources": [
+    "#46",
+    "2606cdf"
+  ],
+  "checklist": [
+    "Every restaurant on the shipped list has its address in restaurants.yaml.",
+    "The Board shows each restaurant's address, linked to Google Maps for that address.",
+    "An address that's missing doesn't break the Board."
+  ]
+}

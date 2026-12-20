@@ -1,0 +1,17 @@
+{
+  "id": "block-guard-skip-restaurant",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "baseCommit": "e825face3980",
+  "smoke": false,
+  "sources": [
+    "review of #39",
+    "31e5cd9"
+  ],
+  "checklist": [
+    "A Check skips the rest of a restaurant after 3 of its Reads fail in a row.",
+    "A Check still stops after 6 failed Reads in a row across restaurants.",
+    "SPEC §5 and ADR 0006 describe the behaviour."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "mark-seen-newest-alert",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "fabcf584d644",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "c21f40f"
+  ],
+  "checklist": [
+    "Mark all seen stores a last visit that covers exactly the Alerts the page showed.",
+    "An Alert committed after the page was built stays unseen, even if its time is earlier than the page's build time.",
+    "With no Alerts shown, Mark all seen still works."
+  ]
+}

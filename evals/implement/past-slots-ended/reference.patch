@@ -1,0 +1,51 @@
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 5b58c6b..cb0faf2 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -121,8 +121,8 @@ def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
+ 
+     An Alert's age is its creation time. An Appearance's age is its `last_seen`
+     (the last Read that showed it open), so one still being seen is never
+-    deleted, and one left open on a past date (never ended, see `_end_closed`)
+-    goes a year after it was last seen. An Appearance in a kept Alert is kept with it (an Alert is
++    deleted, and one on a past date (ended by `_end_past`) goes a year after it
++    was last seen. An Appearance in a kept Alert is kept with it (an Alert is
+     timed by its last New Slot's Read, so it can be a little newer than another
+     slot's last seen), so a kept Alert keeps all its slots.
+     """
+@@ -224,7 +224,9 @@ def _check_restaurant(
+         available, times_read = calendars[party_size]
+         return day not in available or day in times_read
+ 
+-    _end_closed(db, restaurant.short_name, seen.keys(), read_shows, clock())
++    ended_at = clock()
++    _end_closed(db, restaurant.short_name, seen.keys(), read_shows, ended_at)
++    _end_past(db, restaurant.short_name, seen.keys(), ended_at)
+     if later_reads_ok:  # a failed later-dates Read is retried on the next Check
+         db.execute(
+             "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
+@@ -262,6 +264,24 @@ def _end_closed(
+             db.execute("UPDATE appearances SET gone_at = ? WHERE id = ?", (to_db(now), row["id"]))
+ 
+ 
++def _end_past(db: sqlite3.Connection, short_name: str, seen: Collection[Slot], now: datetime) -> None:
++    """End each open Appearance whose start time has passed, unless this Check's Read still showed it.
++
++    Past dates leave the Tracking Window and are never read again, and a failed
++    Read changes nothing, so without this such a slot would stay open forever.
++    """
++    now_text = now.astimezone(NEW_YORK).strftime("%Y-%m-%d %H:%M")
++    past = db.execute(
++        """SELECT id, date, seating_time, party_size FROM appearances
++           WHERE restaurant = ? AND gone_at IS NULL AND date || ' ' || seating_time < ?""",
++        (short_name, now_text),
++    ).fetchall()
++    for row in past:
++        slot = (date.fromisoformat(row["date"]), time.fromisoformat(row["seating_time"]), row["party_size"])
++        if slot not in seen:
++            db.execute("UPDATE appearances SET gone_at = ? WHERE id = ?", (to_db(now), row["id"]))
++
++
+ def _record_seen(
+     db: sqlite3.Connection, short_name: str, slot: Slot, seen_at: datetime, is_baseline: bool
+ ) -> int | None:

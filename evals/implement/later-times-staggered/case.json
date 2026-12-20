@@ -1,0 +1,17 @@
+{
+  "id": "later-times-staggered",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "schedule",
+  "baseCommit": "4c0b18cd65d9",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "ae9adfd"
+  ],
+  "checklist": [
+    "Each restaurant's later dates are still read once in each hour of Checks.",
+    "Restaurants' later-date reads are spread across different Checks in the hour, and each restaurant's place in the hour is stable.",
+    "A Baseline does not by itself force a read of all later dates."
+  ]
+}

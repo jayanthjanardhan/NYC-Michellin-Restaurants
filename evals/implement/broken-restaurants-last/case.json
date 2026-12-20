@@ -1,0 +1,17 @@
+{
+  "id": "broken-restaurants-last",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "baseCommit": "3f13aad8538a",
+  "smoke": false,
+  "sources": [
+    "review of #43",
+    "1af947f"
+  ],
+  "checklist": [
+    "The read order counts a failed calendar Read as a read, so a broken restaurant goes to the back after each try.",
+    "A restaurant left out of a Check is still read first in the next.",
+    "ADR 0006 records the ordering."
+  ]
+}

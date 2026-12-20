@@ -1,0 +1,17 @@
+{
+  "id": "past-slots-ended",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "baseCommit": "0b30628a7fbc",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "318c6bf"
+  ],
+  "checklist": [
+    "An open Appearance whose start time has passed is ended by the next Check, even when that Check's Reads of the restaurant failed.",
+    "A slot a Read still shows is not ended by this.",
+    "On an Alert card such a slot shows gone."
+  ]
+}

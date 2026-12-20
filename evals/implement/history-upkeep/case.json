@@ -1,0 +1,17 @@
+{
+  "id": "history-upkeep",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "baseCommit": "ebd3f16ae2f7",
+  "smoke": false,
+  "sources": [
+    "#35",
+    "71c32f3"
+  ],
+  "checklist": [
+    "Appearances and Alerts older than 1 year, and Read log entries older than 15 days, are deleted.",
+    "A restaurant removed from the list leaves the Board at once and its open Appearances are ended, with its history kept.",
+    "A restart within the hour carries on from the existing database with no duplicate Alerts."
+  ]
+}

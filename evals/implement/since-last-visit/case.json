@@ -1,0 +1,18 @@
+{
+  "id": "since-last-visit",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "board-ui",
+  "baseCommit": "ebd3f16ae2f7",
+  "smoke": false,
+  "sources": [
+    "#32",
+    "34bf2cd"
+  ],
+  "checklist": [
+    "Only Alerts after the browser's last visit appear as cards, and the tab title shows how many.",
+    "A card's slot shows Book while open and gone once it has closed.",
+    "Mark all seen clears the cards; Show all Alerts lists the last 15 days.",
+    "Cells holding a slot from an unseen Alert are marked."
+  ]
+}

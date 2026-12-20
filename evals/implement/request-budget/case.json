@@ -1,0 +1,19 @@
+{
+  "id": "request-budget",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "baseCommit": "3075defa2386",
+  "smoke": false,
+  "sources": [
+    "#40",
+    "#43",
+    "a9d2bfa"
+  ],
+  "checklist": [
+    "Every Resy request goes through one Resy-access module, and nothing else calls Resy.",
+    "A Check sends at most 100 Resy requests; reads it couldn't make wait for later Checks rather than being dropped for good.",
+    "A restaurant not read because of the budget is not treated as an outage or a closed slot.",
+    "SPEC.md and the docs describe the request budget as built."
+  ]
+}

@@ -1,0 +1,44 @@
+diff --git a/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md b/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
+index b19eef1..08d8418 100644
+--- a/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
++++ b/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
+@@ -11,4 +11,4 @@ A Check skips the rest of a restaurant's Reads after 3 of them fail in a row, an
+ ## Consequences
+ 
+ - A restaurant whose first 3 dates fail every Check (and only those) never has its other dates read. That is an unlikely pattern, and its Reads show in the Read log.
+-- A Check that stops does not log the restaurants it never reached as failed: like those the request budget (ADR 0007) left out, they wait for the next Check, which reads them first.
++- Since the request budget (ADR 0007) a Check reads restaurants least recently read first, counting failed Reads as reads. A broken restaurant goes to the back after each try, so broken restaurants can't gather at the front and stop every Check. The restaurants a stopped Check never reached are not logged as failed: like those the budget left out, they wait for the next Check, which reads them first.
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 7d8ca38..56212e0 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -153,12 +153,14 @@ def run_check(
+ 
+ 
+ def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
+-    """Never-read restaurants first, then by their last good calendar Read, oldest first.
++    """Never-read restaurants first, then by their last calendar Read, failed or not, oldest first.
+ 
+-    So a restaurant the budget (or a block) left out of one Check is first in the next.
++    So a restaurant the budget (or a block) left out of one Check is first in the
++    next, and a broken one goes to the back after each try instead of staying in
++    front and stopping every Check (ADR 0006).
+     """
+     never = datetime.min.replace(tzinfo=UTC)  # sorts before any real Read
+-    last_read = {r.short_name: _last_good_calendar_read(db, r.short_name) or never for r in restaurants}
++    last_read = {r.short_name: _last_calendar_read(db, r.short_name) or never for r in restaurants}
+     return sorted(restaurants, key=lambda r: last_read[r.short_name])
+ 
+ 
+@@ -488,9 +490,9 @@ def _later_times_offset(short_name: str) -> timedelta:
+     return timedelta(seconds=zlib.crc32(short_name.encode()) % int(LATER_TIMES_EVERY.total_seconds()))
+ 
+ 
+-def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
++def _last_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
+     found = db.execute(
+-        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
++        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar'",
+         (short_name,),
+     ).fetchone()[0]
+     return from_db(found) if found else None

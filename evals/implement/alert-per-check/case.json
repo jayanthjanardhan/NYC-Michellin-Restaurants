@@ -1,0 +1,17 @@
+{
+  "id": "alert-per-check",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "alert-logic",
+  "baseCommit": "7e8e5598467e",
+  "smoke": false,
+  "sources": [
+    "#28",
+    "9c8a0b7"
+  ],
+  "checklist": [
+    "A Check that finds New Slots records one Alert grouping all of them, not one Alert per slot.",
+    "The page shows each Alert as a card listing each slot with a Book link.",
+    "Each new Appearance stores its alert decision and, when it doesn't alert, the reason."
+  ]
+}

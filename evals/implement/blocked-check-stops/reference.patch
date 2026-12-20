@@ -1,0 +1,42 @@
+diff --git a/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md b/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
+index 12fbedd..b19eef1 100644
+--- a/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
++++ b/docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md
+@@ -11,3 +11,4 @@ A Check skips the rest of a restaurant's Reads after 3 of them fail in a row, an
+ ## Consequences
+ 
+ - A restaurant whose first 3 dates fail every Check (and only those) never has its other dates read. That is an unlikely pattern, and its Reads show in the Read log.
++- A Check that stops does not log the restaurants it never reached as failed: like those the request budget (ADR 0007) left out, they wait for the next Check, which reads them first.
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 477644b..7d8ca38 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -127,8 +127,8 @@ def run_check(
+     checked = [r for r in restaurants if r.is_checked]
+     read: list[_RestaurantRead] = []
+     for restaurant in _least_recently_read_first(db, checked):
+-        if session.remaining < WHOLE_RESTAURANT_REQUESTS:
+-            break
++        if session.blocked or session.remaining < WHOLE_RESTAURANT_REQUESTS:
++            break  # a restaurant not reached waits, as for the budget; it isn't logged as failing
+         read.append(_read_near_dates(db, restaurant, session, clock, check_at))
+     for reading in read:
+         if reading.later_due:
+@@ -155,7 +155,7 @@ def run_check(
+ def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
+     """Never-read restaurants first, then by their last good calendar Read, oldest first.
+ 
+-    So a restaurant the budget left out of one Check is first in the next.
++    So a restaurant the budget (or a block) left out of one Check is first in the next.
+     """
+     never = datetime.min.replace(tzinfo=UTC)  # sorts before any real Read
+     last_read = {r.short_name: _last_good_calendar_read(db, r.short_name) or never for r in restaurants}
+@@ -296,7 +296,7 @@ def _read_later_dates(
+         for day in sorted(calendar.available):
+             if not reading.is_later(day):
+                 continue
+-            if resy.remaining <= 0:
++            if resy.blocked or resy.remaining <= 0:
+                 reading.later_reads_ok = False
+                 return
+             _read_times(db, reading, resy, clock, check_at, day, party_size)

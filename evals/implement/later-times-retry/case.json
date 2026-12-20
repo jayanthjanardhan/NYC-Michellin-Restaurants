@@ -1,0 +1,16 @@
+{
+  "id": "later-times-retry",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "schedule",
+  "baseCommit": "58c4f222f924",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "1d59096"
+  ],
+  "checklist": [
+    "A failed later-dates Read, or a failed calendar Read in a Check where later dates were due, makes the later dates due again on the next Check.",
+    "Once read successfully, later dates go back to their hourly schedule."
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "address-cell-refactor",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "refactor",
+  "baseCommit": "4ea9066b448d",
+  "smoke": false,
+  "sources": [
+    "review of #46",
+    "0c2607c"
+  ],
+  "checklist": [
+    "No row type stores a Maps link; rows carry only the address.",
+    "The address cell is written once in the template and serves both checked and Offline rows.",
+    "The Board's output is unchanged.",
+    "No dead code is left behind (unused fields, imports or helpers)."
+  ]
+}
