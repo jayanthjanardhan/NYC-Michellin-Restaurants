@@ -35,6 +35,18 @@ At the end of a run, the terminal shows each headline metric and its change sinc
 
 The row is written once every case has finished. A run that crashes partway writes no row. A `scoreboard.csv` with columns other than the current ones, or a cell that isn't a number where one belongs, stops the run before any case starts: the harness won't append to it. Dollars and tokens count only the graded cases whose session trace could be read. Agent time counts every graded case. Tokens are every token the stage's sessions used, cache reads and writes included; the record's `split` breaks them down, and dollars weigh them by price.
 
+### The report
+
+Every run also writes `report.html` into its run folder. Open it in a browser; it works offline and fetches nothing. It shows:
+
+- the factory version, date, filters, cases run and infra errors;
+- a tile per headline metric with its change since the last run of the set;
+- the headlines broken down by provenance and by kind;
+- a case table you can sort by any column (click again to reverse) and filter by provenance, kind and result;
+- each case in full: the ticket or PR, the agent's diff (`cases/<id>/change.diff`), the hidden-test output and each checklist item with the judge's reason; for Review, the verdict and each known defect found or missed, with the comment it was matched to.
+
+The run's records are embedded in the page as JSON (`<script id="eval-records">`), the same as the record files.
+
 ### Every case
 
 1. The harness builds a throwaway repo from the case's base commit: the tree only, committed once, with no later history and no `evals/` folder. The factory's context, `.claude/skills/` and `codingstandards.md`, is laid over it from your working copy, because the stage prompts name them and most history cases predate them. A file a Review case's `pr.patch` changes stays at its base version, so the patch applies.

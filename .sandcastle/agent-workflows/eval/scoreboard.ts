@@ -1,6 +1,7 @@
 import * as fs from "node:fs";
 import { z } from "zod/v4";
 import type { TraceResult } from "./case-run";
+import { totalTokens } from "./prices";
 import type { EvalSet } from "./cases";
 import type { CaseFilter, FactoryVersion, InfraCounts } from "./controls";
 
@@ -64,10 +65,13 @@ export type ScoreRow = {
   readonly cases: number;
   readonly graded: number;
   readonly infra: InfraCounts;
-  readonly metrics: Partial<Record<Metric, number | null>>;
+  readonly metrics: Metrics;
 };
 
-type Metric = Exclude<
+/** A run's metrics, or a group of its cases': null when it couldn't be measured. */
+export type Metrics = Partial<Record<Metric, number | null>>;
+
+export type Metric = Exclude<
   Column,
   | "date"
   | "set"
@@ -83,7 +87,7 @@ type Metric = Exclude<
   | "infraJudge"
 >;
 
-type Headline = { readonly metric: Metric; readonly label: string; readonly kind: "rate" | "dollars" | "count" | "ms" };
+export type Headline = { readonly metric: Metric; readonly label: string; readonly kind: "rate" | "dollars" | "count" | "ms" };
 
 const COST: Headline[] = [
   { metric: "totalDollars", label: "total $", kind: "dollars" },
@@ -145,11 +149,11 @@ type Costed =
  * counts every graded case, since it doesn't need a trace. The judge's cost
  * is not the factory's and is left out.
  */
-export const costMetrics = (records: readonly Costed[]): Partial<Record<Metric, number | null>> => {
+export const costMetrics = (records: readonly Costed[]): Metrics => {
   const graded = records.flatMap((r) => (r.outcome === "error" ? [] : [{ trace: r.trace, agentMs: r.timing.agentMs }]));
   const traced = graded.flatMap((g) => ("error" in g.trace ? [] : [g.trace]));
   const dollars = traced.map((t) => t.dollars);
-  const tokens = traced.map((t) => t.tokens.input + t.tokens.cacheWrite5m + t.tokens.cacheWrite1h + t.tokens.cacheRead + t.tokens.output);
+  const tokens = traced.map((t) => totalTokens(t.tokens));
   const latency = graded.map((g) => g.agentMs);
   return {
     totalDollars: sum(dollars),
@@ -250,19 +254,24 @@ export const readScoreboard = (file: string): Cells[] => {
  * Appends the run's row to the scoreboard and returns the summary lines: each
  * headline metric, and its change since the last row of the same set.
  */
-export const recordRun = (file: string, row: ScoreRow): string[] => {
+export const recordRun = (
+  file: string,
+  row: ScoreRow
+): { lines: string[]; current: Cells; previous: Cells | undefined } => {
   const previous = readScoreboard(file)
     .filter((r) => r.set === row.set)
     .at(-1);
   if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") === "") fs.writeFileSync(file, csvLine(COLUMNS));
   const cells = cellsOf(row);
   fs.appendFileSync(file, csvLine(COLUMNS.map((c) => cells[c])));
-  return summaryLines(row.set, cells, previous);
+  return { lines: summaryLines(row.set, cells, previous), current: cells, previous };
 };
 
 /** Records the run on the scoreboard and logs its summary. */
 export const scoreRun = (file: string, row: ScoreRow, log: (line: string) => void) => {
-  for (const line of recordRun(file, row)) log(line);
+  const recorded = recordRun(file, row);
+  for (const line of recorded.lines) log(line);
+  return recorded;
 };
 
 const show = (kind: Headline["kind"], n: number): string => {
@@ -279,29 +288,50 @@ const show = (kind: Headline["kind"], n: number): string => {
 };
 
 const showChange = (kind: Headline["kind"], d: number): string => {
-  const sign = d > 0 ? "+" : d < 0 ? "−" : "±";
   // A rate's change is in percentage points, not a percentage.
-  return kind === "rate" ? `${sign}${Math.round(Math.abs(d) * 100)} pts` : `${sign}${show(kind, Math.abs(d))}`;
+  const size = kind === "rate" ? `${Math.round(Math.abs(d) * 100)} pts` : show(kind, Math.abs(d));
+  const zero = kind === "rate" ? "0 pts" : show(kind, 0);
+  // A change too small to show is no change, whatever its sign.
+  const sign = size === zero ? "±" : d > 0 ? "+" : "−";
+  return `${sign}${size}`;
 };
 
 const parsed = (cell: string | undefined): number | null =>
   cell === undefined || cell === "" ? null : Number(cell);
 
-export const summaryLines = (
+/** A metric as shown: "n/a" when it wasn't measured. */
+export const showValue = (kind: Headline["kind"], n: number | null | undefined): string =>
+  n === null || n === undefined ? "n/a" : show(kind, n);
+
+/** Which run the comparison is against, in a few words. */
+export const describeRun = (cells: Cells): string =>
+  `${cells.date}, ${cells.filters}, ${cells.commit.slice(0, 7)}${cells.dirtyHash ? "+dirty" : ""}`;
+
+/**
+ * Each headline metric of a run, shown, with its change since the previous
+ * run of the set: null when there is no previous run.
+ */
+export const headlines = (
   set: EvalSet,
   current: Cells,
   previous: Cells | undefined
-): string[] => {
-  const head = previous
-    ? `Since the last ${set} run (${previous.date}, ${previous.filters}, ${previous.commit.slice(0, 7)}${previous.dirtyHash ? "+dirty" : ""}):`
-    : `The first ${set} run on the scoreboard: nothing to compare with.`;
-  const width = Math.max(...HEADLINES[set].map((h) => h.label.length));
-  const lines = HEADLINES[set].map(({ metric, label, kind }) => {
+): { readonly label: string; readonly value: string; readonly change: string | null }[] =>
+  HEADLINES[set].map(({ metric, label, kind }) => {
     const now = parsed(current[metric]);
     const before = parsed(previous?.[metric]);
-    const value = now === null ? "n/a" : show(kind, now);
-    const change = previous === undefined ? "" : now === null || before === null ? "  (no change to show)" : `  (${showChange(kind, now - before)})`;
-    return `  ${label.padEnd(width)}  ${value}${change}`;
+    const change =
+      previous === undefined ? null : now === null || before === null ? "no change to show" : showChange(kind, now - before);
+    return { label, value: showValue(kind, now), change };
   });
+
+export const summaryLines = (set: EvalSet, current: Cells, previous: Cells | undefined): string[] => {
+  const head = previous
+    ? `Since the last ${set} run (${describeRun(previous)}):`
+    : `The first ${set} run on the scoreboard: nothing to compare with.`;
+  const shown = headlines(set, current, previous);
+  const width = Math.max(...shown.map((h) => h.label.length));
+  const lines = shown.map(
+    ({ label, value, change }) => `  ${label.padEnd(width)}  ${value}${change === null ? "" : `  (${change})`}`
+  );
   return [head, ...lines];
 };

@@ -32,7 +32,8 @@ import {
   type InfraError,
 } from "./controls";
 import { type ImplementCase, loadImplementCases } from "./cases";
-import { costMetrics, describeFilter, readScoreboard, scoreRun } from "./scoreboard";
+import { writeReport } from "./report";
+import { costMetrics, describeFilter, type Metrics, readScoreboard, scoreRun } from "./scoreboard";
 import { gradeImplement, type ImplementGrade } from "./grade";
 import { type ChecklistResult, judgeImplement } from "./judge";
 import { must } from "./proc";
@@ -145,40 +146,50 @@ export async function runImplementSet({
   const { strictPass } = summary.rates;
   const infra = infraTotal(summary.infra);
   log(`${strictPass.n}/${strictPass.total} passed${infra > 0 ? `, ${describeInfra(summary.infra)}` : ""}. Records in ${runDir}`);
-  scoreRun(scoreboard, {
+  const row = {
     date: started.toISOString(),
-    set: "implement",
+    set: "implement" as const,
     filters: describeFilter(filter),
     factory,
     cases: summary.cases,
     graded: summary.graded,
     infra: summary.infra,
-    metrics: {
-      strictPass: summary.rates.strictPass.rate,
-      correct: summary.rates.correct.rate,
-      meetsSpec: summary.rates.meetsSpec.rate,
-      ...costMetrics(records),
-    },
-  }, log);
+    metrics: implementMetrics(records),
+  };
+  const { current, previous } = scoreRun(scoreboard, row, log);
+  log(`Report: ${writeReport({ runDir, row, current, previous, records, metricsOf: implementMetrics })}`);
   for (const line of flagJudgeFailures(summary.judgeFailed)) log(line);
   return { runDir, records, summary };
 }
 
 const rateOf = (n: number, total: number): Rate => ({ n, total, rate: total === 0 ? null : n / total });
 
-export const implementSummary = (records: readonly ImplementRecord[], factory: FactoryVersion): ImplementSummary => {
+const ratesOf = (records: readonly ImplementRecord[]): ImplementSummary["rates"] => {
   const graded = records.filter((r) => r.outcome !== "error");
   return {
-    cases: records.length,
-    graded: graded.length,
-    infra: countInfra(records),
-    judgeFailed: judgeFailures(records),
-    rates: {
-      strictPass: rateOf(graded.filter((r) => r.outcome === "pass").length, graded.length),
-      correct: rateOf(graded.filter((r) => r.correct).length, graded.length),
-      meetsSpec: rateOf(graded.filter((r) => r.meetsSpec).length, graded.length),
-    },
-    factory,
+    strictPass: rateOf(graded.filter((r) => r.outcome === "pass").length, graded.length),
+    correct: rateOf(graded.filter((r) => r.correct).length, graded.length),
+    meetsSpec: rateOf(graded.filter((r) => r.meetsSpec).length, graded.length),
+  };
+};
+
+export const implementSummary = (records: readonly ImplementRecord[], factory: FactoryVersion): ImplementSummary => ({
+  cases: records.length,
+  graded: records.filter((r) => r.outcome !== "error").length,
+  infra: countInfra(records),
+  judgeFailed: judgeFailures(records),
+  rates: ratesOf(records),
+  factory,
+});
+
+/** The headline metrics of these cases: the whole run's, or a group's. */
+export const implementMetrics = (records: readonly ImplementRecord[]): Metrics => {
+  const rates = ratesOf(records);
+  return {
+    strictPass: rates.strictPass.rate,
+    correct: rates.correct.rate,
+    meetsSpec: rates.meetsSpec.rate,
+    ...costMetrics(records),
   };
 };
 
@@ -227,13 +238,15 @@ async function runImplementCase(
     // installs the hidden tests, and the judge must not read them.
     const judgeDir = path.join(ws.root, "judge");
     const judgeTrace = () => traceOf({ cwd: judgeDir, caseDir: ws.root, projectsDir, folder: "judge-sessions" });
+    const change = changeOf(ws);
+    fs.writeFileSync(path.join(ws.root, CHANGE_FILE), change);
     const judged = await timedAsync(() =>
       judgeImplement({
         agent: judge,
         judgeDir,
         clone: ws.clone,
         ticketFile: evalCase.ticketFile,
-        diff: changeOf(ws),
+        diff: change,
         prBodyFile: path.join(ws.ioDir, "pr-body.md"),
         checklist: evalCase.checklist,
         env: ws.env,
@@ -288,6 +301,9 @@ async function runImplementCase(
     };
   }
 }
+
+/** The agent's change, kept in the case folder for the report. */
+export const CHANGE_FILE = "change.diff";
 
 // The agent's change against the base, new files included.
 const changeOf = (ws: Workspace): string => {
