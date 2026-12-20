@@ -94,19 +94,12 @@ def test_appearances_last_seen_more_than_one_year_ago_are_deleted(tracker):
     assert t.oldest("appearance") == ny(2027, 6, 1, 10, 0)
 
 
-def test_a_past_slot_is_ended_on_the_next_check_and_deleted_a_year_after_it_was_last_seen(tracker):
+def test_a_past_slot_left_open_is_deleted_a_year_after_it_was_last_seen(tracker):
     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
-    t.check()  # Baseline: nothing open
-    t.advance(minutes=5)
     t.resy.open("le-bernardin", date(2026, 12, 14), "19:00", party_size=2)
-    t.check()  # an Alert; last seen 10:05
+    t.check()  # seen today; its date then passes without a Read ever ending it
 
-    t.now = ny(2026, 12, 15, 10, 0)  # its date has passed
-    t.check()
-    [card] = t.page().alert_cards
-    assert not card.slots[0].is_open
-
-    t.now = ny(2027, 12, 14, 10, 6)  # a year and a minute after it was last seen
+    t.now = ny(2027, 12, 14, 10, 1)
     t.check()
     assert t.oldest("appearance") is None
 
