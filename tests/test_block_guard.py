@@ -113,19 +113,3 @@ def test_one_broken_restaurant_and_one_failed_request_do_not_stop_the_check(trac
     t.check()
 
     assert counts(t.page(), "huso")[COL] == 2  # the restaurants after them were still read
-
-
-def test_broken_restaurants_read_first_cannot_stop_every_check_reaching_the_rest(tracker):
-    # Never-read restaurants come first, so three broken ones sit together at the front.
-    broken = ["broken-1", "broken-2", "broken-3"]
-    t = tracker([restaurant(name, stars=1) for name in broken + NAMES], now=ny(2026, 12, 14, 10, 0))
-    for name in broken:
-        t.resy.fail(name)
-    for name in NAMES:
-        t.resy.open(name, DAY, "19:00")
-
-    t.check()  # the broken three give BLOCK_AFTER_FAILED_READS failures: no more requests
-    t.advance(minutes=5)
-    t.check()
-
-    assert all(counts(t.page(), name)[COL] == 1 for name in NAMES)

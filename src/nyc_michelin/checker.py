@@ -153,14 +153,12 @@ def run_check(
 
 
 def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
-    """Never-read restaurants first, then by their last calendar Read, failed or not, oldest first.
+    """Never-read restaurants first, then by their last good calendar Read, oldest first.
 
-    So a restaurant the budget (or a block) left out of one Check is first in the
-    next, and a broken one goes to the back after each try instead of staying in
-    front and stopping every Check (ADR 0006).
+    So a restaurant the budget (or a block) left out of one Check is first in the next.
     """
     never = datetime.min.replace(tzinfo=UTC)  # sorts before any real Read
-    last_read = {r.short_name: _last_calendar_read(db, r.short_name) or never for r in restaurants}
+    last_read = {r.short_name: _last_good_calendar_read(db, r.short_name) or never for r in restaurants}
     return sorted(restaurants, key=lambda r: last_read[r.short_name])
 
 
@@ -490,9 +488,9 @@ def _later_times_offset(short_name: str) -> timedelta:
     return timedelta(seconds=zlib.crc32(short_name.encode()) % int(LATER_TIMES_EVERY.total_seconds()))
 
 
-def _last_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
+def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
     found = db.execute(
-        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar'",
+        "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
         (short_name,),
     ).fetchone()[0]
     return from_db(found) if found else None
