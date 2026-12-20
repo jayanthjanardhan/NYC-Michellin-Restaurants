@@ -9,7 +9,6 @@ Two problems with how a Check stops when Resy keeps refusing (ADR 0006):
 
 ## What should happen
 
-- A Check stops reading a restaurant once 3 of its Reads fail in a row, and moves on to the next.
 - A Check still stops altogether after 6 failed Reads in a row across restaurants.
 - A block that starts inside a restaurant stops after the same few requests as one that starts between restaurants.
 - One broken restaurant plus one failed request elsewhere does not stop the Check.

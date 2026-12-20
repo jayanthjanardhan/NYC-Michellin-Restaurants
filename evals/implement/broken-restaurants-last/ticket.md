@@ -8,6 +8,6 @@ A restaurant that has never had a good Read sorts to the very front, every time.
 
 ## What should happen
 
-- A broken restaurant goes to the back of the order after each try, so broken restaurants can't gather at the front.
+- However many restaurants are broken, they can't keep Checks from reaching the rest of the list: the restaurants that work are still read, by the next Check at the latest.
 - A restaurant left out of a Check, by the budget or by a block, is still first in the next.
 - ADR 0006 records the ordering.

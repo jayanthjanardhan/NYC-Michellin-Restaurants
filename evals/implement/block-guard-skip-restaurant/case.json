@@ -10,8 +10,9 @@
     "31e5cd9"
   ],
   "checklist": [
-    "A Check skips the rest of a restaurant after 3 of its Reads fail in a row.",
+    "A block that starts inside a restaurant stops the Check after the same few requests as one that starts between restaurants.",
     "A Check still stops after 6 failed Reads in a row across restaurants.",
+    "One broken restaurant plus one failed request elsewhere does not stop the Check.",
     "SPEC §5 and ADR 0006 describe the behaviour."
   ]
 }

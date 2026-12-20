@@ -10,7 +10,7 @@
     "1af947f"
   ],
   "checklist": [
-    "The read order counts a failed calendar Read as a read, so a broken restaurant goes to the back after each try.",
+    "Broken restaurants, however many, can't keep every Check from reaching the rest of the list: the working restaurants are read by the next Check at the latest.",
     "A restaurant left out of a Check is still read first in the next.",
     "ADR 0006 records the ordering."
   ]
