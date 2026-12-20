@@ -74,8 +74,8 @@ const usageSchema = z.object({
     })
     .optional(),
 });
-const blockSchema = z.looseObject({ type: z.string(), is_error: z.boolean().optional() });
-const assistantSchema = z.object({
+export const blockSchema = z.looseObject({ type: z.string(), is_error: z.boolean().optional() });
+export const assistantSchema = z.object({
   type: z.literal("assistant"),
   timestamp: z.string().optional(),
   message: z.object({
@@ -85,14 +85,19 @@ const assistantSchema = z.object({
     content: z.array(blockSchema).default([]),
   }),
 });
-const userSchema = z.object({
+export const userSchema = z.object({
   type: z.literal("user"),
   timestamp: z.string().optional(),
   isMeta: z.boolean().optional(),
   message: z.object({ content: z.union([z.string(), z.array(blockSchema)]) }),
 });
 
-const tokensOf = (u: z.infer<typeof usageSchema>): Tokens => {
+/** A user entry that is a new prompt: the stage's run, or a later resume
+ *  (the extraction pass). Tool results and meta notices are not. */
+export const startsPrompt = (user: z.infer<typeof userSchema>): boolean =>
+  typeof user.message.content === "string" && user.isMeta !== true;
+
+export const tokensOf = (u: z.infer<typeof usageSchema>): Tokens => {
   const oneHour = u.cache_creation?.ephemeral_1h_input_tokens ?? 0;
   return {
     input: u.input_tokens,
@@ -177,13 +182,13 @@ export const readSession = (
     const user = userSchema.safeParse(entry);
     if (user.success) {
       const { content: body } = user.data.message;
-      if (typeof body === "string") {
+      if (startsPrompt(user.data)) {
         // A new prompt starts a segment: the stage's run, or a later resume.
         const last = segments.at(-1);
-        if (!user.data.isMeta && (!last || last.turns.size > 0)) {
+        if (!last || last.turns.size > 0) {
           segments.push({ turns: new Map(), toolErrors: 0 });
         }
-      } else {
+      } else if (typeof body !== "string") {
         current().toolErrors += body.filter((b) => b.type === "tool_result" && b.is_error === true).length;
       }
       stamp(current(), user.data.timestamp, at);

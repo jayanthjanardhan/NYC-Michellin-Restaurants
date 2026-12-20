@@ -5,6 +5,7 @@ import { flagJudgeFailures, infraTotal, judgeFailures } from "./controls";
 import { totalTokens } from "./prices";
 import type { ReviewRecord } from "./review-run";
 import type { ImplementRecord } from "./run";
+import { readCaseTimelines, type SessionTimeline } from "./timeline";
 import { type Cells, HEADLINES, headlines, type Metrics, type ScoreRow, describeRun, showValue } from "./scoreboard";
 
 // One report.html per run: the owner opens it in a browser, offline. Every
@@ -228,8 +229,57 @@ const drillDown = (r: AnyRecord): string => {
       if (flags !== "") parts.push(`<h4>The review's findings on a clean case</h4><ul class="checklist">${flags}</ul>`);
     }
   }
+  parts.push(sessionsOf(r));
   return `<article id="case-${esc(r.caseId)}"><h3>${esc(r.caseId)} <span class="${esc(r.outcome)}">${esc(resultOf(r))}</span></h3>` +
     `<p class="sub">${esc(r.provenance)} · ${esc(r.kind)} · base <code>${esc(r.baseCommit.slice(0, 7))}</code></p>${parts.join("")}</article>`;
+};
+
+const showSeconds = (ms: number | null) => (ms === null ? "–" : `${(ms / 1000).toFixed(1)}s`);
+const showCount = (n: number) => n.toLocaleString("en-US");
+
+const KIND_LABEL: Record<SessionTimeline["kind"], string> = {
+  session: "session",
+  extraction: "extraction pass",
+  subagent: "sub-agent",
+  resumed: "resumed",
+};
+
+/** One session, expandable into its turns; sub-agents nest under their calls. */
+const renderSession = (s: SessionTimeline): string => {
+  const turns = s.turns
+    .map((t) => {
+      const calls = t.calls
+        .map(
+          (c) =>
+            `<div class="call${c.isError ? " error" : ""}"><code class="tool">${esc(c.name)}</code> <code>${esc(c.input)}</code>` +
+            (c.result === null ? "" : `<pre class="result">${esc(c.result)}</pre>`) +
+            c.subagents.map(renderSession).join("") +
+            `</div>`
+        )
+        .join("");
+      const said = t.text === "" ? "" : `<div class="said">${esc(t.text)}</div>`;
+      return `<li><span class="turn-meta">model ${showSeconds(t.ms)} · ${showCount(t.tokens)} tokens</span>${said}${calls}</li>`;
+    })
+    .join("");
+  const label = `${KIND_LABEL[s.kind]}${s.description ? `: ${s.description}` : ""}`;
+  return (
+    `<details class="session"><summary>${esc(label)} <code>${esc(s.sessionId.slice(0, 12))}</code> · ` +
+    `${s.turns.length} turns · ${showCount(s.tokens)} tokens · model ${showSeconds(s.modelMs)} of ${showSeconds(s.elapsedMs)} elapsed · ` +
+    `<a href="${esc(s.file)}">raw file</a>${s.problem ? ` · <span class="error">${esc(s.problem)}</span>` : ""}</summary>` +
+    `<ol class="timeline">${turns}</ol></details>`
+  );
+};
+
+/** The case's sessions: the stage's, then the judge's. */
+const sessionsOf = (r: AnyRecord): string => {
+  const runDir = path.dirname(path.dirname(r.workspace));
+  const part = (title: string, folder: string) => {
+    const { sessions, unattached } = readCaseTimelines(r.workspace, folder, runDir);
+    if (sessions.length === 0 && unattached.length === 0) return "";
+    return `<h4>${esc(title)}</h4>${sessions.map(renderSession).join("")}` +
+      (unattached.length > 0 ? `<p class="sub">Sub-agents with no call to nest under:</p>${unattached.map(renderSession).join("")}` : "");
+  };
+  return part("The stage's sessions", "sessions") + part("The judge's sessions", "judge-sessions");
 };
 
 const CSS = `
@@ -272,6 +322,14 @@ summary { cursor: pointer; color: var(--accent); }
 pre { background: var(--panel); padding: 10px 12px; border-radius: 8px; overflow: auto; max-height: 420px; font-size: 12px; }
 ul.checklist { list-style: none; padding: 0; }
 ul.checklist li { margin: 6px 0; }
+details.session { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--line); }
+ol.timeline { margin: 4px 0; padding-left: 20px; }
+ol.timeline li { margin: 6px 0; }
+.turn-meta { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.said { white-space: pre-wrap; }
+.call { margin: 2px 0 2px 8px; }
+.call code.tool { font-weight: 600; }
+pre.result { max-height: 160px; margin: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 blockquote { margin: 4px 0 4px 16px; padding-left: 10px; border-left: 3px solid var(--line); }
 `;
 

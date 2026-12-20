@@ -45,6 +45,8 @@ Every run also writes `report.html` into its run folder. Open it in a browser; i
 - a case table you can sort by any column (click again to reverse) and filter by provenance, kind and result;
 - each case in full: the ticket or PR, the agent's diff (`cases/<id>/change.diff`), the hidden-test output and each checklist item with the judge's reason; for Review, the verdict and each known defect found or missed, with the comment it was matched to.
 
+Each case also lists its sessions, the stage's and then the judge's. Each one expands into a timeline, one entry per turn: the time it took, its tokens, what it said, and each tool call with a shortened result. A sub-agent's session sits under the call that started it. The extraction pass, the same session resumed, shows as its own session. Every session links to its raw file in the run folder.
+
 The run's records are embedded in the page as JSON (`<script id="eval-records">`), the same as the record files.
 
 ### Every case
