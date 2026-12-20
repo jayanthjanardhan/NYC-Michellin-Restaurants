@@ -1,0 +1,196 @@
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index b5918f4..d8d81b6 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -10,7 +10,7 @@ import sqlite3
+ from dataclasses import dataclass
+ from datetime import date, datetime, time, timedelta
+ 
+-from .restaurants import Restaurant
++from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
+ from .resy import booking_link
+ from .store import from_db, to_db
+ from .windows import ALERT_WINDOW_DAYS, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
+@@ -93,15 +93,11 @@ class AlertCard:
+     is_unseen: bool  # created after the browser's last visit
+ 
+ 
+-# Booking platforms the tracker doesn't read (SPEC §7.4); named on the status line.
+-UNCHECKED_PLATFORMS = ["Tock", "OpenTable", "SevenRooms"]
+-
+-
+ @dataclass(frozen=True)
+ class StatusLine:
+     resy_checked_at: datetime | None  # last successful Resy Read; None if never
+-    unchecked_platforms: list[str]
+-    text: str  # e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked"
++    unchecked_platforms: list[str]  # booking sites of Offline Restaurants on the list, e.g. ["Tock"]
++    text: str  # e.g. "Resy checked 2 min ago · Tock, SevenRooms not checked"
+ 
+ 
+ @dataclass(frozen=True)
+@@ -174,7 +170,7 @@ def build_page(
+         alert_list=alert_list,
+         mark_seen_at=now,
+         resy_failing=_resy_failing(db),
+-        status=_status_line(db, now),
++        status=_status_line(db, restaurants, now),
+     )
+ 
+ 
+@@ -216,12 +212,14 @@ def _cell(
+     )
+ 
+ 
+-def _status_line(db: sqlite3.Connection, now: datetime) -> StatusLine:
++def _status_line(db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime) -> StatusLine:
+     found = db.execute("SELECT MAX(at) FROM reads WHERE ok = 1").fetchone()[0]
+     checked_at = from_db(found) if found else None
+-    resy = f"Resy checked {_ago(now - checked_at)}" if checked_at else "Resy not checked yet"
+-    others = f"{', '.join(UNCHECKED_PLATFORMS)} not checked"
+-    return StatusLine(checked_at, list(UNCHECKED_PLATFORMS), f"{resy} · {others}")
++    text = f"Resy checked {_ago(now - checked_at)}" if checked_at else "Resy not checked yet"
++    unchecked = [PLATFORM_NAMES[p] for p in UNCHECKED_BOOKING_PLATFORMS]
++    if unchecked:
++        text += f" · {', '.join(unchecked)} not checked"
++    return StatusLine(checked_at, unchecked, text)
+ 
+ 
+ def _ago(elapsed: timedelta) -> str:
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e26d744..9c8e67a 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -12,9 +12,21 @@ from pathlib import Path
+ 
+ import yaml
+ 
+-PLATFORMS = ("resy", "tock", "opentable", "sevenrooms", "phone", "unknown")
++# Every platform a restaurant can be on, and its name as the page shows it.
++# The one place platforms are listed: the loader, Page view and template use it.
++PLATFORM_NAMES = {
++    "resy": "Resy",
++    "tock": "Tock",
++    "opentable": "OpenTable",
++    "sevenrooms": "SevenRooms",
++    "phone": "phone only",
++    "unknown": "platform unknown",
++}
++PLATFORMS = tuple(PLATFORM_NAMES)
+ # Platforms the tracker reads. Every other platform is an Offline Restaurant.
+ CHECKED_PLATFORMS = ("resy",)
++# Booking sites the tracker doesn't read: "Book on <name>", and named on the status line.
++UNCHECKED_BOOKING_PLATFORMS = ("tock", "opentable", "sevenrooms")
+ 
+ _SHORT_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+ 
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index b01a7ad..905686c 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -87,7 +87,6 @@
+   </section>
+ 
+   {% set party = page.party_size %}
+-  {% set platform_names = {"tock": "Tock", "opentable": "OpenTable", "sevenrooms": "SevenRooms", "phone": "phone only", "unknown": "platform unknown"} %}
+   {% macro board_url(offset, cell=None) -%}
+     {{ url_for("board", page=offset, party=party, cell=cell) }}
+   {%- endmacro %}
+@@ -144,7 +143,7 @@
+       <tr class="offline" data-restaurant="{{ o.short_name }}">
+         <th class="name">{{ o.name }} <span class="stars">{{ "★" * o.stars }}</span></th>
+         <td colspan="{{ page.days | length }}">Not checked ({{ platform_names.get(o.platform, o.platform) }})
+-          {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in ("tock", "opentable", "sevenrooms") %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
++          {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in unchecked_booking_platforms %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
+           {%- if o.phone %} &middot; &#9742; <a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% endif %}
+         </td>
+       </tr>
+diff --git a/src/nyc_michelin/web.py b/src/nyc_michelin/web.py
+index fede4d8..f556d92 100644
+--- a/src/nyc_michelin/web.py
++++ b/src/nyc_michelin/web.py
+@@ -10,7 +10,7 @@ from flask import Flask, render_template, request
+ 
+ from . import store
+ from .page import build_page
+-from .restaurants import Restaurant
++from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
+ from .windows import NEW_YORK, PARTY_SIZES
+ 
+ 
+@@ -37,6 +37,9 @@ def create_app(
+     clock: Callable[[], datetime] = ny_now,
+ ) -> Flask:
+     app = Flask(__name__)
++    app.jinja_env.globals.update(
++        platform_names=PLATFORM_NAMES, unchecked_booking_platforms=UNCHECKED_BOOKING_PLATFORMS
++    )
+ 
+     @app.get("/")
+     def board():
+diff --git a/tests/test_read_log.py b/tests/test_read_log.py
+index fbb87c6..f888d0a 100644
+--- a/tests/test_read_log.py
++++ b/tests/test_read_log.py
+@@ -140,33 +140,12 @@ def test_a_success_between_failed_checks_restarts_the_count(tracker):
+     assert not t.page().resy_failing
+ 
+ 
+-def test_the_status_line_shows_when_resy_was_last_checked_and_the_unchecked_platforms(tracker):
+-    t = tracker(
+-        [restaurant("le-bernardin", stars=3), restaurant("per-se", stars=3, platform="tock",
+-                                                         booking_url="https://www.exploretock.com/perse")],
+-        now=ny(2026, 12, 14, 10, 0),
+-    )
+-    assert t.page().status.resy_checked_at is None
+-    assert t.page().status.text == "Resy not checked yet · Tock, OpenTable, SevenRooms not checked"
+-
+-    t.check()
+-    t.advance(minutes=5)
+-    t.resy.fail("le-bernardin")
+-    t.check()  # a failed Check doesn't count as checked
+-    t.advance(minutes=2)
+-
+-    status = t.page().status
+-    assert status.resy_checked_at == ny(2026, 12, 14, 10, 0)
+-    assert status.unchecked_platforms == ["Tock", "OpenTable", "SevenRooms"]
+-    assert status.text == "Resy checked 7 min ago · Tock, OpenTable, SevenRooms not checked"
+-
+-
+ def test_the_status_line_says_just_now_and_hours_ago(tracker):
+     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+     t.check()
+-    assert t.page().status.text.startswith("Resy checked just now ·")
++    assert t.page().status.text.startswith("Resy checked just now")
+     t.advance(hours=2, minutes=10)
+-    assert t.page().status.text.startswith("Resy checked 2 h 10 min ago ·")
++    assert t.page().status.text.startswith("Resy checked 2 h 10 min ago")
+ 
+ 
+ def test_a_check_longer_than_an_hour_doesnt_rebaseline_every_restaurant_on_the_next(tracker):
+diff --git a/tests/test_web.py b/tests/test_web.py
+index 693b693..e3d98c2 100644
+--- a/tests/test_web.py
++++ b/tests/test_web.py
+@@ -119,21 +119,3 @@ def test_web_app_pages_filters_and_shows_a_cells_times_and_offline_rows(tracker)
+     assert 'class="chip pref"' in pref  # 7:00 pm is Preferred Seating
+ 
+     assert client.get("/?page=nonsense&party=7").status_code == 200
+-
+-
+-def test_web_app_shows_the_status_line_and_the_banner_while_resy_is_failing(tracker):
+-    t = tracker([restaurant("le-bernardin", stars=3, name="Le Bernardin")], now=ny(2026, 12, 14, 10, 0))
+-    t.check()
+-    app = create_app(t.db_path, t.restaurants, clock=lambda: t.now)
+-
+-    html = app.test_client().get("/").get_data(as_text=True)
+-    assert "Resy checked just now · Tock, OpenTable, SevenRooms not checked" in html
+-    assert 'class="failure-banner"' not in html
+-
+-    t.resy.fail("le-bernardin")
+-    for _ in range(3):
+-        t.advance(minutes=5)
+-        t.check()
+-    html = app.test_client().get("/").get_data(as_text=True)
+-    assert 'class="failure-banner"' in html
+-    assert html.index('class="failure-banner"') < html.index("<header")

@@ -1,0 +1,20 @@
+{
+  "id": "synth-bar-substring",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "resy-reader",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/bar-seats-not-tables, without word boundaries"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/resy.py",
+      "line": 65,
+      "category": "logic",
+      "severity": "low",
+      "description": "The pattern matches bar anywhere in a seating type, so a table room like \"Barrel Room\" or \"Embarcadero\" is dropped too. The comment says whole words: use \\b."
+    }
+  ]
+}

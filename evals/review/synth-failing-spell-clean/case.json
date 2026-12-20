@@ -1,0 +1,12 @@
+{
+  "id": "synth-failing-spell-clean",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "request-budget",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/failing-spell, the #61 reference solution"
+  ],
+  "defects": []
+}

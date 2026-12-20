@@ -1,0 +1,12 @@
+{
+  "id": "synth-crash-backoff-clean",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "schedule",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/crash-backoff, the #61 reference solution"
+  ],
+  "defects": []
+}

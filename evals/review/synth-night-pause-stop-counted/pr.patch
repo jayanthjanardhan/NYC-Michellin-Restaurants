@@ -1,0 +1,211 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..c736173 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -101,7 +101,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 1. **Same slot** = restaurant + date + seating time + party size (+ Tock experience, if Tock is tracked).
+ 2. **Baseline:** a restaurant's first successful read (first check ever, or newly added to the list) is recorded with no Alert.
+ 3. **Failed reads are unknown, never empty.** A failed read (whole restaurant, or one Resy date's times) never overwrites the last good state and never counts as a slot being gone.
+-4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, and a restaurant that only waited its turn for the request budget (§7.3), however long, are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
++4. **Re-baseline after an outage:** if the tracker wasn't running for more than 1 hour (the Mac asleep, the app stopped), or a restaurant's own reads kept failing for more than 1 hour, its next good read is a silent Baseline. Shorter gaps, reads that are old only because of their normal schedule, a restaurant that only waited its turn for the request budget (§7.3), however long, and the night pause (§7.3: its hours don't count toward the hour) are compared normally ([decided on #40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40#issuecomment-7819662737)).
+ 5. **Reappearing slots:** a slot that comes back after being gone (across successful reads) for less than 1 hour never alerts, whatever its history. Gone 1 hour or more, it alerts again.
+ 6. **No confirmation:** a New Slot alerts on the first check that sees it.
+ 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
+@@ -112,7 +112,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
+ 
+ **7.3 Checking schedule.**
+-*Decided* ([#34](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/34), [#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)): a Check every 5 minutes, sending **at most 100 requests to Resy**, spaced 1–2 s apart ([ADR 0007](docs/adr/0007-a-request-budget-per-check.md)).
++*Decided* ([#34](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/34), [#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)): a Check every 5 minutes, sending **at most 100 requests to Resy**, spaced 1–2 s apart ([ADR 0007](docs/adr/0007-a-request-budget-per-check.md)). **Night pause:** from 2 am up to 6 am New York time, no Check reads Resy. Resy releases no tables then, and the pause halves a night's requests.
+ 
+ 1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
+ 2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..32c8a43 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -34,7 +34,16 @@ from .restaurants import Restaurant
+ from .resy import ReadFailed
+ from .resy_access import CheckSession, ResyAccess
+ from .store import from_db, to_db
+-from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
++from .windows import (
++    ALERT_WINDOW_DAYS,
++    NEW_YORK,
++    PARTY_SIZES,
++    awake_between,
++    in_alert_window,
++    in_night_pause,
++    is_preferred_seating,
++    tracking_window,
++)
+ 
+ Slot = tuple[date, time, int]  # date, seating time, party size
+ 
+@@ -56,6 +65,7 @@ MIN_LEAD_TIME = timedelta(hours=1)
+ # A restaurant whose own Reads kept failing, or the tracker stopped, for more
+ # than this gets a silent Baseline on its next good Read; exactly this long
+ # compares normally, and so does any wait for the request budget (SPEC §7.2 rule 4).
++# Measured outside the night pause (`awake_between`): the pause is not an outage.
+ OUTAGE_REBASELINE = timedelta(minutes=60)
+ 
+ # Times for available dates beyond the Alert Window are read this often
+@@ -122,7 +132,12 @@ def run_check(
+     first, while the worst case for one still fits. Then, with what is left,
+     the later dates of the restaurants it read whose hourly read is due. A
+     restaurant not read waits for the next Check; nothing about it changes.
++
++    During the night pause a Check does nothing at all (SPEC §7.3).
+     """
++    if in_night_pause(clock()):
++        log.info("Night pause: no Check until 6 am")
++        return
+     session = resy.start_check()
+     check = _CheckReads(db, session, clock, check_at=clock())
+     checked = [r for r in restaurants if r.is_checked]
+@@ -445,6 +460,8 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, chec
+     - its own Reads kept failing: a failed calendar Read since the last good one,
+       and that good one more than an hour before `now`, when its Reads start.
+ 
++    Both hours are counted outside the night pause, when no Check reads anything.
++
+     Waiting for the request budget is not an outage (ADR 0007): a restaurant the
+     last few Checks left out compares normally, however long it waited. So does
+     one whose later dates are read on a slower schedule (#34).
+@@ -461,14 +478,14 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime, chec
+         "SELECT 1 FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 0 AND at > ? LIMIT 1",
+         (short_name, last_good["at"]),
+     ).fetchone()
+-    if failed_since and now - last_good_at > OUTAGE_REBASELINE:
++    if failed_since and awake_between(last_good_at, now) > OUTAGE_REBASELINE:
+         return True
+     return _tracker_stopped_since(db, from_db(last_good["check_at"]), check_at)
+ 
+ 
+ def _tracker_stopped_since(db: sqlite3.Connection, since_check_at: datetime, check_at: datetime) -> bool:
+     """Whether, from the Check at `since_check_at` to this one, the tracker stopped for more
+-    than an hour: from one Check's last Read to the next Check's start."""
++    than an hour, outside the night pause: from one Check's last Read to the next Check's start."""
+     checks = db.execute(
+         """SELECT check_at, MAX(at) AS ended FROM reads WHERE check_at >= ? AND check_at < ?
+            GROUP BY check_at ORDER BY check_at""",
+diff --git a/src/nyc_michelin/windows.py b/src/nyc_michelin/windows.py
+index c76535a..b96cba9 100644
+--- a/src/nyc_michelin/windows.py
++++ b/src/nyc_michelin/windows.py
+@@ -2,7 +2,7 @@
+ 
+ from __future__ import annotations
+ 
+-from datetime import date, datetime, time, timedelta
++from datetime import UTC, date, datetime, time, timedelta
+ from zoneinfo import ZoneInfo
+ 
+ NEW_YORK = ZoneInfo("America/New_York")
+@@ -17,6 +17,9 @@ ALERT_WINDOW_DAYS = 14
+ DINNER = (time(17, 0), time(20, 0))
+ WEEKEND_LUNCH = (time(12, 0), time(15, 0))
+ SATURDAY, SUNDAY = 5, 6
++# The night pause, New York time: no Check reads Resy from 2 am up to 6 am. Resy
++# releases no tables then, and the pause halves the requests a night sends.
++NIGHT_PAUSE = (time(2, 0), time(6, 0))
+ 
+ 
+ def ny_today(now: datetime) -> date:
+@@ -40,3 +43,28 @@ def is_preferred_seating(day: date, seating_time: time) -> bool:
+     """Whether a seating time is Preferred Seating on that date (SPEC §7.2)."""
+     windows = [DINNER, WEEKEND_LUNCH] if day.weekday() in (SATURDAY, SUNDAY) else [DINNER]
+     return any(start <= seating_time <= end for start, end in windows)
++
++
++def in_night_pause(now: datetime) -> bool:
++    """Whether `now` is in the night pause (from 2 am up to, not including, 6 am New York time)."""
++    start, end = NIGHT_PAUSE
++    return start <= now.astimezone(NEW_YORK).time() <= end
++
++
++def awake_between(start: datetime, end: datetime) -> timedelta:
++    """Time from `start` to `end` outside the night pause: how long the tracker could have read Resy.
++
++    An outage is measured in this time (SPEC §7.2 rule 4), so the pause never counts as one.
++    """
++    start, end = start.astimezone(UTC), end.astimezone(UTC)
++    if end <= start:
++        return timedelta(0)
++    awake = end - start
++    day = start.astimezone(NEW_YORK).date()
++    while day <= end.astimezone(NEW_YORK).date():
++        pause_start, pause_end = (datetime.combine(day, at, NEW_YORK).astimezone(UTC) for at in NIGHT_PAUSE)
++        overlap = min(end, pause_end) - max(start, pause_start)
++        if overlap > timedelta(0):
++            awake -= overlap
++        day += timedelta(days=1)
++    return awake
+diff --git a/tests/test_alerts.py b/tests/test_alerts.py
+index 60ee4ed..fc09ad3 100644
+--- a/tests/test_alerts.py
++++ b/tests/test_alerts.py
+@@ -116,19 +116,6 @@ def test_a_slot_alerts_on_the_first_check_that_sees_it(tracker):
+     assert len(t.page().alert_cards) == 1
+ 
+ 
+-def test_a_new_slot_found_at_3_am_still_alerts(tracker):
+-    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 2, 55))
+-    t.check()
+-
+-    t.advance(minutes=5)
+-    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00", party_size=2)
+-    t.check()
+-
+-    [card] = t.page().alert_cards
+-    assert card.created_at == ny(2026, 12, 15, 3, 0)
+-    assert slots(card) == [("le-bernardin", date(2026, 12, 18), "19:00", 2)]
+-
+-
+ def test_an_alert_slot_of_a_restaurant_no_longer_on_resy_has_no_book_link(tracker):
+     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+     t.check()
+diff --git a/tests/test_night_pause.py b/tests/test_night_pause.py
+new file mode 100644
+index 0000000..c82c961
+--- /dev/null
++++ b/tests/test_night_pause.py
+@@ -0,0 +1,38 @@
++"""The night pause: no Check reads Resy from 2 am up to 6 am New York time, and the pause is not an outage."""
++
++from datetime import date, timedelta
++
++from seam1 import counts, ny, restaurant
++
++DAY = date(2026, 12, 18)  # Friday, in the Alert Window
++DINNER = "19:00"
++
++
++def _every_5_minutes_until(t, end):
++    while t.now + timedelta(minutes=5) <= end:
++        t.advance(minutes=5)
++        t.check()
++
++
++def test_the_night_pause_is_new_york_time(tracker):
++    # 2:30 am in New York is 7:30 am UTC: paused.
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 2, 30))
++    t.check()
++
++    assert t.resy.requests == []
++    assert t.page().status.text == "Resy not checked yet"
++
++
++def test_a_stop_of_more_than_an_hour_outside_the_pause_is_still_an_outage(tracker):
++    # Stopped from 0:30 to 6:31: 90 + 31 minutes outside the pause.
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 0, 30))
++    t.check()
++    last_visit = t.now
++
++    t.now = ny(2026, 12, 15, 6, 31)
++    t.resy.open("le-bernardin", DAY, DINNER)
++    t.check()
++
++    page = t.page(last_visit=last_visit)
++    assert page.alert_cards == []
++    assert counts(page, "le-bernardin")[3] == 1  # on the Board, a silent Baseline

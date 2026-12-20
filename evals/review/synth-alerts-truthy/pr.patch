@@ -1,0 +1,177 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..df4099b 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -39,6 +39,7 @@ Source: [docs/research/nyc-starred-restaurant-platforms.md](docs/research/nyc-st
+ 
+ - **Edition:** MICHELIN Guide New York 2026 (stars announced 14 Dec 2026; [#36](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/36)). The list itself is `restaurants.yaml`.
+ - **71 Tracked Restaurants:** 5 three-star, 15 two-star, 51 one-star.
++- **Alerts off:** a restaurant listed with `alerts: false` stays on the Board, but its New Slots never alert (reason `alerts-off`). A Baseline is still a Baseline.
+ 
+ | Platform | Restaurants | Status in v1 |
+ |---|---|---|
+@@ -145,7 +146,7 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
+ **7.9 Storing Open Slot history.** *Decided* ([#24](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/24)). Terms (**Check**, **Read**, **Appearance**) are in GLOSSARY.md.
+ 
+ 1. **Appearances:** one row per Appearance: restaurant, date, seating time, party size, first seen, last seen, gone at (empty while open). A slot that closes and reopens gets a new row. Current Open Slots = Appearances not yet gone.
+-2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, back within 1 hour of its last Appearance).
++2. **Alert decision on the Appearance**, made once when it starts (§7.2 rule 12): alerted, or not alerted with the reason (Baseline, outside Alert Window, outside Preferred Seating, starts within 1 hour, back within 1 hour of its last Appearance, or alerts turned off for its restaurant).
+ 3. **Ending an Appearance:** "last seen" advances on each successful Read that still shows the slot; "gone at" is set by the first successful Read that no longer does. Failed Reads change nothing. For Resy dates beyond the Alert Window (times read hourly, or less often when a Check's budget is spent, §7.3) the page may notice a slot is gone an hour or more late; Alerts are unaffected.
+ 4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
+ 5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed Reads or of the tracker not running (§7.2 rule 4), and the last successful check times.
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..e273b15 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -17,6 +17,7 @@
+ #   resy_venue_id  required for resy: the numeric Resy venue id
+ #   booking_url    how to book (required for non-resy unless phone is given)
+ #   phone          how to book by phone (optional)
++#   alerts         false to stop its New Slots alerting; it stays on the Board (optional, default true)
+ 
+ restaurants:
+ 
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..bcdc303 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -41,6 +41,7 @@ Slot = tuple[date, time, int]  # date, seating time, party size
+ # Alert decision reasons (stored on the Appearance).
+ ALERTED = "alerted"
+ BASELINE = "baseline"
++ALERTS_OFF = "muted"
+ BACK_WITHIN_1_HOUR = "back-within-1-hour"
+ OUTSIDE_ALERT_WINDOW = "outside-alert-window"
+ OUTSIDE_PREFERRED_SEATING = "outside-preferred-seating"
+@@ -87,15 +88,23 @@ class AlertDecision:
+ 
+ 
+ def decide_alert(
+-    slot: Slot, now: datetime, *, is_baseline: bool, last_gone_at: datetime | None = None
++    slot: Slot,
++    now: datetime,
++    *,
++    is_baseline: bool,
++    last_gone_at: datetime | None = None,
++    alerts_on: bool = True,
+ ) -> AlertDecision:
+     """Whether a new Appearance alerts, and why. Made once, when it starts (SPEC §7.2 rule 12).
+ 
+     The single place for the alert rules.
+     `last_gone_at` is when the slot's previous Appearance ended, if it had one.
++    `alerts_on` is False for a restaurant listed with `alerts: false`.
+     """
+     if is_baseline:
+         return AlertDecision(False, BASELINE)
++    if not alerts_on:
++        return AlertDecision(False, ALERTS_OFF)
+     if last_gone_at is not None and now - last_gone_at < REAPPEAR_QUIET:
+         return AlertDecision(False, BACK_WITHIN_1_HOUR)
+     day, seating_time, _ = slot
+@@ -353,7 +362,7 @@ def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[
+         )
+     alerted = []
+     for slot, seen_at in sorted(reading.seen.items()):
+-        new_id = _record_seen(db, short_name, slot, seen_at, reading.is_baseline)
++        new_id = _record_seen(db, reading.restaurant, slot, seen_at, reading.is_baseline)
+         if new_id is not None:
+             alerted.append((new_id, seen_at))
+     return alerted
+@@ -401,14 +410,14 @@ def _end_past(db: sqlite3.Connection, short_name: str, seen: Collection[Slot], n
+ 
+ 
+ def _record_seen(
+-    db: sqlite3.Connection, short_name: str, slot: Slot, seen_at: datetime, is_baseline: bool
++    db: sqlite3.Connection, restaurant: Restaurant, slot: Slot, seen_at: datetime, is_baseline: bool
+ ) -> int | None:
+     """Extend the slot's open Appearance, or start one, as of `seen_at`, when a Read showed it.
+ 
+     Returns the new Appearance's id if it alerts.
+     """
+     day, seating_time, party_size = slot
+-    key = (short_name, day.isoformat(), seating_time.strftime("%H:%M"), party_size)
++    key = (restaurant.short_name, day.isoformat(), seating_time.strftime("%H:%M"), party_size)
+     updated = db.execute(
+         """UPDATE appearances SET last_seen = ?
+            WHERE restaurant = ? AND date = ? AND seating_time = ? AND party_size = ?
+@@ -423,7 +432,11 @@ def _record_seen(
+         key,
+     ).fetchone()[0]
+     decision = decide_alert(
+-        slot, seen_at, is_baseline=is_baseline, last_gone_at=from_db(last_gone) if last_gone else None
++        slot,
++        seen_at,
++        is_baseline=is_baseline,
++        last_gone_at=from_db(last_gone) if last_gone else None,
++        alerts_on=restaurant.alerts,
+     )
+     inserted = db.execute(
+         """INSERT INTO appearances
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..bd79feb 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -47,6 +47,7 @@ class Restaurant:
+     resy_venue_id: int | None = None
+     booking_url: str | None = None
+     phone: str | None = None
++    alerts: bool = True  # False: its slots show on the Board but never alert (`alerts: false` in the list)
+ 
+     @property
+     def is_checked(self) -> bool:
+@@ -109,6 +110,7 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+             raise fail("a resy restaurant needs an integer 'resy_venue_id'")
+     elif not booking_url and not phone:
+         raise fail("needs a 'booking_url' or a 'phone'")
++    alerts = bool(entry.get("alerts", True))
+ 
+     return Restaurant(
+         short_name=short_name,
+@@ -119,4 +121,5 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+         resy_venue_id=venue_id,
+         booking_url=str(booking_url) if booking_url else None,
+         phone=str(phone) if phone else None,
++        alerts=alerts,
+     )
+diff --git a/tests/test_alerts_off.py b/tests/test_alerts_off.py
+new file mode 100644
+index 0000000..a4c75f3
+--- /dev/null
++++ b/tests/test_alerts_off.py
+@@ -0,0 +1,36 @@
++"""A restaurant listed with `alerts: false` stays on the Board, but its New Slots never alert."""
++
++from dataclasses import replace
++from datetime import date
++
++from seam1 import ny, restaurant
++
++from nyc_michelin.restaurants import load_restaurants
++
++DAY = date(2026, 12, 16)  # Wednesday, in the Alert Window
++
++
++def test_with_alerts_off_a_baseline_is_still_a_baseline(tracker):
++    t = tracker([replace(restaurant("cote"), alerts=False)], now=ny(2026, 12, 14, 10, 0))
++    t.resy.open("cote", DAY, "19:00")
++
++    t.check()
++
++    assert t.reason("cote", DAY, "19:00") == "baseline"
++
++
++def write(tmp_path, alerts_line):
++    path = tmp_path / "restaurants.yaml"
++    path.write_text(
++        "restaurants:\n"
++        "  - short_name: cote\n    name: Cote\n    address: x\n    stars: 1\n    platform: resy\n    resy_venue_id: 7\n"
++        f"{alerts_line}"
++        "  - {short_name: saga, name: Saga, address: y, stars: 2, platform: resy, resy_venue_id: 8}\n"
++    )
++    return path
++
++
++def test_the_list_turns_alerts_off_with_alerts_false_and_they_are_on_by_default(tmp_path):
++    cote, saga = load_restaurants(write(tmp_path, "    alerts: false\n"))
++
++    assert (cote.alerts, saga.alerts) == (False, True)

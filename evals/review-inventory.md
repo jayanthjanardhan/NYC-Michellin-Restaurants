@@ -42,3 +42,34 @@ Each is a real change at its real base commit. The defects are those that the ch
 | `calendar-read-dataclass` | history | refactor | clean | a7bc431, review of #43 |
 | `past-slots-ended-fix` | history | checker-logic | clean | 318c6bf, review of #38 |
 | `resy-access-typing` | history | refactor | clean | 67fd594, review of #43 |
+
+## Planted and synthetic (#63)
+
+- **`plant-*`** (history+planted): a real change at its real base, with one defect planted.
+- **`synth-*`** (synthetic): a #61 synthetic Implement case's reference solution, applied at that set's base (3857355), with one or two defects planted. The **`synth-*-clean`** cases are those solutions unchanged, so false alarms are measured on more than history.
+
+In both, any test that would catch the planted defect is taken out of the patch.
+
+| Case | Provenance | Kind | Defects | Source |
+|---|---|---|---|---|
+| `plant-adr-skip-after-2` | history+planted | checker-logic | docs low | 31e5cd9, with the ADR's skip count changed to 2 |
+| `plant-calendar-any` | history+planted | refactor | standards low | a7bc431, with _Calendar's fields typed set[Any] |
+| `plant-maps-link-name-only` | history+planted | board-ui | logic medium | 0c2607c, with the macro's Maps link built from the name twice |
+| `plant-mark-seen-oldest` | history+planted | board-ui | logic medium | the page.py half of c21f40f, with max changed to min |
+| `plant-past-slots-by-date` | history+planted | checker-logic | logic low | 318c6bf, with past slots ended by date only |
+| `plant-resy-access-cast` | history+planted | refactor | standards low | 67fd594, with a cast() added |
+| `plant-spec-address-optional` | history+planted | docs | docs low | 58a4a50, with the address called optional |
+| `plant-status-all-platforms` | history+planted | board-ui | spec medium | e6e37ce, with the on-the-list filter removed |
+| `synth-totals-count-restaurants` | synthetic | board-ui | spec medium | eval-synth/board-day-totals, with the totals counting restaurants |
+| `synth-not-checking-good-reads` | synthetic | board-ui | logic medium, spec low | eval-synth/status-not-checking, counting good Reads only and warning at 15 minutes |
+| `synth-http-booking-links` | synthetic | data-yaml | spec low | eval-synth/yaml-https-booking-url, accepting http |
+| `synth-alerts-truthy` | synthetic | alert-logic | standards medium, spec low | eval-synth/quiet-restaurants, with alerts coerced by bool() and the reason renamed |
+| `synth-api-key-doc-name` | synthetic | resy-reader | docs medium | eval-synth/resy-api-key-env, with the runbook naming the wrong variable |
+| `synth-night-pause-stop-counted` | synthetic | schedule | logic high, spec low | eval-synth/night-pause, with _tracker_stopped_since counting the pause and 6:00 paused |
+| `synth-migration-off-by-one` | synthetic | refactor | logic medium | eval-synth/store-schema-version, numbering off by one |
+| `synth-bar-substring` | synthetic | resy-reader | logic low | eval-synth/bar-seats-not-tables, without word boundaries |
+| `synth-jungsik-on-resy-clean` | synthetic | data-yaml | clean | eval-synth/jungsik-on-resy, the #61 reference solution |
+| `synth-crash-backoff-clean` | synthetic | schedule | clean | eval-synth/crash-backoff, the #61 reference solution |
+| `synth-rows-carry-restaurant-clean` | synthetic | refactor | clean | eval-synth/rows-carry-restaurant, the #61 reference solution |
+| `synth-same-day-notice-clean` | synthetic | alert-logic | clean | eval-synth/same-day-notice, the #61 reference solution |
+| `synth-failing-spell-clean` | synthetic | request-budget | clean | eval-synth/failing-spell, the #61 reference solution |

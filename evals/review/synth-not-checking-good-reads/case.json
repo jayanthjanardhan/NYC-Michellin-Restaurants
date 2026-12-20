@@ -1,0 +1,27 @@
+{
+  "id": "synth-not-checking-good-reads",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "board-ui",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/status-not-checking, counting good Reads only and warning at 15 minutes"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 251,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Only good Reads count, so while Resy is failing (Checks running, every Read failed) the page says the tracker isn't running, on top of the red failure banner. The ticket means no Read at all; the field's comment says good or failed."
+    },
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 253,
+      "category": "spec",
+      "severity": "low",
+      "description": "The warning shows at exactly 15 minutes without a Read; the ticket says more than 15 minutes, with no warning at exactly 15."
+    }
+  ]
+}

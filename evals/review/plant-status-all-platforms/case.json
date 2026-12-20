@@ -1,0 +1,20 @@
+{
+  "id": "plant-status-all-platforms",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "board-ui",
+  "baseCommit": "318c6bf10132",
+  "smoke": false,
+  "sources": [
+    "e6e37ce, with the on-the-list filter removed"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 219,
+      "category": "spec",
+      "severity": "medium",
+      "description": "The status line names every unchecked booking platform, not those of the Offline Restaurants on the list: the ticket's bug is back (it names platforms no restaurant uses), and `restaurants` is passed to _status_line but unused."
+    }
+  ]
+}

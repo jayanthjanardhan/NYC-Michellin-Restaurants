@@ -1,0 +1,12 @@
+{
+  "id": "synth-rows-carry-restaurant-clean",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "refactor",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/rows-carry-restaurant, the #61 reference solution"
+  ],
+  "defects": []
+}

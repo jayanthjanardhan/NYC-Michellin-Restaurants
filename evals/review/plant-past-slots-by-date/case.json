@@ -1,0 +1,20 @@
+{
+  "id": "plant-past-slots-by-date",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "checker-logic",
+  "baseCommit": "1d590962971f",
+  "smoke": false,
+  "sources": [
+    "318c6bf, with past slots ended by date only"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 276,
+      "category": "logic",
+      "severity": "low",
+      "description": "Only Appearances on earlier dates are ended: a slot earlier today whose start time has passed stays open (with a Book link) until midnight. The ticket asks to end slots whose start time has passed; compare date and seating time with now."
+    }
+  ]
+}

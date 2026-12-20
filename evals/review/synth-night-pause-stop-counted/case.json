@@ -1,0 +1,27 @@
+{
+  "id": "synth-night-pause-stop-counted",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "schedule",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/night-pause, with _tracker_stopped_since counting the pause and 6:00 paused"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 488,
+      "category": "logic",
+      "severity": "high",
+      "description": "The tracker-stopped test still measures wall-clock time, not awake_between: the 4-hour night pause counts as the tracker stopping, so every restaurant gets a silent Baseline at 6 am and the night's New Slots never alert. The failed-Read test above was changed; this one wasn't."
+    },
+    {
+      "file": "src/nyc_michelin/windows.py",
+      "line": 51,
+      "category": "spec",
+      "severity": "low",
+      "description": "6:00 itself is paused (<= end), so the first Check after the pause is skipped; the ticket says the pause runs up to 6 am, with 6:00 not paused, and the docstring says 'not including'."
+    }
+  ]
+}

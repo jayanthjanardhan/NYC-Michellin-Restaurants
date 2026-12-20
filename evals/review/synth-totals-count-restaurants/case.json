@@ -1,0 +1,20 @@
+{
+  "id": "synth-totals-count-restaurants",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "board-ui",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/board-day-totals, with the totals counting restaurants"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 188,
+      "category": "spec",
+      "severity": "medium",
+      "description": "Each day's total counts the restaurants with any Open Slot, not the Open Slots: two slots at one restaurant total 1. The ticket and the field's comment say Open Slots."
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "id": "synth-same-day-notice-clean",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/same-day-notice, the #61 reference solution"
+  ],
+  "defects": []
+}

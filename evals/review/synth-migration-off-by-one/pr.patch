@@ -1,0 +1,133 @@
+diff --git a/src/nyc_michelin/store.py b/src/nyc_michelin/store.py
+index d3cef34..cea8603 100644
+--- a/src/nyc_michelin/store.py
++++ b/src/nyc_michelin/store.py
+@@ -8,7 +8,7 @@ Restaurants are referred to by their stable short name.
+ from __future__ import annotations
+ 
+ import sqlite3
+-from collections.abc import Iterator
++from collections.abc import Callable, Iterator
+ from contextlib import contextmanager
+ from datetime import UTC, datetime
+ from pathlib import Path
+@@ -75,13 +75,30 @@ def connect(path: str | Path) -> Iterator[sqlite3.Connection]:
+         db.close()
+ 
+ 
+-def _migrate(db: sqlite3.Connection) -> None:
+-    """Bring a database made by an earlier version up to SCHEMA."""
++def _add_check_at(db: sqlite3.Connection) -> None:
++    """1: each Read records when its Check started (#38). Older Reads get their own time."""
+     columns = {row["name"] for row in db.execute("PRAGMA table_info(reads)")}
+-    if "check_at" not in columns:
++    if "check_at" not in columns:  # a new database already has it, from SCHEMA
+         db.execute("ALTER TABLE reads ADD COLUMN check_at TEXT")
+         db.execute("UPDATE reads SET check_at = at")
+-        db.commit()
++
++
++# Every change to an existing database, oldest first. A database's version
++# (SQLite's `user_version`) is how many of these it has had; add new ones at the end.
++MIGRATIONS: list[Callable[[sqlite3.Connection], None]] = [_add_check_at]
++
++
++def _migrate(db: sqlite3.Connection) -> None:
++    """Bring a database made by an earlier version up to SCHEMA: run the migrations it hasn't had."""
++    version = db.execute("PRAGMA user_version").fetchone()[0]
++    if version > len(MIGRATIONS):
++        raise RuntimeError(
++            f"the database is at version {version}, newer than this app knows ({len(MIGRATIONS)}): update the app"
++        )
++    for number, migration in enumerate(MIGRATIONS[version:], start=version):
++        migration(db)
++        db.execute(f"PRAGMA user_version = {number}")
++    db.commit()
+ 
+ 
+ def to_db(moment: datetime) -> str:
+diff --git a/tests/test_scheduler.py b/tests/test_scheduler.py
+index 8833b29..8e2fb17 100644
+--- a/tests/test_scheduler.py
++++ b/tests/test_scheduler.py
+@@ -16,7 +16,7 @@ from nyc_michelin.checker import run_check
+ from nyc_michelin.restaurants import load_restaurants
+ from nyc_michelin.resy_access import ResyAccess
+ from nyc_michelin.schedule import run_checks
+-from nyc_michelin.web import create_app, ny_now
++from nyc_michelin.web import ny_now
+ from nyc_michelin.windows import ny_today
+ 
+ 
+@@ -97,40 +97,6 @@ def test_a_failing_check_does_not_stop_the_schedule():
+     assert started == [0, 300]
+ 
+ 
+-def test_the_page_is_served_while_a_check_is_running(tracker):
+-    t = tracker([restaurant("le-bernardin", stars=3, name="Le Bernardin")], now=ny(2026, 12, 14, 10, 0))
+-    t.resy.open("le-bernardin", date(2026, 12, 20), "19:00")
+-    t.check()
+-    t.advance(minutes=5)
+-
+-    in_check, release = threading.Event(), threading.Event()
+-
+-    class SlowResy:
+-        def read_calendar(self, *args):
+-            return t.resy.read_calendar(*args)
+-
+-        def read_times(self, *args):
+-            in_check.set()
+-            release.wait(10)
+-            return t.resy.read_times(*args)
+-
+-    def slow_check():
+-        with store.connect(t.db_path) as db:
+-            run_check(db, t.restaurants, ResyAccess(SlowResy(), sleep=lambda _: None), lambda: t.now)
+-
+-    # The first Read wrote to the Read log, so the Check holds an open write transaction.
+-    checking = threading.Thread(target=slow_check)
+-    checking.start()
+-    try:
+-        assert in_check.wait(5)
+-        response = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client().get("/")
+-        assert response.status_code == 200
+-        assert "Le Bernardin" in response.get_data(as_text=True)
+-    finally:
+-        release.set()
+-        checking.join(10)
+-
+-
+ def test_start_up_runs_checks_in_the_background_and_the_page_shows_their_data(tmp_path):
+     path = tmp_path / "restaurants.yaml"
+     path.write_text(
+diff --git a/tests/test_store_migrations.py b/tests/test_store_migrations.py
+new file mode 100644
+index 0000000..b587c29
+--- /dev/null
++++ b/tests/test_store_migrations.py
+@@ -0,0 +1,25 @@
++"""Database migrations are numbered by SQLite's user_version (refactor case)."""
++
++import sqlite3
++
++import pytest
++
++from nyc_michelin import store
++
++OLD_READS = """CREATE TABLE reads (
++    id INTEGER PRIMARY KEY, restaurant TEXT NOT NULL, at TEXT NOT NULL, kind TEXT NOT NULL,
++    party_size INTEGER NOT NULL, date TEXT, ok INTEGER NOT NULL, error TEXT)"""
++
++
++def version(path):
++    with sqlite3.connect(path) as db:
++        return db.execute("PRAGMA user_version").fetchone()[0]
++
++
++def test_a_database_from_a_newer_app_is_refused(tmp_path):
++    path = tmp_path / "t.sqlite3"
++    with sqlite3.connect(path) as db:
++        db.execute(f"PRAGMA user_version = {len(store.MIGRATIONS) + 1}")
++
++    with pytest.raises(RuntimeError, match="newer"), store.connect(path):
++        pass

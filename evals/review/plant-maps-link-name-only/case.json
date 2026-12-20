@@ -1,0 +1,20 @@
+{
+  "id": "plant-maps-link-name-only",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "board-ui",
+  "baseCommit": "4ea9066b448d",
+  "smoke": false,
+  "sources": [
+    "0c2607c, with the macro's Maps link built from the name twice"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/templates/board.html",
+      "line": 94,
+      "category": "logic",
+      "severity": "medium",
+      "description": "The address cell passes the name twice to maps_link, so the Maps link searches for the restaurant's name alone, not name and address. A refactor that was to change nothing now sends each link to a name search, which can land on the wrong place."
+    }
+  ]
+}

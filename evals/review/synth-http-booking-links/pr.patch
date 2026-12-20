@@ -1,0 +1,97 @@
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..99f147f 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -15,7 +15,7 @@
+ #   platform       resy | tock | opentable | sevenrooms | phone | unknown
+ #                  Only resy is checked; every other platform is an Offline Restaurant.
+ #   resy_venue_id  required for resy: the numeric Resy venue id
+-#   booking_url    how to book (required for non-resy unless phone is given)
++#   booking_url    how to book, a full https:// link (required for non-resy unless phone is given)
+ #   phone          how to book by phone (optional)
+ 
+ restaurants:
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..512411b 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ import re
+ from dataclasses import dataclass
+ from pathlib import Path
++from urllib.parse import urlsplit
+ 
+ import yaml
+ 
+@@ -31,6 +32,12 @@ UNCHECKED_BOOKING_PLATFORMS = ("tock", "opentable", "sevenrooms")
+ _SHORT_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+ 
+ 
++def _is_web_link(url: str) -> bool:
++    """A link the Board can open as it is: https, with a host."""
++    parts = urlsplit(url)
++    return parts.scheme in ("http", "https") and bool(parts.netloc) and " " not in url
++
++
+ class RestaurantListError(Exception):
+     """The restaurant list can't be used; the message says why."""
+ 
+@@ -109,6 +116,8 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+             raise fail("a resy restaurant needs an integer 'resy_venue_id'")
+     elif not booking_url and not phone:
+         raise fail("needs a 'booking_url' or a 'phone'")
++    if booking_url and not _is_web_link(str(booking_url)):
++        raise fail(f"'booking_url' must be a full https:// link, not '{booking_url}'")
+ 
+     return Restaurant(
+         short_name=short_name,
+diff --git a/tests/test_restaurant_list_links.py b/tests/test_restaurant_list_links.py
+new file mode 100644
+index 0000000..12b5e3a
+--- /dev/null
++++ b/tests/test_restaurant_list_links.py
+@@ -0,0 +1,44 @@
++"""A booking link must be a link the Board can open: a full https:// address."""
++
++import pytest
++
++from nyc_michelin.restaurants import RestaurantListError, load_restaurants
++
++
++def write(tmp_path, booking_url):
++    path = tmp_path / "restaurants.yaml"
++    path.write_text(
++        "restaurants:\n"
++        "  - {short_name: le-bernardin, name: Le Bernardin, address: x, stars: 3, platform: resy, resy_venue_id: 1}\n"
++        f"  - short_name: per-se\n    name: Per Se\n    address: y\n    stars: 3\n    platform: tock\n"
++        f"    booking_url: {booking_url!r}\n"
++    )
++    return path
++
++
++@pytest.mark.parametrize(
++    "booking_url",
++    [
++        "www.exploretock.com/perse",  # no scheme: the browser treats it as a path on the tracker
++        "exploretock.com/perse",
++        "https:/www.exploretock.com/perse",  # no host
++        "https://www.exploretock.com/per se",  # a space: pasted text, not a link
++        "javascript:alert(1)",
++    ],
++)
++def test_a_booking_link_that_is_not_a_full_https_link_stops_start_up(tmp_path, booking_url):
++    path = write(tmp_path, booking_url)
++
++    with pytest.raises(RestaurantListError) as error:
++        load_restaurants(path)
++
++    message = str(error.value)
++    assert str(path) in message
++    assert "restaurant #2 (per-se)" in message
++    assert "booking_url" in message
++
++
++def test_a_full_https_booking_link_loads(tmp_path):
++    path = write(tmp_path, "https://www.exploretock.com/perse?ref=nyc")
++
++    assert load_restaurants(path)[1].booking_url == "https://www.exploretock.com/perse?ref=nyc"

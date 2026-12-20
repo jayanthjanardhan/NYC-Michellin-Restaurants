@@ -1,0 +1,20 @@
+{
+  "id": "plant-spec-address-optional",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "docs",
+  "baseCommit": "0c2607c079cd",
+  "smoke": false,
+  "sources": [
+    "58a4a50, with the address called optional"
+  ],
+  "defects": [
+    {
+      "file": "SPEC.md",
+      "line": 153,
+      "category": "docs",
+      "severity": "low",
+      "description": "SPEC §7.9 rule 7 calls the address optional, but the loader requires it (a restaurant without one stops start-up) and the Board shows it on every row."
+    }
+  ]
+}
