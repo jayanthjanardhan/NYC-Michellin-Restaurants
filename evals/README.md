@@ -9,9 +9,23 @@ npm run eval -- run implement
 npm run eval -- run review
 ```
 
-Each command runs one stage, as it is in your working copy, on every case in `evals/implement/` or `evals/review/`, once each, with the real agent and the Sonnet 5.5 judge. It needs `CLAUDE_CODE_OAUTH_TOKEN` (make one with `claude setup-token`). Nothing is written to GitHub.
+Each command runs one stage, as it is in your working copy (uncommitted edits included), on the cases in `evals/implement/` or `evals/review/`, once each and four at a time, with the real agent and the Sonnet 5.5 judge. It needs `CLAUDE_CODE_OAUTH_TOKEN` (make one with `claude setup-token`). Nothing is written to GitHub.
 
-Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>.json` record per case and a `cases/<case-id>/` folder with the case's clone, its `io/` folder, the agent's log, and the stage's and the judge's session files.
+To run fewer cases, filter. Each filter can repeat, and all of them must match:
+
+```sh
+npm run eval -- run implement --smoke                 # the cases flagged "smoke": true
+npm run eval -- run implement --case joo-ok-offline   # by id
+npm run eval -- run review --provenance synthetic --kind board-ui
+```
+
+An unknown case, a provenance or kind no case has (a typo), or filters that match nothing are a usage error (exit 2).
+
+Each run gets a folder in `evals/runs/` (not committed). It holds one `<case-id>.json` record per case, the run's `summary.json`, and a `cases/<case-id>/` folder with the case's clone, its `io/` folder, the agent's log, and the stage's and the judge's session files.
+
+Every record and summary carries the **factory version** it measured: the source repo's commit, a `dirtyHash` (sha256 of uncommitted changes under `.sandcastle/agent-workflows/`, `.claude/skills/` and `codingstandards.md`, null when there are none), and the stage and judge model IDs. Two runs with the same version measured the same factory.
+
+A case that errors is an **infra error**: `rate-limit` (the API's rate or usage limits, overloaded), `harness` (setup, grading) or `judge` (the judge failed or gave an answer it couldn't read). It never counts as a failure: it is left out of every score and counted apart in `summary.json`. A case whose judge failed is out of every score, even correctness and verdict accuracy, which need no judge; its test results and verdict stay in its record. The run ends with a warning naming those cases, with the `--case` flags to rerun them, and `summary.json` lists them as `judgeFailed`. The agent's own failure (a crash, a non-zero exit, a timeout) is not an infra error: the case is judged and graded as the agent left it, records `agentError`, and fails, as it would in the factory, where a crashed stage opens no PR.
 
 ### Every case
 
@@ -26,7 +40,7 @@ The case's `ticket.md` goes where the Implement stage reads it, and the stage ru
 1. The judge answers each checklist item about the agent's change, yes or no with a reason. It reads the clone as the agent left it, before the hidden tests go in. The case **meets spec** if every item is yes.
 2. The hidden test bundle is installed into the clone and the case is graded. It is **correct** if the hidden tests pass, the whole suite passes and ruff is clean.
 
-A **strict pass** is correct and meets spec.
+A **strict pass** is correct and meets spec. The run's `summary.json` holds the strict-pass, correct and meets-spec rates and the infra error counts.
 
 ### A Review run
 

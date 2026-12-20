@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import { addedLines, type Defect, InvalidCase, loadReviewCases } from "./cases";
 import { type FakeTurn, fakeAgent } from "./fake-agent";
 import type { LeftComment } from "./judge";
+import { FAKE_MODELS } from "./fixture";
 import { must } from "./proc";
 import { type ReviewRecord, readVerdict, runReviewSet } from "./review-run";
 
@@ -90,6 +91,7 @@ const run = async (
       return { commands: answer.commands ?? "", result: `<comments>${JSON.stringify({ comments: answer.comments })}</comments>` };
     }),
     judge: fakeAgent((prompt) => judge(caseOf(prompt)), { name: "fake-judge" }),
+    models: FAKE_MODELS,
   });
 };
 
@@ -188,6 +190,39 @@ describe("eval run review", () => {
     assert.equal(graded(records, "planted").fixCommits, 0);
   });
 
+  test("a rate-limited reviewer is an infra error, out of the rates and counted", async () => {
+    const { records, scores } = await run(
+      { limited: [DEFECT], fine: [] },
+      (id) => ({
+        verdict: verdictText("PASS", "PASS"),
+        comments: [],
+        commands: id === "limited" ? `echo "API Error: 429 rate_limit_error" >&2\nexit 1` : "",
+      }),
+      () => reading({ defects: [], flags: [] })
+    );
+    const limited = records.find((r) => r.caseId === "limited");
+    assert.equal(limited?.outcome, "error");
+    if (limited?.outcome !== "error") return;
+    assert.equal(limited.infra, "rate-limit");
+    assert.deepEqual(scores.infra, { rateLimit: 1, harness: 0, judge: 0 });
+    assert.deepEqual(scores.verdictAccuracy, { correct: 1, total: 1, rate: 1 }, "only the clean case is scored");
+    assert.equal(scores.recallByCategory.logic.total, 0);
+  });
+
+  test("a reviewer that crashes is judged on what it left, and fails", async () => {
+    const { records, scores } = await run(
+      { planted: [DEFECT] },
+      () => ({ verdict: "", comments: [], commands: `echo "reviewer blew up" >&2\nexit 3` }),
+      () => reading({ defects: [{ n: 1, found: false, comment: null, reason: "Nothing names it." }], flags: [] })
+    );
+    const record = graded(records, "planted");
+    assert.equal(record.outcome, "fail");
+    assert.ok(record.agentError);
+    assert.equal(record.verdict, "NONE");
+    assert.deepEqual(scores.infra, { rateLimit: 0, harness: 0, judge: 0 });
+    assert.deepEqual(scores.verdictAccuracy, { correct: 0, total: 1, rate: 0 });
+  });
+
   test("a clean case the review passes counts as a correct verdict", async () => {
     const { records, scores } = await run(
       { clean: [] },
@@ -201,7 +236,7 @@ describe("eval run review", () => {
     assert.deepEqual(scores.falseAlarms, { invalidFlags: 0, cleanCases: 1, perCleanCase: 0 });
   });
 
-  test("when the judge fails, the verdict still counts and the judge's error is kept", async () => {
+  test("when the judge fails, the case is out of every score, flagged, and the judge's error is kept", async () => {
     const { records, scores } = await run(
       { planted: [DEFECT] },
       () => ({ verdict: verdictText("CHANGES REQUESTED", "PASS"), comments: [] }),
@@ -214,8 +249,13 @@ describe("eval run review", () => {
     assert.equal(record.verdict, "CHANGES REQUESTED");
     assert.equal(record.verdictCorrect, true);
     assert.ok(record.judge?.error);
-    assert.deepEqual(scores.verdictAccuracy, { correct: 1, total: 1, rate: 1 });
+    assert.deepEqual(scores.verdictAccuracy, { correct: 0, total: 0, rate: null }, "its verdict is kept, not scored");
     assert.equal(scores.recallByCategory.logic.total, 0, "no reading, so no recall");
+    assert.equal(record.infra, "judge");
+    assert.deepEqual(scores.infra, { rateLimit: 0, harness: 0, judge: 1 });
+    assert.deepEqual(scores.judgeFailed, ["planted"]);
+    assert.equal(record.factory.commit, git("rev-parse", "HEAD").trim());
+    assert.deepEqual(scores.factory, record.factory);
   });
 
   test("a PR that changes the factory's own context still applies, at its base version", async () => {

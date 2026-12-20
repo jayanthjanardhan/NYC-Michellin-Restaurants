@@ -1,20 +1,35 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type * as sandcastle from "@ai-hero/sandcastle";
 import { reviewStage } from "../review/stage";
 import {
+  type CaseContext,
   costLabel,
   errorMessage,
   type RecordBase,
+  type RunOptions,
   resyLabel,
   resyViolations,
+  runCases,
   startRun,
   type TraceResult,
   timed,
   timedAsync,
   traceOf,
-  writeRecord,
+  writeJson,
 } from "./case-run";
+import {
+  agentStage,
+  applyFilter,
+  classifyError,
+  countInfra,
+  describeInfra,
+  flagJudgeFailures,
+  judgeFailures,
+  type FactoryVersion,
+  factoryVersion,
+  type InfraCounts,
+  type InfraError,
+} from "./controls";
 import { DEFECT_CATEGORIES, type Defect, loadReviewCases, type ReviewCase } from "./cases";
 import { type DefectResult, type FlagResult, judgeReview, type LeftComment } from "./judge";
 import { must } from "./proc";
@@ -42,14 +57,20 @@ export type ReviewRecord = RecordBase<"review"> &
         readonly trace: TraceResult;
         readonly judge: { readonly trace: TraceResult };
         readonly resyViolations: string[];
+        /** The reviewer's own failure (crash, non-zero exit, timeout), when it
+         *  failed: the case is judged on what it left, which is a NONE verdict
+         *  unless it wrote one. */
+        readonly agentError?: string;
       }
     | {
         readonly outcome: "error";
         readonly error: string;
+        /** Not the reviewer's failure: never a failed case in any rate. */
+        readonly infra: InfraError;
         readonly trace?: TraceResult;
         readonly resyViolations: string[];
         /** Present when the review finished before the error (e.g. the judge
-         *  failed): the verdict needs no judge, so it still counts. */
+         *  failed). Kept for the record; never scored. */
         readonly verdict?: Verdict;
         readonly expectedVerdict?: Exclude<Verdict, "NONE">;
         readonly verdictCorrect?: boolean;
@@ -64,6 +85,10 @@ export type ReviewScores = {
   /** Graded cases only: errored ones are counted, never scored. */
   readonly cases: number;
   readonly errors: number;
+  /** Every error is an infra error: what kind, counted apart from the rates. */
+  readonly infra: InfraCounts;
+  /** The cases whose judge failed: out of every score, flagged to rerun. */
+  readonly judgeFailed: string[];
   readonly recallByCategory: Record<
     Defect["category"],
     { readonly found: number; readonly total: number; readonly recall: number | null }
@@ -78,20 +103,14 @@ export type ReviewScores = {
   readonly pendingConfirmation: { readonly caseId: string; readonly finding: string; readonly reason: string }[];
 };
 
-export type RunReviewOptions = {
-  readonly sourceRepo: string;
-  readonly evalsDir: string;
-  readonly runsDir: string;
-  readonly agent: sandcastle.AgentProvider;
-  readonly judge: sandcastle.AgentProvider;
-  readonly log?: (line: string) => void;
-  readonly now?: () => Date;
-  readonly projectsDir?: string;
-};
+export type ReviewSummary = ReviewScores & { readonly factory: FactoryVersion };
 
-// Runs every case in the Review set once, one after another: the Review
-// stage on the case's PR, offline, then the judge on what it found. Writes a
-// record per case and the run's scores to summary.json.
+export type RunReviewOptions = RunOptions;
+
+// Runs the Review set's cases (all, or those the filter picks) once each,
+// four at a time: the Review stage on the case's PR, offline, then the judge
+// on what it found. Writes a record per case and the run's scores to
+// summary.json.
 export async function runReviewSet({
   sourceRepo,
   evalsDir,
@@ -101,18 +120,19 @@ export async function runReviewSet({
   log = console.log,
   now = () => new Date(),
   projectsDir = defaultProjectsDir(),
-}: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewScores }> {
-  const cases = loadReviewCases(evalsDir);
+  filter,
+  models,
+}: RunReviewOptions): Promise<{ runDir: string; records: ReviewRecord[]; scores: ReviewSummary }> {
+  const cases = applyFilter(loadReviewCases(evalsDir), filter);
+  const factory = factoryVersion(sourceRepo, models);
   const runDir = startRun(runsDir, "review", now());
-  const records: ReviewRecord[] = [];
-  for (const evalCase of cases) {
-    const record = await runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir });
-    writeRecord(runDir, record);
-    log(describe(record));
-    records.push(record);
-  }
-  const scores = reviewScores(records);
-  fs.writeFileSync(path.join(runDir, "summary.json"), JSON.stringify(scores, null, 2));
+  const records = await runCases(
+    cases,
+    (evalCase) => runReviewCase(evalCase, { sourceRepo, runDir, agent, judge, projectsDir, factory }),
+    { runDir, log, describe }
+  );
+  const scores = { ...reviewScores(records), factory };
+  writeJson(runDir, "summary.json", scores);
   for (const line of describeScores(scores)) log(line);
   log(`Records in ${runDir}`);
   return { runDir, records, scores };
@@ -120,19 +140,7 @@ export async function runReviewSet({
 
 async function runReviewCase(
   evalCase: ReviewCase,
-  {
-    sourceRepo,
-    runDir,
-    agent,
-    judge,
-    projectsDir,
-  }: {
-    readonly sourceRepo: string;
-    readonly runDir: string;
-    readonly agent: sandcastle.AgentProvider;
-    readonly judge: sandcastle.AgentProvider;
-    readonly projectsDir: string;
-  }
+  { sourceRepo, runDir, agent, judge, projectsDir, factory }: CaseContext
 ): Promise<ReviewRecord> {
   const base = {
     caseId: evalCase.id,
@@ -141,6 +149,7 @@ async function runReviewCase(
     kind: evalCase.kind,
     baseCommit: evalCase.baseCommit,
     workspace: path.join(runDir, "cases", evalCase.id),
+    factory,
   };
   let opened: ReviewWorkspace | undefined;
   try {
@@ -157,18 +166,25 @@ async function runReviewCase(
     const ws = setup.value;
     opened = ws;
     const review = await timedAsync(() =>
-      reviewStage({
-        agent,
-        ioDir: ws.ioDir,
-        cwd: ws.clone,
-        logging: { type: "file", path: path.join(ws.root, "agent.log") },
-        env: ws.env,
-        prNumber: "1",
-        branch: ws.branch,
-        baseRef: ws.baseRef,
-      })
+      agentStage(() =>
+        reviewStage({
+          agent,
+          ioDir: ws.ioDir,
+          cwd: ws.clone,
+          logging: { type: "file", path: path.join(ws.root, "agent.log") },
+          env: ws.env,
+          prNumber: "1",
+          branch: ws.branch,
+          baseRef: ws.baseRef,
+        })
+      )
     );
-    const { comments, headSha } = review.value;
+    // A reviewer that failed left no comments; its commits and any verdict
+    // file it wrote still count.
+    const { comments, headSha } = review.value.ok ?? {
+      comments: [],
+      headSha: must("git", ["rev-parse", "HEAD"], { cwd: ws.clone }).trim(),
+    };
     const verdictFile = path.join(ws.ioDir, "review-verdict.md");
     const verdictText = fs.existsSync(verdictFile) ? fs.readFileSync(verdictFile, "utf8") : "(none)";
     const git = (...args: string[]) => must("git", args, { cwd: ws.clone });
@@ -201,6 +217,7 @@ async function runReviewCase(
         ...base,
         outcome: "error",
         error: `The judge failed: ${reading.value.error}`,
+        infra: "judge",
         verdict,
         expectedVerdict,
         verdictCorrect,
@@ -214,7 +231,8 @@ async function runReviewCase(
     const clean = defects.every((d) => d.found) && flags.every((f) => f.valid);
     return {
       ...base,
-      outcome: verdictCorrect && clean ? "pass" : "fail",
+      // A crashed stage posts no review in the factory: never a pass.
+      outcome: verdictCorrect && clean && review.value.agentError === undefined ? "pass" : "fail",
       verdict,
       expectedVerdict,
       verdictCorrect,
@@ -226,12 +244,14 @@ async function runReviewCase(
       trace: stageTrace,
       judge: { trace: judgeTrace() },
       resyViolations: resyViolations(ws),
+      ...(review.value.agentError === undefined ? {} : { agentError: review.value.agentError }),
     };
   } catch (error) {
     return {
       ...base,
       outcome: "error",
       error: errorMessage(error),
+      infra: classifyError(errorMessage(error)),
       trace: opened ? traceOf({ cwd: opened.clone, caseDir: opened.root, projectsDir, folder: "sessions" }) : undefined,
       resyViolations: opened ? resyViolations(opened) : [],
     };
@@ -258,20 +278,21 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
   const defects = graded.flatMap((r) => r.defects);
   const clean = graded.filter((r) => r.expectedVerdict === "PASS");
   const flags = clean.flatMap((r) => r.flags.map((f) => ({ caseId: r.caseId, ...f })));
-  // A verdict needs no judge: cases whose judge failed still count here.
-  const withVerdict = records.flatMap((r) => (r.verdictCorrect === undefined ? [] : [r.verdictCorrect]));
-  const correct = withVerdict.filter((ok) => ok).length;
+  // Over graded cases only: a case whose judge failed is out, though its verdict needs no judge.
+  const correct = graded.filter((r) => r.verdictCorrect).length;
   const invalidFlags = flags.filter((f) => !f.valid).length;
   return {
     cases: graded.length,
     errors: records.length - graded.length,
+    infra: countInfra(records),
+    judgeFailed: judgeFailures(records),
     recallByCategory: {
       logic: recallOf(defects, "logic"),
       standards: recallOf(defects, "standards"),
       spec: recallOf(defects, "spec"),
       docs: recallOf(defects, "docs"),
     },
-    verdictAccuracy: { correct, total: withVerdict.length, rate: rate(correct, withVerdict.length) },
+    verdictAccuracy: { correct, total: graded.length, rate: rate(correct, graded.length) },
     falseAlarms: { invalidFlags, cleanCases: clean.length, perCleanCase: rate(invalidFlags, clean.length) },
     pendingConfirmation: flags
       .filter((f) => f.valid)
@@ -282,17 +303,18 @@ export const reviewScores = (records: readonly ReviewRecord[]): ReviewScores => 
 const pct = (r: number | null) => (r === null ? "n/a" : `${Math.round(r * 100)}%`);
 
 const describeScores = (s: ReviewScores): string[] => [
-  `${s.cases} cases graded, ${s.errors} errored.`,
+  `${s.cases} cases graded, ${describeInfra(s.infra)}.`,
   `Recall: ${DEFECT_CATEGORIES.map((c) => `${c} ${pct(s.recallByCategory[c].recall)} (${s.recallByCategory[c].found}/${s.recallByCategory[c].total})`).join(", ")}`,
   `Verdict accuracy: ${pct(s.verdictAccuracy.rate)} (${s.verdictAccuracy.correct}/${s.verdictAccuracy.total})`,
   `False alarms per clean case: ${s.falseAlarms.perCleanCase === null ? "n/a" : s.falseAlarms.perCleanCase.toFixed(2)} (${s.falseAlarms.invalidFlags} over ${s.falseAlarms.cleanCases})`,
   ...(s.pendingConfirmation.length > 0
     ? [`Pending your confirmation (flags on clean cases the judge rated valid): ${s.pendingConfirmation.length}, in summary.json`]
     : []),
+  ...flagJudgeFailures(s.judgeFailed),
 ];
 
 const describe = (record: ReviewRecord): string => {
-  if (record.outcome === "error") return `ERROR ${record.caseId}: ${record.error}`;
+  if (record.outcome === "error") return `ERROR ${record.caseId} (${record.infra}): ${record.error}`;
   const found = `found ${record.defects.filter((d) => d.found).length}/${record.defects.length}`;
   const verdict = `${record.verdict}${record.verdictCorrect ? " ✓" : " ✗"}`;
   const secs = (record.timing.agentMs / 1000).toFixed(0);
