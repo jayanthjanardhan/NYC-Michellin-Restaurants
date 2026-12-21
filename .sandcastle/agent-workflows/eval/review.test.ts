@@ -44,6 +44,7 @@ const makeEvals = (cases: Record<string, readonly Defect[]>, patches: Record<str
         set: "review",
         provenance: defects.length ? "history+planted" : "history",
         kind: "data-yaml",
+        difficulty: "easy",
         baseCommit: git("rev-parse", `${FIX}^`).trim(),
         sources: [FIX],
         defects,
@@ -258,6 +259,7 @@ describe("eval run review", () => {
     const record = graded(records, "clean");
     assert.equal(record.outcome, "pass");
     assert.equal(record.verdictCorrect, true);
+    assert.equal(record.difficulty, "easy", "the record carries the case's difficulty, for the report's breakdown");
     assert.deepEqual(scores.verdictAccuracy, { correct: 1, total: 1, rate: 1 });
     assert.deepEqual(scores.falseAlarms, { invalidFlags: 0, cleanCases: 1, perCleanCase: 0 });
   });
@@ -331,6 +333,18 @@ describe("the Review case store", () => {
     const evalsDir = makeEvals({ wrong: [{ ...DEFECT, line: 40 }] });
     assert.throws(() => loadReviewCases(evalsDir), InvalidCase);
     assert.throws(() => loadReviewCases(evalsDir), /restaurants\.yaml:40 is not on a line pr\.patch adds or changes/);
+  });
+
+  test("a Review case with no difficulty, or an unknown one, stops the load", () => {
+    const evalsDir = makeEvals({ clean: [] });
+    const file = path.join(evalsDir, "review", "clean", "case.json");
+    const meta: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (typeof meta !== "object" || meta === null) throw new Error("bad fixture");
+    const rest = Object.fromEntries(Object.entries(meta).filter(([key]) => key !== "difficulty"));
+    fs.writeFileSync(file, JSON.stringify(rest));
+    assert.throws(() => loadReviewCases(evalsDir), /difficulty/);
+    fs.writeFileSync(file, JSON.stringify({ ...rest, difficulty: "trivial" }));
+    assert.throws(() => loadReviewCases(evalsDir), /difficulty/);
   });
 
   test("a defect on an unchanged context line of the diff is rejected too", () => {
