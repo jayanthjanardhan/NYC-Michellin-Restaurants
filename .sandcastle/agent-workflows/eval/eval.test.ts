@@ -403,7 +403,7 @@ describe("the case store", () => {
     assert.throws(() => loadImplementCases(evalsDir), /checklist/);
   });
 
-  test("an Implement case with no difficulty, or an unknown one, stops the load", () => {
+  test("a case with no difficulty, or an unknown one, stops the load", () => {
     const evalsDir = makeEvals();
     const file = path.join(evalsDir, "implement", "joo-ok-offline", "case.json");
     const meta: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
