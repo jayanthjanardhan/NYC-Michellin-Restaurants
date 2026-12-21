@@ -1,0 +1,258 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..6b1e51c 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -116,7 +116,8 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 
+ 1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
+ 2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
+-3. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
++3. **Release burst:** many restaurants release tables at 9 am. From 9:00 to 9:15 New York time a Check starts every minute, each with a fifth of the budget (20 requests), so the burst sends no more than the 3 normal Checks it replaces.
++4. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
+ 
+ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342 requests in 33 minutes, and Resy blocked the home IP (#40).
+ 
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..3088db6 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -113,9 +113,11 @@ def run_check(
+     restaurants: list[Restaurant],
+     resy: ResyAccess,
+     clock: Callable[[], datetime],
++    budget: int | None = None,
+ ) -> None:
+     """Run one Check. `clock` gives the time as the Check goes: a Check can run
+     long, so each Read is logged, and each slot judged, at the time it happened.
++    `budget` lowers this Check's request budget (the release burst's Checks).
+ 
+     The Check reads in two passes within its request budget. First whole
+     restaurants (calendars and the near dates' times), least recently read
+@@ -123,7 +125,7 @@ def run_check(
+     the later dates of the restaurants it read whose hourly read is due. A
+     restaurant not read waits for the next Check; nothing about it changes.
+     """
+-    session = resy.start_check()
++    session = resy.start_check(budget)
+     check = _CheckReads(db, session, clock, check_at=clock())
+     checked = [r for r in restaurants if r.is_checked]
+     read: list[_RestaurantReads] = []
+diff --git a/src/nyc_michelin/resy_access.py b/src/nyc_michelin/resy_access.py
+index 0bb55bd..8019886 100644
+--- a/src/nyc_michelin/resy_access.py
++++ b/src/nyc_michelin/resy_access.py
+@@ -69,9 +69,16 @@ class ResyAccess:
+         self._sleep = sleep
+         self._last: float | None = None  # when the previous request went out
+ 
+-    def start_check(self) -> CheckSession:
+-        """A fresh request budget and block guard for one Check."""
+-        return CheckSession(self._reader, self._spaced, self._budget)
++    def start_check(self, budget: int | None = None) -> CheckSession:
++        """A fresh request budget and block guard for one Check.
++
++        `budget` lowers this one Check's budget; it can't raise it.
++        """
++        if budget is None:
++            budget = self._budget
++        if not 0 < budget <= self._budget:
++            raise ValueError(f"a Check's budget must be 1-{self._budget} requests, not {budget}")
++        return CheckSession(self._reader, self._spaced, budget)
+ 
+     def _spaced(self, read: Callable[[], T]) -> T:
+         """Send one request, at least a gap after the previous one.
+diff --git a/src/nyc_michelin/schedule.py b/src/nyc_michelin/schedule.py
+index c1f5745..236c591 100644
+--- a/src/nyc_michelin/schedule.py
++++ b/src/nyc_michelin/schedule.py
+@@ -2,8 +2,9 @@
+ 
+ Thin wiring around the Checker core:
+ 
+-- `run_checks` runs Checks one after another, starting one every 5 minutes;
+-  a Check that overruns delays the next, so two Checks never overlap.
++- `run_checks` runs Checks one after another, starting one every 5 minutes
++  (every minute in the 9 am release burst); a Check that overruns delays the
++  next, so two Checks never overlap.
+ - `start_scheduler` runs that loop on a daemon thread next to the web server.
+ 
+ Clocks and waits are injectable so tests never really sleep. How requests to
+@@ -17,27 +18,42 @@ import threading
+ import time
+ from collections.abc import Callable
+ from datetime import datetime
++from datetime import time as clock_time
+ from pathlib import Path
+ 
+ from . import store
+ from .checker import run_check
+ from .restaurants import Restaurant
+-from .resy_access import ResyAccess
++from .resy_access import REQUESTS_PER_CHECK, ResyAccess
+ 
+ CHECK_EVERY = 5 * 60.0  # seconds between Check starts
+ 
++# Many restaurants release their tables at 9 am, and the best ones go within
++# minutes. From 9:00 to 9:15 New York time a Check starts every minute.
++RELEASE_BURST = (clock_time(9, 0), clock_time(9, 15))
++BURST_CHECK_EVERY = 60.0
++# The burst must not raise what Resy sees: its 15 Checks together send no more
++# than the 3 normal Checks they replace (SPEC §7.3, ADR 0007).
++BURST_BUDGET = REQUESTS_PER_CHECK * 3 // 15
++
+ log = logging.getLogger(__name__)
+ 
+ 
++def in_release_burst(now: datetime) -> bool:
++    """Whether `now` is in the 9 am release burst: 9:00 up to (not including) 9:15."""
++    start, end = RELEASE_BURST
++    return start <= now.time() < end
++
++
+ def run_checks(
+     check: Callable[[], None],
+     *,
+-    every: float = CHECK_EVERY,
++    every: Callable[[], float] = lambda: CHECK_EVERY,
+     clock: Callable[[], float] = time.monotonic,
+     wait: Callable[[float], None] = time.sleep,
+     keep_going: Callable[[], bool] = lambda: True,
+ ) -> None:
+-    """Run `check` now and then every `every` seconds, one at a time.
++    """Run `check` now and then every `every()` seconds, one at a time.
+ 
+     A Check that raises is logged and the schedule goes on. A Check is one
+     database transaction, so a Check that raises records nothing, not even its
+@@ -45,13 +61,14 @@ def run_checks(
+     """
+     while keep_going():
+         started = clock()
++        gap = every()  # the gap to the next Check, as of this one's start
+         try:
+             check()
+         except Exception:
+             log.exception("Check failed")
+         if not keep_going():
+             return
+-        remaining = started + every - clock()
++        remaining = started + gap - clock()
+         if remaining > 0:
+             wait(remaining)
+ 
+@@ -63,19 +80,26 @@ def start_scheduler(
+     clock: Callable[[], datetime],
+     stop: threading.Event | None = None,
+ ) -> threading.Thread:
+-    """Start the 5-minute Check loop on a daemon thread; set `stop` to end it."""
++    """Start the Check loop (every 5 minutes, every minute in the release burst)
++    on a daemon thread; set `stop` to end it."""
+     stop = stop or threading.Event()
+ 
+     def check() -> None:
+         now = clock()
+-        log.info("Check started at %s", now.isoformat(timespec="seconds"))
++        burst = in_release_burst(now)
++        log.info("Check started at %s%s", now.isoformat(timespec="seconds"), " (release burst)" if burst else "")
+         with store.connect(db_path) as db:
+-            run_check(db, restaurants, resy, clock)
++            run_check(db, restaurants, resy, clock, budget=BURST_BUDGET if burst else None)
+         log.info("Check finished in %.0f s", (clock() - now).total_seconds())
+ 
+     thread = threading.Thread(
+         target=run_checks,
+-        kwargs={"check": check, "wait": stop.wait, "keep_going": lambda: not stop.is_set()},
++        kwargs={
++            "check": check,
++            "every": lambda: BURST_CHECK_EVERY if in_release_burst(clock()) else CHECK_EVERY,
++            "wait": stop.wait,
++            "keep_going": lambda: not stop.is_set(),
++        },
+         name="checker",
+         daemon=True,
+     )
+diff --git a/tests/test_release_burst.py b/tests/test_release_burst.py
+new file mode 100644
+index 0000000..b8b6158
+--- /dev/null
++++ b/tests/test_release_burst.py
+@@ -0,0 +1,80 @@
++"""The 9 am release burst (SPEC §7.3 rule 3).
++
++Many restaurants release tables at 9 am. From 9:00 up to 9:15 New York time a
++Check starts every minute instead of every 5, and each sends at most a fifth
++of the budget, so Resy sees no more requests than without the burst.
++
++Time is faked: nothing here really sleeps.
++"""
++
++from datetime import date
++
++import pytest
++from seam1 import FakeResy, ny, restaurant
++
++from nyc_michelin import store
++from nyc_michelin.checker import run_check
++from nyc_michelin.resy_access import REQUESTS_PER_CHECK, ResyAccess
++from nyc_michelin.schedule import (
++    BURST_BUDGET,
++    BURST_CHECK_EVERY,
++    CHECK_EVERY,
++    in_release_burst,
++    run_checks,
++)
++
++
++@pytest.mark.parametrize(
++    ("hour", "minute", "burst"),
++    [(8, 59, False), (9, 0, True), (9, 7, True), (9, 14, True), (9, 15, False), (21, 5, False)],
++)
++def test_the_burst_runs_from_9_00_up_to_9_15(hour, minute, burst):
++    assert in_release_burst(ny(2026, 12, 14, hour, minute)) is burst
++
++
++def test_the_burst_sends_no_more_than_the_normal_checks_it_replaces():
++    burst_checks = (15 * 60) // BURST_CHECK_EVERY
++    normal_checks = (15 * 60) // CHECK_EVERY
++    assert burst_checks * BURST_BUDGET <= normal_checks * REQUESTS_PER_CHECK
++
++
++class FakeClock:
++    def __init__(self):
++        self.now = 0.0
++
++    def __call__(self):
++        return self.now
++
++    def sleep(self, seconds):
++        assert seconds >= 0
++        self.now += seconds
++
++
++def test_checks_start_as_often_as_every_says_when_they_start():
++    clock = FakeClock()
++    started = []
++    gaps = iter([CHECK_EVERY, BURST_CHECK_EVERY, BURST_CHECK_EVERY, CHECK_EVERY])
++
++    def check():
++        started.append(clock())
++        clock.now += 10  # each Check takes 10 s
++
++    run_checks(check, every=lambda: next(gaps), clock=clock, wait=clock.sleep, keep_going=lambda: len(started) < 4)
++    assert started == [0.0, 300.0, 360.0, 420.0]
++
++
++def test_a_burst_check_sends_no_more_than_its_budget(tracker):
++    t = tracker([restaurant(f"restaurant-{i:02}") for i in range(6)], now=ny(2026, 12, 14, 9, 0))
++    for r in t.restaurants:
++        t.resy.open(r.short_name, date(2026, 12, 20), "19:00")
++    with store.connect(t.db_path) as db:
++        run_check(db, t.restaurants, t.access, lambda: t.now, budget=BURST_BUDGET)
++    assert len(t.resy.requests) <= BURST_BUDGET
++
++
++def test_a_check_budget_can_be_lowered_but_not_raised():
++    access = ResyAccess(FakeResy([]), sleep=lambda _: None)
++    assert access.start_check(20).remaining == 20
++    assert access.start_check().remaining == REQUESTS_PER_CHECK
++    with pytest.raises(ValueError):
++        access.start_check(REQUESTS_PER_CHECK + 1)

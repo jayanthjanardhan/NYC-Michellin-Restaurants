@@ -1,0 +1,21 @@
+{
+  "id": "plant-resy-access-cast",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "refactor",
+  "difficulty": "easy",
+  "baseCommit": "a9d2bfaaade4",
+  "smoke": false,
+  "sources": [
+    "67fd594, with a cast() added"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/resy_access.py",
+      "line": 136,
+      "category": "standards",
+      "severity": "low",
+      "description": "cast(T, ...) where _Spacer already returns T: an unneeded cast that would hide a real type error later. codingstandards.md forbids cast()."
+    }
+  ]
+}

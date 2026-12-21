@@ -1,0 +1,21 @@
+{
+  "id": "synth-http-booking-links",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": true,
+  "sources": [
+    "eval-synth/yaml-https-booking-url, accepting http"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/restaurants.py",
+      "line": 38,
+      "category": "spec",
+      "severity": "low",
+      "description": "http:// links are accepted although the ticket, the list's comment and the error message all require https://."
+    }
+  ]
+}

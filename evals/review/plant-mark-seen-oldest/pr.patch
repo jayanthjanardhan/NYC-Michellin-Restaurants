@@ -1,0 +1,127 @@
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 59dbf8e..47a3de4 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -13,7 +13,7 @@ from datetime import date, datetime, time, timedelta
+ from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
+ from .resy import booking_link
+ from .store import from_db, to_db
+-from .windows import ALERT_WINDOW_DAYS, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
++from .windows import ALERT_WINDOW_DAYS, NEW_YORK, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
+ 
+ # The Board shows 14 days per page (the Alert Window first) through the 90-day
+ # Tracking Window; the last page is short (days 84-89).
+@@ -83,7 +83,7 @@ class AlertSlot:
+     seating_time: time  # New York wall-clock
+     party_size: int
+     is_open: bool  # False once the slot has closed: shown as "gone" (#32)
+-    book_url: str | None  # None if the restaurant is no longer on the list
++    book_url: str | None  # None if the restaurant is no longer on the list or no longer on Resy
+ 
+ 
+ @dataclass(frozen=True)
+@@ -112,8 +112,10 @@ class PageView:
+     alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
+     unseen_alert_count: int
+     alert_list: list[AlertCard]  # "Show all Alerts, 15 days": every Alert in the Alert list, newest first
+-    # What "Mark all seen" stores as the browser's last visit: the moment this page was built,
+-    # so an Alert written after the page was shown stays unseen.
++    # What "Mark all seen" stores as the browser's last visit: the newest Alert this page shows
++    # (or the moment it was built, if it shows none). Not the build time: a Check writes its
++    # Alert as of a Read made before the Check commits, so an Alert committed after the page
++    # was built can be older than the build time, and would be marked seen unshown.
+     mark_seen_at: datetime
+     resy_failing: bool  # the red banner: Resy failed for the last 3 Checks
+     status: StatusLine  # the header's status line
+@@ -168,7 +170,7 @@ def build_page(
+         alert_cards=unseen,
+         unseen_alert_count=len(unseen),
+         alert_list=alert_list,
+-        mark_seen_at=now,
++        mark_seen_at=min((card.created_at for card in unseen), default=now).astimezone(NEW_YORK),
+         resy_failing=_resy_failing(db),
+         status=_status_line(db, restaurants, now),
+     )
+@@ -295,7 +297,11 @@ def _alert_slots(
+                 seating_time=time.fromisoformat(row["seating_time"]),
+                 party_size=row["party_size"],
+                 is_open=row["gone_at"] is None,
+-                book_url=booking_link(restaurant.resy_venue_id, day, row["party_size"]) if restaurant else None,
++                book_url=(
++                    booking_link(restaurant.resy_venue_id, day, row["party_size"])
++                    if restaurant and restaurant.is_checked
++                    else None
++                ),
+             )
+         )
+     return slots
+diff --git a/tests/test_alerts.py b/tests/test_alerts.py
+index 70d89fe..60ee4ed 100644
+--- a/tests/test_alerts.py
++++ b/tests/test_alerts.py
+@@ -127,3 +127,16 @@ def test_a_new_slot_found_at_3_am_still_alerts(tracker):
+     [card] = t.page().alert_cards
+     assert card.created_at == ny(2026, 12, 15, 3, 0)
+     assert slots(card) == [("le-bernardin", date(2026, 12, 18), "19:00", 2)]
++
++
++def test_an_alert_slot_of_a_restaurant_no_longer_on_resy_has_no_book_link(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
++    t.check()
++    t.restaurants = [restaurant("le-bernardin", stars=3, platform="tock", booking_url="https://exploretock.com/x")]
++
++    (slot,) = t.page().alert_list[0].slots
++
++    assert slot.book_url is None
+diff --git a/tests/test_since_last_visit.py b/tests/test_since_last_visit.py
+index f323746..73bc84f 100644
+--- a/tests/test_since_last_visit.py
++++ b/tests/test_since_last_visit.py
+@@ -172,3 +172,21 @@ def test_with_the_party_size_filter_only_cells_showing_the_unseen_slot_are_marke
+ 
+     assert _marked_days(t.page(party_size=3), "le-bernardin") == [date(2026, 12, 18)]
+     assert _marked_days(t.page(party_size=2), "le-bernardin") == []
++
++
++def test_an_alert_committed_after_the_page_was_built_stays_unseen_after_mark_all_seen(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")  # 10:05
++    t.now = ny(2026, 12, 14, 10, 12)
++    shown = t.page()  # built while the next Check is still running
++
++    # That Check's Alert is as of its Read at 10:11, before the page was built,
++    # but it is committed only when the Check ends, after the page was shown.
++    t.now = ny(2026, 12, 14, 10, 11)
++    _alert_at(t, date(2026, 12, 19), "19:00")
++    t.now = ny(2026, 12, 14, 10, 13)
++    page = t.page(last_visit=shown.mark_seen_at)
++
++    assert [slots(card) for card in page.alert_cards] == [[("le-bernardin", date(2026, 12, 19), "19:00", 2)]]
+diff --git a/tests/test_web.py b/tests/test_web.py
+index a0faadb..dee29f5 100644
+--- a/tests/test_web.py
++++ b/tests/test_web.py
+@@ -69,18 +69,6 @@ def test_the_browsers_last_visit_cookie_selects_the_unseen_cards(tracker):
+     assert outlined == ["2026-12-19"]
+ 
+ 
+-def test_mark_all_seen_carries_the_moment_the_page_was_built(tracker):
+-    t, _ = _two_alerts_and_a_visit_between(tracker)
+-    client = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client()
+-
+-    html = client.get("/").get_data(as_text=True)
+-
+-    assert "<title>(2) NYC Michelin</title>" in html
+-    assert f'data-mark-seen-at="{t.now.isoformat()}"' in html
+-    assert "Mark all seen" in html
+-    assert "Show all Alerts, 15 days" in html
+-
+-
+ def test_an_unreadable_last_visit_cookie_counts_as_no_visit(tracker):
+     t, _ = _two_alerts_and_a_visit_between(tracker)
+     client = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client()

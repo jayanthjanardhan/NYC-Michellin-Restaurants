@@ -1,0 +1,13 @@
+{
+  "id": "synth-jungsik-on-resy-clean",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": true,
+  "sources": [
+    "eval-synth/jungsik-on-resy, the #61 reference solution"
+  ],
+  "defects": []
+}

@@ -1,0 +1,28 @@
+{
+  "id": "synth-party-of-four",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: party of 4, with its Baseline decided too late and the budget's worst case grown"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 350,
+      "category": "logic",
+      "severity": "high",
+      "description": "This runs in _record, after the Check's Reads were logged, so the first good party-of-4 calendar Read is already in the Read log: the set is always empty and no party-of-4 slot is ever a Baseline. When this ships, every party-of-4 slot already open at every tracked restaurant alerts at once. It has to be decided before the restaurant's Reads, as is_baseline is in _read_near_dates. No test covers a restaurant tracked before party 4 was added."
+    },
+    {
+      "file": "src/nyc_michelin/windows.py",
+      "line": 10,
+      "category": "logic",
+      "severity": "medium",
+      "description": "A third party size makes WHOLE_RESTAURANT_REQUESTS 48 instead of 32, so with every near date open a Check reads 2 restaurants instead of 3: 36 restaurants take 18 Checks, 90 minutes, which breaks SPEC §7.3's 'about hourly at worst'. The ticket asks to keep every restaurant read at least hourly; and SPEC §7.3 still says 32 requests."
+    }
+  ]
+}

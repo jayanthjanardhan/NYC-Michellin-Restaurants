@@ -1,0 +1,21 @@
+{
+  "id": "plant-adr-skip-after-2",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "checker-logic",
+  "difficulty": "medium",
+  "baseCommit": "e825face3980",
+  "smoke": false,
+  "sources": [
+    "31e5cd9, with the ADR's skip count changed to 2"
+  ],
+  "defects": [
+    {
+      "file": "docs/adr/0006-stop-a-check-when-resy-keeps-refusing.md",
+      "line": 3,
+      "category": "docs",
+      "severity": "low",
+      "description": "ADR 0006 says a restaurant's Reads are skipped after 2 failures in a row, but the code (SKIP_RESTAURANT_AFTER_FAILED_READS), SPEC and the ADR's own Consequences say 3."
+    }
+  ]
+}

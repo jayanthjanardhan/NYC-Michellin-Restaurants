@@ -1,0 +1,83 @@
+diff --git a/README.md b/README.md
+index f5c580c..b91ac03 100644
+--- a/README.md
++++ b/README.md
+@@ -5,7 +5,7 @@ A personal, read-only tracker of reservation openings at NYC's Michelin-starred
+ ## What it does
+ 
+ - **Tracks all 71 starred restaurants** (MICHELIN Guide New York 2026) from `restaurants.yaml`.
+-  - The **36 on Resy** are checked automatically.
++  - The **37 on Resy** are checked automatically.
+   - The rest (Tock, OpenTable, SevenRooms, unknown) are listed as **Offline**, with their booking link or phone number.
+ - **Covers party sizes 2 and 3** across a rolling **90-day** window.
+ - **Alerts** on new openings in the next **14 days** during preferred seating (5–8 pm daily, plus 12–3 pm on weekends).
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..9a14d59 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -42,8 +42,8 @@ Source: [docs/research/nyc-starred-restaurant-platforms.md](docs/research/nyc-st
+ 
+ | Platform | Restaurants | Status in v1 |
+ |---|---|---|
+-| Resy | 36 | Checked |
+-| Tock | 15 | Offline Restaurant (decision 7.1) |
++| Resy | 37 | Checked |
++| Tock | 14 | Offline Restaurant (decision 7.1) |
+ | OpenTable | 14 | Offline Restaurant (decision 7.1) |
+ | SevenRooms | 4 (Sushi Noz, Noz 17, Semma, Rezdôra) | Offline Restaurant |
+ | Unknown | 2 (Joo Ok, Or'esh) | Offline Restaurant. Joo Ok books on Resy; it is checked once its venue id is found. |
+@@ -128,7 +128,7 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ 4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+ 
+-The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
++The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 37 checked rows and 34 offline rows.
+ 
+ **7.5 Access to the web page.**
+ *Decided:* the page is served on the MacBook itself at `127.0.0.1` only, so it is not reachable from any network and needs no password. (While the tracker ran on the Droplet, the page was reachable only over **Tailscale**.)
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..e60cc72 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -31,8 +31,8 @@ restaurants:
+     name: "Jungsik"
+     address: "2 Harrison St., New York, NY 10013"
+     stars: 3
+-    platform: tock
+-    booking_url: https://www.exploretock.com/jungsik
++    platform: resy
++    resy_venue_id: 99417
+     phone: "212-219-0900"
+ 
+   - short_name: le-bernardin
+diff --git a/tests/test_restaurant_list_2026.py b/tests/test_restaurant_list_2026.py
+index 8d2d96a..8c96579 100644
+--- a/tests/test_restaurant_list_2026.py
++++ b/tests/test_restaurant_list_2026.py
+@@ -38,10 +38,10 @@ def test_the_2026_removals_are_off_the_list(shipped_restaurants):
+     assert not names & {"Icca", "Le Coucou", "Shmoné", "Tuome"}
+ 
+ 
+-def test_36_restaurants_are_checked_on_resy_each_with_its_own_venue_id(shipped_restaurants):
++def test_37_restaurants_are_checked_on_resy_each_with_its_own_venue_id(shipped_restaurants):
+     venue_ids = [r.resy_venue_id for r in shipped_restaurants if r.is_checked]
+ 
+-    assert len(venue_ids) == 36
++    assert len(venue_ids) == 37
+     assert len(set(venue_ids)) == len(venue_ids)
+ 
+ 
+@@ -60,3 +60,13 @@ def test_every_restaurant_has_its_address(shipped_restaurants):
+     assert addresses["jean-georges"] == "1 Central Park West, New York, NY 10023"
+     assert addresses["restaurant-yuu"] == "55 Nassau Ave., #1A, Brooklyn, NY 11222"
+     assert addresses["meju"] == "5-28 49th Ave., Queens, NY 11101"
++
++
++def test_jungsik_is_checked_on_resy_since_it_moved_there(shipped_restaurants):
++    jungsik = next(r for r in shipped_restaurants if r.short_name == "jungsik")
++
++    assert jungsik.is_checked
++    assert jungsik.resy_venue_id == 99417
++    assert jungsik.booking_url is None  # the Tock page no longer takes its bookings
++    assert jungsik.phone == "212-219-0900"
++    assert (jungsik.name, jungsik.stars) == ("Jungsik", 3)

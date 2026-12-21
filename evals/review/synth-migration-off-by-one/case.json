@@ -1,0 +1,21 @@
+{
+  "id": "synth-migration-off-by-one",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "refactor",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/store-schema-version, numbering off by one"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/store.py",
+      "line": 98,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Migrations are numbered from `version`, not version + 1, so a database is recorded one version behind what it has had: the last migration runs again on every open (a write that locks the database while a Check runs), and a non-idempotent migration added later would fail."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "synth-api-key-doc-name",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "resy-reader",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/resy-api-key-env, with the runbook naming the wrong variable"
+  ],
+  "defects": [
+    {
+      "file": "docs/running-on-the-mac.md",
+      "line": 94,
+      "category": "docs",
+      "severity": "medium",
+      "description": "The runbook says to set `RESY_KEY`, but the code reads RESY_API_KEY (API_KEY_VARIABLE): following it during a key rotation changes nothing and every Read keeps failing."
+    }
+  ]
+}

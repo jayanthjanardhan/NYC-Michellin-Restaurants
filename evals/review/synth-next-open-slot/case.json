@@ -1,0 +1,35 @@
+{
+  "id": "synth-next-open-slot",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "board-ui",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: a Next column on the Board, with Preferred Seating judged on the wrong day"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 243,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Preferred Seating is judged on today's weekday, not the slot's date: on a weekday a Saturday 1 pm slot is skipped, and on a weekend a weekday 1 pm slot is shown as Next. It should be is_preferred_seating(day, at)."
+    },
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 158,
+      "category": "spec",
+      "severity": "medium",
+      "description": "The party-size filter isn't passed on, and the query doesn't use it: with 'party 3' on, Next can show a party-of-2 slot. The ticket asks Next to follow the filter."
+    },
+    {
+      "file": "src/nyc_michelin/templates/board.html",
+      "line": 132,
+      "category": "logic",
+      "severity": "low",
+      "description": "The Next column adds a cell to every row, but the Offline Restaurants' grey cell still spans only the day columns (colspan = page.days | length), so those rows end one column short. The ticket asks that they still span the row."
+    }
+  ]
+}

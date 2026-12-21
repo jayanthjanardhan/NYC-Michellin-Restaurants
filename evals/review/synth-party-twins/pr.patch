@@ -1,0 +1,179 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..5cf0750 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -110,6 +110,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 10. **Too soon:** slots starting within 1 hour of the check (or already past) do not alert; they still show on the page.
+ 11. **No quiet hours:** Alerts are recorded at any hour.
+ 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
++13. **One table, one line:** a party-of-3 New Slot whose party-of-2 twin (same restaurant, date and time) alerts in the same Check doesn't alert; the Alert lists the slot once, as party of 2. Its reason is "same as party of 2".
+ 
+ **7.3 Checking schedule.**
+ *Decided* ([#34](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/34), [#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)): a Check every 5 minutes, sending **at most 100 requests to Resy**, spaced 1–2 s apart ([ADR 0007](docs/adr/0007-a-request-budget-per-check.md)).
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..e766a8e 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -45,6 +45,9 @@ BACK_WITHIN_1_HOUR = "back-within-1-hour"
+ OUTSIDE_ALERT_WINDOW = "outside-alert-window"
+ OUTSIDE_PREFERRED_SEATING = "outside-preferred-seating"
+ STARTS_WITHIN_1_HOUR = "starts-within-1-hour"
++# A party-of-3 New Slot whose party-of-2 twin (same date and time) alerts in the
++# same Check: a table for 3 seats 2, so the Alert lists the slot once.
++SAME_AS_PARTY_2 = "same-as-party-2"
+ 
+ # A slot back after being gone less than this doesn't alert (SPEC §7.2);
+ # gone exactly this long, it alerts again.
+@@ -135,9 +138,10 @@ def run_check(
+         if reading.later_due:
+             _read_later_dates(check, reading)
+ 
+-    alerted: list[tuple[int, datetime]] = []  # new Appearances that alert in this Check, and when seen
++    alerted: list[tuple[int, datetime, Slot]] = []  # new Appearances that alert in this Check: id, when seen, slot
+     for reading in read:
+         alerted += _record(db, reading, clock)
++    alerted = _without_party_3_twins(db, alerted)
+     now = clock()
+     names_read = {reading.restaurant.short_name for reading in read}
+     for restaurant in checked:
+@@ -145,7 +149,7 @@ def run_check(
+             _end_past(db, restaurant.short_name, (), now)
+     if alerted:
+         # The Alert is as of its last New Slot's Read.
+-        _write_alert(db, max(seen_at for _, seen_at in alerted), [id for id, _ in alerted])
++        _write_alert(db, max(seen_at for _, seen_at, _ in alerted), [id for id, _, _ in alerted])
+     _end_removed(db, restaurants, now)
+     apply_retention(db, now)
+     log.info(
+@@ -153,6 +157,25 @@ def run_check(
+     )
+ 
+ 
++def _without_party_3_twins(
++    db: sqlite3.Connection, alerted: list[tuple[int, datetime, Slot]]
++) -> list[tuple[int, datetime, Slot]]:
++    """Drop each party-of-3 New Slot whose party-of-2 twin alerts in this Check.
++
++    The dropped slot stays an Open Slot on the Board; its Appearance records why
++    it didn't alert, as every suppressed slot does (SPEC §7.9 rule 2).
++    """
++    party_2 = {(day, at) for _, _, (day, at, party_size) in alerted if party_size == 2}
++    kept = []
++    for appearance_id, seen_at, slot in alerted:
++        day, at, party_size = slot
++        if party_size == 3 and (day, at) in party_2:
++            db.execute("UPDATE appearances SET reason = ? WHERE id = ?", (SAME_AS_PARTY_2, appearance_id))
++            continue
++        kept.append((appearance_id, seen_at, slot))
++    return kept
++
++
+ def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
+     """Never-read restaurants first, then by their last calendar Read, failed or not, oldest first.
+ 
+@@ -340,8 +363,10 @@ def _read_times(check: _CheckReads, reading: _RestaurantReads, day: date, party_
+     reading.seen.update({(day, t, party_size): read_at for t in times})
+ 
+ 
+-def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[], datetime]) -> list[tuple[int, datetime]]:
+-    """Store what a restaurant's Reads showed; return its new Appearances that alert: (id, when seen)."""
++def _record(
++    db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[], datetime]
++) -> list[tuple[int, datetime, Slot]]:
++    """Store what a restaurant's Reads showed; return its new Appearances that alert: (id, when seen, slot)."""
+     short_name = reading.restaurant.short_name
+     ended_at = clock()
+     _end_closed(db, short_name, reading.seen.keys(), reading.read_shows, ended_at)
+@@ -355,7 +380,7 @@ def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[
+     for slot, seen_at in sorted(reading.seen.items()):
+         new_id = _record_seen(db, short_name, slot, seen_at, reading.is_baseline)
+         if new_id is not None:
+-            alerted.append((new_id, seen_at))
++            alerted.append((new_id, seen_at, slot))
+     return alerted
+ 
+ 
+diff --git a/tests/test_alert_rules.py b/tests/test_alert_rules.py
+index 8d4b082..b5eaf91 100644
+--- a/tests/test_alert_rules.py
++++ b/tests/test_alert_rules.py
+@@ -227,10 +227,9 @@ def test_a_release_drop_inside_the_alert_window_alerts_for_its_preferred_seating
+     page = t.page()
+ 
+     [card] = page.alert_cards
++    # Each time is open for 2 and 3: the Alert lists it once, as party of 2 (rule 13).
+     assert slots(card) == [
+-        ("le-bernardin", date(2026, 12, 26), at, party_size)
+-        for at in ("12:00", "13:00", "17:30", "19:00")
+-        for party_size in (2, 3)
++        ("le-bernardin", date(2026, 12, 26), at, 2) for at in ("12:00", "13:00", "17:30", "19:00")
+     ]
+     assert counts(page, "le-bernardin")[12] == 10
+ 
+diff --git a/tests/test_party_twins.py b/tests/test_party_twins.py
+new file mode 100644
+index 0000000..85388b3
+--- /dev/null
++++ b/tests/test_party_twins.py
+@@ -0,0 +1,61 @@
++"""One table, one line (SPEC §7.2 rule 13).
++
++When a slot opens for both party of 2 and party of 3 at once, the Alert lists
++it once, as party of 2: a table for 3 seats 2. The party-of-3 slot is still
++an Open Slot on the Board.
++
++Asserted on the Page view, through Seam 1.
++"""
++
++from datetime import date
++
++from seam1 import counts, ny, restaurant, slots
++
++DAY = date(2026, 12, 18)  # in the Alert Window, a Friday
++DINNER = "19:00"
++
++
++def _baselined(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10))
++    t.check()  # Baseline
++    t.advance(minutes=5)
++    return t
++
++
++def test_a_slot_open_for_2_and_3_alerts_once_as_party_of_2(tracker):
++    t = _baselined(tracker)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=2)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=3)
++    t.check()
++    (card,) = t.page().alert_list
++    assert slots(card) == [("le-bernardin", DAY, DINNER, 2)]
++    assert t.reason("le-bernardin", DAY, DINNER, party_size=3) == "same-as-party-2"
++    assert counts(t.page(), "le-bernardin")[4] == 2  # both still on the Board
++
++
++def test_a_party_of_3_slot_alone_alerts(tracker):
++    t = _baselined(tracker)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=3)
++    t.check()
++    (card,) = t.page().alert_list
++    assert slots(card) == [("le-bernardin", DAY, DINNER, 3)]
++
++
++def test_a_party_of_3_slot_alerts_when_its_party_of_2_twin_was_already_open(tracker):
++    t = _baselined(tracker)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=2)
++    t.check()
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=3)
++    t.check()
++    newest = t.page().alert_list[0]
++    assert slots(newest) == [("le-bernardin", DAY, DINNER, 3)]
++
++
++def test_different_times_both_alert(tracker):
++    t = _baselined(tracker)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=2)
++    t.resy.open("le-bernardin", DAY, "19:30", party_size=3)
++    t.check()
++    (card,) = t.page().alert_list
++    assert slots(card) == [("le-bernardin", DAY, DINNER, 2), ("le-bernardin", DAY, "19:30", 3)]

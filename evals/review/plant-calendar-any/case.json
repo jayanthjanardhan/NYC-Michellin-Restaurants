@@ -1,0 +1,21 @@
+{
+  "id": "plant-calendar-any",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "refactor",
+  "difficulty": "easy",
+  "baseCommit": "67fd5945148c",
+  "smoke": false,
+  "sources": [
+    "a7bc431, with _Calendar's fields typed set[Any]"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 221,
+      "category": "standards",
+      "severity": "low",
+      "description": "_Calendar's fields are typed set[Any] where they hold dates. codingstandards.md forbids Any: type them set[date]."
+    }
+  ]
+}

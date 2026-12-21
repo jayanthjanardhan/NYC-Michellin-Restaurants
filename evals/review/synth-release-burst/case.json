@@ -1,0 +1,35 @@
+{
+  "id": "synth-release-burst",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "schedule",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: a 9 am release burst whose Checks are too small to read anything"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/schedule.py",
+      "line": 37,
+      "category": "logic",
+      "severity": "high",
+      "description": "20 requests is less than WHOLE_RESTAURANT_REQUESTS (32), and a Check starts a restaurant only while its worst case fits: every burst Check reads nothing at all. From 9:00 to 9:15 no restaurant is read, so the burst makes release-time Alerts later, not sooner. The test only checks that a burst Check stays within 20 requests, which reading nothing does. The burst needs a split that fits whole restaurants (fewer, larger burst Checks, for example)."
+    },
+    {
+      "file": "src/nyc_michelin/schedule.py",
+      "line": 64,
+      "category": "spec",
+      "severity": "medium",
+      "description": "The gap is chosen when a Check starts, so a Check that started at 8:57 waits its full 5 minutes and the first burst Check starts at 9:02, not at 9:00 as the ticket asks. The wait should end at 9:00 when the burst starts before the 5 minutes are up."
+    },
+    {
+      "file": "src/nyc_michelin/schedule.py",
+      "line": 45,
+      "category": "logic",
+      "severity": "low",
+      "description": "now.time() is the wall-clock time of whatever zone `now` is in, but the burst is 9:00 New York time: convert with now.astimezone(NEW_YORK), as windows.py does. The production clock happens to be New York; nothing here requires it."
+    }
+  ]
+}

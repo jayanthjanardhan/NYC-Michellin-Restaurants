@@ -1,0 +1,166 @@
+diff --git a/src/nyc_michelin/resy.py b/src/nyc_michelin/resy.py
+index cdd1379..0d22383 100644
+--- a/src/nyc_michelin/resy.py
++++ b/src/nyc_michelin/resy.py
+@@ -10,11 +10,16 @@ never an empty answer. An empty answer means Resy really shows nothing.
+ 
+ from __future__ import annotations
+ 
++import logging
++import time as clock
++from collections.abc import Callable
+ from datetime import date, datetime, time
+ from typing import Protocol
+ 
+ import requests
+ 
++log = logging.getLogger(__name__)
++
+ 
+ class ReadFailed(Exception):
+     """One Read failed; its message is the error text for the Read log."""
+@@ -59,17 +64,29 @@ def booking_link(venue_id: int, day: date, party_size: int) -> str:
+ 
+ SHAPE_ERRORS =(KeyError, IndexError, TypeError, ValueError, AttributeError)
+ 
++# Resy's API answers a server error now and then, gone a second later. A Read
++# that gets one is tried once more after RETRY_AFTER seconds before it fails.
++RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
++RETRY_AFTER = 2.0
++
+ 
+ class HttpResyReader:
+     """The real Resy reader: Resy's private web API, public client key, no login.
+ 
+-    It makes exactly one HTTP request per call; spacing requests 1-2 s apart
++    It makes one HTTP request per call, and one retry, RETRY_AFTER seconds
++    later, when Resy answers a passing server error; spacing calls 1-2 s apart
+     is the caller's job. Responses are parsed and dropped, never stored.
+     """
+ 
+-    def __init__(self, session: requests.Session | None = None, timeout: float = 15.0):
++    def __init__(
++        self,
++        session: requests.Session | None = None,
++        timeout: float = 15.0,
++        sleep: Callable[[float], None] = clock.sleep,
++    ):
+         self._session = session or requests.Session()
+         self._timeout = timeout
++        self._sleep = sleep
+ 
+     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+         body = self._get(
+@@ -114,16 +131,26 @@ class HttpResyReader:
+         return sorted({start.time() for start in starts})
+ 
+     def _get(self, path: str, **params) -> object:
+-        """GET one API path; any transport, HTTP or JSON problem is `ReadFailed`."""
+-        try:
+-            response = self._session.get(API_BASE + path, params=params, headers=HEADERS, timeout=self._timeout)
+-        except requests.Timeout as error:
+-            raise ReadFailed(f"timeout after {self._timeout:g}s: {error!r}") from error
+-        except requests.RequestException as error:
+-            raise ReadFailed(f"request error: {error!r}") from error
++        """GET one API path; any transport, HTTP or JSON problem is `ReadFailed`.
++
++        A passing server error (RETRY_STATUSES) is tried once more first.
++        """
++        response = self._request(path, params)
++        if response.status_code in RETRY_STATUSES:
++            log.info("Resy answered HTTP %d on %s: trying once more", response.status_code, path)
++            self._sleep(RETRY_AFTER)
++            response = self._request(path, params)
+         if response.status_code != 200:
+             raise ReadFailed(f"HTTP {response.status_code}: {response.text[:200]}")
+         try:
+             return response.json()
+         except ValueError as error:
+             raise ReadFailed(f"response is not JSON: {response.text[:200]!r}") from error
++
++    def _request(self, path: str, params: dict[str, object]) -> requests.Response:
++        try:
++            return self._session.get(API_BASE + path, params=params, headers=HEADERS, timeout=self._timeout)
++        except requests.Timeout as error:
++            raise ReadFailed(f"timeout after {self._timeout:g}s: {error!r}") from error
++        except requests.RequestException as error:
++            raise ReadFailed(f"request error: {error!r}") from error
+diff --git a/tests/test_resy_reader.py b/tests/test_resy_reader.py
+index 69420d7..3d8cae9 100644
+--- a/tests/test_resy_reader.py
++++ b/tests/test_resy_reader.py
+@@ -32,7 +32,7 @@ def resy():
+ 
+ @pytest.fixture
+ def reader():
+-    return HttpResyReader()
++    return HttpResyReader(sleep=lambda _: None)
+ 
+ 
+ def test_calendar_response_becomes_available_dates_per_party_size(resy, reader):
+diff --git a/tests/test_resy_retry.py b/tests/test_resy_retry.py
+new file mode 100644
+index 0000000..c5470ce
+--- /dev/null
++++ b/tests/test_resy_retry.py
+@@ -0,0 +1,60 @@
++"""Seam 2: a Read that gets a passing Resy server error is tried once more."""
++
++from datetime import date
++from pathlib import Path
++
++import pytest
++import responses
++
++from nyc_michelin.resy import RETRY_AFTER, HttpResyReader, ReadFailed
++
++FIXTURES = Path(__file__).parent / "fixtures" / "resy"
++CALENDAR_URL = "https://api.resy.com/4/venue/calendar"
++CROWN_SHY = 10726
++START, END = date(2026, 12, 14), date(2027, 3, 13)
++
++
++@pytest.fixture
++def resy():
++    with responses.RequestsMock(assert_all_requests_are_fired=False) as mock:
++        yield mock
++
++
++@pytest.fixture
++def waits():
++    return []
++
++
++@pytest.fixture
++def reader(waits):
++    return HttpResyReader(sleep=waits.append)
++
++
++def _calendar_ok(resy):
++    body = (FIXTURES / "calendar_crown_shy_party_2.json").read_text()
++    resy.get(CALENDAR_URL, body=body, content_type="application/json")
++
++
++@pytest.mark.parametrize("status", [500, 502, 503, 504])
++def test_a_server_error_is_tried_once_more_after_a_pause(resy, reader, waits, status):
++    resy.get(CALENDAR_URL, status=status, body="Bad gateway")
++    _calendar_ok(resy)
++    assert len(reader.read_calendar(CROWN_SHY, 2, START, END)) == 24
++    assert len(resy.calls) == 2
++    assert waits == [RETRY_AFTER]
++
++
++def test_a_second_server_error_fails_the_read(resy, reader):
++    resy.get(CALENDAR_URL, status=503, body="Service unavailable")
++    resy.get(CALENDAR_URL, status=503, body="Service unavailable")
++    with pytest.raises(ReadFailed, match="HTTP 503"):
++        reader.read_calendar(CROWN_SHY, 2, START, END)
++    assert len(resy.calls) == 2
++
++
++def test_a_403_is_not_tried_again(resy, reader, waits):
++    resy.get(CALENDAR_URL, status=403, body="Forbidden")
++    with pytest.raises(ReadFailed, match="HTTP 403"):
++        reader.read_calendar(CROWN_SHY, 2, START, END)
++    assert len(resy.calls) == 1
++    assert waits == []

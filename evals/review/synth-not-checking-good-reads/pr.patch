@@ -1,0 +1,136 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..552fa79 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -123,7 +123,7 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ **7.4 Web page layout.** *Decided: the "Board" layout* ([#17](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/17); prototype variant B on branch [`prototype/availability-page`](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/blob/prototype/availability-page/prototypes/availability-page/index.html)). One page, top to bottom:
+ 
+ 1. **Red failure banner** (§7.6), only while a platform is failing.
+-2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
++2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked"). When no Check has read anything for more than 15 minutes, the tracker has stopped (the Mac asleep, the app quit), and the status line says so in amber: "… · no Check for 2 h 10 min: is the tracker running?".
+ 3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+ 4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..9add797 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -102,11 +102,19 @@ class AlertCard:
+     is_unseen: bool  # created after the browser's last visit
+ 
+ 
++# A Check starts every 5 minutes; with none for this long, the tracker has stopped
++# (the Mac asleep, the app quit) and the page says so (SPEC §7.6).
++NOT_CHECKING_AFTER = timedelta(minutes=15)
++
++
+ @dataclass(frozen=True)
+ class StatusLine:
+     resy_checked_at: datetime | None  # last successful Resy Read; None if never
+     unchecked_platforms: list[str]  # booking sites of Offline Restaurants on the list, e.g. ["Tock"]
+     text: str  # e.g. "Resy checked 2 min ago · Tock, SevenRooms not checked"
++    # No Read at all, good or failed, for more than NOT_CHECKING_AFTER: the tracker isn't
++    # running. False before the first Check.
++    not_checking: bool = False
+ 
+ 
+ @dataclass(frozen=True)
+@@ -240,17 +248,26 @@ def _status_line(db: sqlite3.Connection, restaurants: list[Restaurant], now: dat
+     unchecked = [PLATFORM_NAMES[p] for p in UNCHECKED_BOOKING_PLATFORMS if p in on_list]
+     if unchecked:
+         text += f" · {', '.join(unchecked)} not checked"
+-    return StatusLine(checked_at, unchecked, text)
++    last_read = db.execute("SELECT MAX(at) FROM reads WHERE ok = 1").fetchone()[0]
++    quiet_for = now - from_db(last_read) if last_read else None
++    not_checking = quiet_for is not None and quiet_for >= NOT_CHECKING_AFTER
++    if not_checking:
++        text += f" · no Check for {_duration(quiet_for)}: is the tracker running?"
++    return StatusLine(checked_at, unchecked, text, not_checking)
+ 
+ 
+ def _ago(elapsed: timedelta) -> str:
+-    minutes = int(elapsed.total_seconds() // 60)
+-    if minutes < 1:
++    if elapsed < timedelta(minutes=1):
+         return "just now"
+-    hours, minutes = divmod(minutes, 60)
++    return f"{_duration(elapsed)} ago"
++
++
++def _duration(elapsed: timedelta) -> str:
++    """Whole minutes as "7 min", "2 h 10 min" or "2 h"."""
++    hours, minutes = divmod(int(elapsed.total_seconds() // 60), 60)
+     if not hours:
+-        return f"{minutes} min ago"
+-    return f"{hours} h {minutes} min ago" if minutes else f"{hours} h ago"
++        return f"{minutes} min"
++    return f"{hours} h {minutes} min" if minutes else f"{hours} h"
+ 
+ 
+ # Resy failing this many Checks in a row shows the red banner (SPEC §7.6).
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 19a17fb..bfb25ef 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -48,6 +48,7 @@
+     .alert-card .pill { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; }
+     .failure-banner { background: #c62828; color: #fff; font-weight: 600; padding: 0.6rem 1rem; margin: -1.5rem -1.5rem 1rem; }
+     .status { color: #555; margin: -0.5rem 0 1rem; }
++    .status.not-checking { color: #b45309; font-weight: 600; }
+   </style>
+ </head>
+ <body>
+@@ -56,7 +57,7 @@
+   {% endif %}
+   <header>
+     <h1>NYC Michelin</h1>
+-    <p class="status">{{ page.status.text }}</p>
++    <p class="status{{ ' not-checking' if page.status.not_checking }}">{{ page.status.text }}</p>
+   </header>
+ 
+   {% macro alert_card(card) %}
+diff --git a/tests/test_status_not_checking.py b/tests/test_status_not_checking.py
+new file mode 100644
+index 0000000..b8d5597
+--- /dev/null
++++ b/tests/test_status_not_checking.py
+@@ -0,0 +1,39 @@
++"""The status line says when the tracker has stopped checking (no Check for over 15 minutes)."""
++
++from seam1 import ny, restaurant
++
++from nyc_michelin.web import create_app
++
++
++def test_before_the_first_check_the_status_line_does_not_say_the_tracker_stopped(tracker):
++    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
++
++    status = t.page().status
++
++    assert not status.not_checking
++    assert status.text == "Resy not checked yet"
++
++
++def test_no_check_for_over_15_minutes_says_the_tracker_may_not_be_running(tracker):
++    t = tracker(
++        [restaurant("daniel"), restaurant("per-se", platform="tock", booking_url="https://example.com/p")],
++        now=ny(2026, 12, 14, 10, 0),
++    )
++    t.check()
++    t.advance(hours=2, minutes=10)
++
++    status = t.page().status
++
++    assert status.not_checking
++    assert status.text == "Resy checked 2 h 10 min ago · Tock not checked · no Check for 2 h 10 min: is the tracker running?"
++
++
++def test_the_page_shows_the_warning_as_a_not_checking_status(tracker):
++    t = tracker([restaurant("daniel")], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=16)
++
++    html = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client().get("/").get_data(as_text=True)
++
++    assert '<p class="status not-checking">' in html
++    assert "no Check for 16 min: is the tracker running?" in html

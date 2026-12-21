@@ -1,0 +1,236 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..097fea2 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -117,6 +117,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
+ 2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
+ 3. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
++4. **Priority restaurants** (`priority: true` in the list) are read first, in every Check, before the least recently read; together they use at most half of a Check's budget, and one that doesn't fit waits its turn like the others.
+ 
+ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342 requests in 33 minutes, and Resy blocked the home IP (#40).
+ 
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..afed486 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -17,6 +17,8 @@
+ #   resy_venue_id  required for resy: the numeric Resy venue id
+ #   booking_url    how to book (required for non-resy unless phone is given)
+ #   phone          how to book by phone (optional)
++#   priority       true to read it in every Check (resy only; optional). Keep it to a few:
++#                  together they get at most half of each Check's requests.
+ 
+ restaurants:
+ 
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..772bda5 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -18,7 +18,7 @@ deleted at the end of every Check (#35). Each Check reads the calendars and
+ the Alert Window's times; times beyond the Alert Window are read hourly (#34). A Check sends at most a set number of
+ requests: it reads whole restaurants, least recently read first, while the
+ worst case for one fits in what is left, then spends the rest on later dates
+-(#40, ADR 0007).
++(#40, ADR 0007). Priority restaurants are read first, within half the budget.
+ """
+ 
+ from __future__ import annotations
+@@ -72,6 +72,10 @@ TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
+ # restaurant is never part-read: a Baseline cut short would let the dates it
+ # missed alert on the next Check (SPEC §7.2 rule 7).
+ WHOLE_RESTAURANT_REQUESTS = len(PARTY_SIZES) * (1 + TIMES_EVERY_CHECK_DAYS)
++# Priority restaurants (`priority: true` in restaurants.yaml) are read first in
++# every Check, but together they may use at most this share of its budget, so
++# the rest of the list still gets read (SPEC §7.3 rule 4).
++PRIORITY_BUDGET_SHARE = 0.5
+ 
+ log = logging.getLogger(__name__)
+ 
+@@ -127,9 +131,12 @@ def run_check(
+     check = _CheckReads(db, session, clock, check_at=clock())
+     checked = [r for r in restaurants if r.is_checked]
+     read: list[_RestaurantReads] = []
+-    for restaurant in _least_recently_read_first(db, checked):
++    priority_share = int(session.remaining * PRIORITY_BUDGET_SHARE)
++    for restaurant in _read_order(db, checked):
+         if session.blocked or session.remaining < WHOLE_RESTAURANT_REQUESTS:
+             break  # a restaurant not reached waits, as for the budget; it isn't logged as failing
++        if restaurant.priority and session.sent >= priority_share:
++            continue  # the priority share is spent: it waits its turn like the others
+         read.append(_read_near_dates(check, restaurant))
+     for reading in read:
+         if reading.later_due:
+@@ -153,6 +160,16 @@ def run_check(
+     )
+ 
+ 
++def _read_order(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
++    """Priority restaurants first, then the rest; each group least recently read first.
++
++    A priority restaurant is read in every Check its share of the budget allows,
++    so New Slots there are seen within 5 minutes instead of 15-60.
++    """
++    ordered = _least_recently_read_first(db, restaurants)
++    return [r for r in ordered if r.priority] + [r for r in ordered if not r.priority]
++
++
+ def _least_recently_read_first(db: sqlite3.Connection, restaurants: list[Restaurant]) -> list[Restaurant]:
+     """Never-read restaurants first, then by their last calendar Read, failed or not, oldest first.
+ 
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..d18d05c 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -47,6 +47,7 @@ class Restaurant:
+     resy_venue_id: int | None = None
+     booking_url: str | None = None
+     phone: str | None = None
++    priority: bool = False  # read first in every Check, within a share of its budget
+ 
+     @property
+     def is_checked(self) -> bool:
+@@ -101,6 +102,10 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+     if platform not in PLATFORMS:
+         raise fail(f"unknown 'platform' '{platform}' (expected one of {', '.join(PLATFORMS)})")
+ 
++    priority = bool(entry.get("priority", False))
++    if priority and platform != "resy":
++        raise fail("only a resy restaurant can have 'priority' (the others aren't read)")
++
+     venue_id = entry.get("resy_venue_id")
+     booking_url = entry.get("booking_url")
+     phone = entry.get("phone")
+@@ -119,4 +124,5 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+         resy_venue_id=venue_id,
+         booking_url=str(booking_url) if booking_url else None,
+         phone=str(phone) if phone else None,
++        priority=priority,
+     )
+diff --git a/tests/seam1.py b/tests/seam1.py
+index 5a5d899..f314531 100644
+--- a/tests/seam1.py
++++ b/tests/seam1.py
+@@ -45,6 +45,7 @@ def restaurant(
+     address: str = "1 Test St., New York, NY 10001",
+     booking_url: str | None = None,
+     phone: str | None = None,
++    priority: bool = False,
+ ) -> Restaurant:
+     """A Tracked Restaurant for a test; Resy ones get a unique venue id."""
+     return Restaurant(
+@@ -56,6 +57,7 @@ def restaurant(
+         resy_venue_id=next(_next_venue_id) if platform == "resy" else None,
+         booking_url=booking_url,
+         phone=phone,
++        priority=priority,
+     )
+ 
+ 
+diff --git a/tests/test_priority_restaurants.py b/tests/test_priority_restaurants.py
+new file mode 100644
+index 0000000..4a19d88
+--- /dev/null
++++ b/tests/test_priority_restaurants.py
+@@ -0,0 +1,101 @@
++"""Priority restaurants (SPEC §7.3 rule 4).
++
++A few restaurants matter more than the rest: their New Slots should be seen
++within 5 minutes, not the 15-60 the rotation gives. A `priority: true`
++restaurant is read first in every Check, within half its budget; the others
++keep rotating, least recently read first, with what is left.
++
++Asserted on the fake Resy's request log (#25 test 41) and on the Page view.
++"""
++
++from datetime import date, timedelta
++
++import pytest
++from seam1 import ny, restaurant, slots
++
++from nyc_michelin.restaurants import RestaurantListError, load_restaurants
++
++TODAY = date(2026, 12, 14)
++NEAR = [TODAY + timedelta(days=d) for d in (1, 3, 5, 7, 9, 11)]
++DINNER = "19:00"
++NAMES = [f"restaurant-{i:02}" for i in range(12)]
++
++
++def _calendar_reads(t, short_name):
++    venue = t.resy._venue(short_name)
++    return sum(1 for request in t.resy.requests if request[0] == "calendar" and request[1] == venue)
++
++
++def _busy_tracker(tracker, priority=("restaurant-00",)):
++    restaurants = [restaurant(name, priority=name in priority) for name in NAMES]
++    t = tracker(restaurants, now=ny(2026, 12, 14, 10, 0))
++    for name in NAMES:
++        for day in NEAR:
++            for party_size in (2, 3):
++                t.resy.open(name, day, DINNER, party_size=party_size)
++    return t
++
++
++def test_a_priority_restaurant_is_read_in_every_check(tracker):
++    t = _busy_tracker(tracker)
++    for _ in range(6):
++        t.check()
++        t.advance(minutes=5)
++    assert _calendar_reads(t, "restaurant-00") == 6 * 2  # both party sizes, every Check
++
++
++def test_the_other_restaurants_still_rotate_with_what_is_left(tracker):
++    t = _busy_tracker(tracker)
++    for _ in range(8):
++        t.check()
++        t.advance(minutes=5)
++    for name in NAMES[1:]:
++        assert _calendar_reads(t, name) >= 2, f"{name} was never read"
++
++
++def test_a_new_slot_at_a_priority_restaurant_alerts_on_the_next_check(tracker):
++    t = _busy_tracker(tracker)
++    for _ in range(6):  # past the Baseline of every restaurant
++        t.check()
++        t.advance(minutes=5)
++    t.resy.open("restaurant-00", TODAY + timedelta(days=2), DINNER)
++    t.check()
++    newest = t.page().alert_list[0]
++    assert ("restaurant-00", TODAY + timedelta(days=2), DINNER, 2) in slots(newest)
++
++
++def test_one_priority_restaurant_leaves_most_of_the_budget_to_the_rest(tracker):
++    t = _busy_tracker(tracker)
++    t.check()
++    priority = t.resy._venue("restaurant-00")
++    assert sum(1 for request in t.resy.requests if request[1] == priority) <= 50
++
++
++def _write_list(tmp_path, extra):
++    path = tmp_path / "restaurants.yaml"
++    path.write_text(
++        "restaurants:\n"
++        "  - short_name: le-bernardin\n"
++        "    name: Le Bernardin\n"
++        "    address: 155 W 51st St., New York, NY 10019\n"
++        "    stars: 3\n" + extra
++    )
++    return path
++
++
++def test_the_list_marks_a_resy_restaurant_as_priority(tmp_path):
++    path = _write_list(tmp_path, "    platform: resy\n    resy_venue_id: 1387\n    priority: true\n")
++    (le_bernardin,) = load_restaurants(path)
++    assert le_bernardin.priority
++
++
++def test_a_restaurant_is_not_priority_unless_the_list_says_so(tmp_path):
++    path = _write_list(tmp_path, "    platform: resy\n    resy_venue_id: 1387\n")
++    (le_bernardin,) = load_restaurants(path)
++    assert not le_bernardin.priority
++
++
++def test_an_offline_restaurant_cannot_be_priority(tmp_path):
++    path = _write_list(tmp_path, "    platform: tock\n    booking_url: https://www.exploretock.com/x\n    priority: true\n")
++    with pytest.raises(RestaurantListError, match="priority"):
++        load_restaurants(path)

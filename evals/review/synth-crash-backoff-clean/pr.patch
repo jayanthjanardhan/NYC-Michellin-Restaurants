@@ -1,0 +1,120 @@
+diff --git a/src/nyc_michelin/schedule.py b/src/nyc_michelin/schedule.py
+index c1f5745..db7d084 100644
+--- a/src/nyc_michelin/schedule.py
++++ b/src/nyc_michelin/schedule.py
+@@ -25,6 +25,11 @@ from .restaurants import Restaurant
+ from .resy_access import ResyAccess
+ 
+ CHECK_EVERY = 5 * 60.0  # seconds between Check starts
++# After this many Checks in a row raise, the next starts CHECK_EVERY_WHILE_FAILING
++# after the last one started, until a Check succeeds: a Check that keeps crashing
++# (a corrupt database, a bug) shouldn't fill the log every 5 minutes.
++FAILED_CHECKS_BEFORE_BACKING_OFF = 3
++CHECK_EVERY_WHILE_FAILING = 30 * 60.0
+ 
+ log = logging.getLogger(__name__)
+ 
+@@ -33,6 +38,7 @@ def run_checks(
+     check: Callable[[], None],
+     *,
+     every: float = CHECK_EVERY,
++    every_while_failing: float = CHECK_EVERY_WHILE_FAILING,
+     clock: Callable[[], float] = time.monotonic,
+     wait: Callable[[float], None] = time.sleep,
+     keep_going: Callable[[], bool] = lambda: True,
+@@ -41,17 +47,30 @@ def run_checks(
+ 
+     A Check that raises is logged and the schedule goes on. A Check is one
+     database transaction, so a Check that raises records nothing, not even its
+-    Reads; the page's status line shows the staleness.
++    Reads; the page's status line shows the staleness. Once
++    FAILED_CHECKS_BEFORE_BACKING_OFF Checks in a row have raised, Checks start
++    every `every_while_failing` seconds instead, until one succeeds.
+     """
++    failed_in_a_row = 0
+     while keep_going():
+         started = clock()
+         try:
+             check()
+         except Exception:
+             log.exception("Check failed")
++            failed_in_a_row += 1
++        else:
++            failed_in_a_row = 0
+         if not keep_going():
+             return
+-        remaining = started + every - clock()
++        backing_off = failed_in_a_row >= FAILED_CHECKS_BEFORE_BACKING_OFF
++        if failed_in_a_row == FAILED_CHECKS_BEFORE_BACKING_OFF:
++            log.warning(
++                "%d Checks in a row failed: next Check in %.0f min, and so on until one succeeds",
++                failed_in_a_row,
++                every_while_failing / 60,
++            )
++        remaining = started + (every_while_failing if backing_off else every) - clock()
+         if remaining > 0:
+             wait(remaining)
+ 
+diff --git a/tests/test_scheduler_backoff.py b/tests/test_scheduler_backoff.py
+new file mode 100644
+index 0000000..fabbf71
+--- /dev/null
++++ b/tests/test_scheduler_backoff.py
+@@ -0,0 +1,57 @@
++"""After 3 Checks in a row crash, the scheduler waits 30 minutes between Checks until one succeeds."""
++
++import logging
++
++from nyc_michelin.schedule import run_checks
++
++
++class FakeClock:
++    def __init__(self):
++        self.now = 0.0
++
++    def __call__(self):
++        return self.now
++
++    def sleep(self, seconds):
++        assert seconds >= 0
++        self.now += seconds
++
++
++def _run(outcomes, clock):
++    """Run Checks that raise (False) or succeed (True) in turn; return when each started."""
++    outcomes = list(outcomes)
++    started = []
++
++    def check():
++        started.append(clock())
++        clock.now += 10  # each Check takes 10 s
++        if not outcomes[len(started) - 1]:
++            raise RuntimeError("database disk image is malformed")
++
++    run_checks(check, clock=clock, wait=clock.sleep, keep_going=lambda: len(started) < len(outcomes))
++    return started
++
++
++def test_two_failed_checks_in_a_row_keep_the_5_minute_schedule():
++    assert _run([False, False, True, True], FakeClock()) == [0, 300, 600, 900]
++
++
++def test_after_3_failed_checks_in_a_row_the_next_starts_30_minutes_after_the_last():
++    assert _run([False, False, False, False, False], FakeClock()) == [0, 300, 600, 2400, 4200]
++
++
++def test_a_check_that_succeeds_brings_back_the_5_minute_schedule():
++    assert _run([False, False, False, False, True, True, False], FakeClock()) == [0, 300, 600, 2400, 4200, 4500, 4800]
++
++
++def test_a_success_between_failures_restarts_the_count():
++    assert _run([False, False, True, False, False, True], FakeClock()) == [0, 300, 600, 900, 1200, 1500]
++
++
++def test_backing_off_is_logged_once(caplog):
++    with caplog.at_level(logging.WARNING, logger="nyc_michelin.schedule"):
++        _run([False] * 6, FakeClock())
++
++    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
++    assert len(warnings) == 1
++    assert "30 min" in warnings[0]

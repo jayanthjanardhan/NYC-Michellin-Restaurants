@@ -1,0 +1,28 @@
+{
+  "id": "synth-alerts-truthy",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "eval-synth/quiet-restaurants, with alerts coerced by bool() and the reason renamed"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/restaurants.py",
+      "line": 113,
+      "category": "standards",
+      "severity": "medium",
+      "description": "`alerts` is coerced with bool() instead of parsed: `alerts: \"no\"` or `alerts: \"false\"` (a string) turns alerts on, silently. codingstandards.md: parse untrusted input at the edge; refuse anything but true or false."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 44,
+      "category": "spec",
+      "severity": "low",
+      "description": "The decision's reason is stored as `muted`; the ticket (and SPEC's new rule) name it `alerts-off`, which the Alert history and any query on reasons will look for."
+    }
+  ]
+}

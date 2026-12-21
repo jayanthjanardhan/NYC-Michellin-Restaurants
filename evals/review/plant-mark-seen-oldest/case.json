@@ -1,0 +1,21 @@
+{
+  "id": "plant-mark-seen-oldest",
+  "set": "review",
+  "provenance": "history+planted",
+  "kind": "board-ui",
+  "difficulty": "medium",
+  "baseCommit": "fabcf584d644",
+  "smoke": false,
+  "sources": [
+    "the page.py half of c21f40f, with max changed to min"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 173,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Mark all seen stores the oldest unseen Alert's time, not the newest: after marking, every Alert the page showed except the oldest is still newer than the stored visit and stays unseen."
+    }
+  ]
+}

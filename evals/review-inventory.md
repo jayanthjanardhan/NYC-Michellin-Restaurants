@@ -33,3 +33,55 @@ PR #43 (the request budget) is left out on purpose. Its cases would all be hard 
 | `calendar-read-dataclass` | history | refactor | easy | clean | a7bc431, review of #43 |
 | `past-slots-ended-fix` | history | checker-logic | medium | clean | 318c6bf, review of #38 |
 | `resy-access-typing` | history | refactor | easy | clean | 67fd594, review of #43 |
+
+## Planted and synthetic (#63)
+
+- **`plant-*`** (history+planted): a real change at its real base, with one defect planted.
+- **`synth-*`** (synthetic): a #61 synthetic Implement case's reference solution, applied at that set's base (3857355), with one or two defects planted. The **`synth-*-clean`** cases are those solutions unchanged, so false alarms are measured on more than history.
+
+- **Hard synthetic** (synthetic): 9 changes written for this set, each a new feature or refactor in a different part of the tracker, so the hard tier isn't one PR's variants. Their defects only show by reasoning across modules: the request budget's worst case, when a Baseline is decided, what Resy access counts. Each was checked against the base: the defect really changes behaviour. `synth-alert-days-clean` is a long, correct change in the same tricky logic, for false alarms at the hard tier.
+
+In all of them, any test that would catch the planted defect is taken out of the patch, or never written.
+
+| Case | Provenance | Kind | Difficulty | Defects | Source |
+|---|---|---|---|---|---|
+| `plant-adr-skip-after-2` | history+planted | checker-logic | medium | docs low | 31e5cd9, with the ADR's skip count changed to 2 |
+| `plant-calendar-any` | history+planted | refactor | easy | standards low | a7bc431, with _Calendar's fields typed set[Any] |
+| `plant-maps-link-name-only` | history+planted | board-ui | easy | logic medium | 0c2607c, with the macro's Maps link built from the name twice |
+| `plant-mark-seen-oldest` | history+planted | board-ui | medium | logic medium | the page.py half of c21f40f, with max changed to min |
+| `plant-past-slots-by-date` | history+planted | checker-logic | medium | logic low | 318c6bf, with past slots ended by date only |
+| `plant-resy-access-cast` | history+planted | refactor | easy | standards low | 67fd594, with a cast() added |
+| `plant-spec-address-optional` | history+planted | docs | easy | docs low | 58a4a50, with the address called optional |
+| `plant-status-all-platforms` | history+planted | board-ui | easy | spec medium | e6e37ce, with the on-the-list filter removed |
+| `synth-totals-count-restaurants` | synthetic | board-ui | medium | spec medium | eval-synth/board-day-totals, with the totals counting restaurants |
+| `synth-not-checking-good-reads` | synthetic | board-ui | medium | logic medium, spec low | eval-synth/status-not-checking, counting good Reads only and warning at 15 minutes |
+| `synth-http-booking-links` | synthetic | data-yaml | easy | spec low | eval-synth/yaml-https-booking-url, accepting http |
+| `synth-alerts-truthy` | synthetic | alert-logic | medium | standards medium, spec low | eval-synth/quiet-restaurants, with alerts coerced by bool() and the reason renamed |
+| `synth-api-key-doc-name` | synthetic | resy-reader | medium | docs medium | eval-synth/resy-api-key-env, with the runbook naming the wrong variable |
+| `synth-night-pause-stop-counted` | synthetic | schedule | hard | logic high, spec low | eval-synth/night-pause, with _tracker_stopped_since counting the pause and 6:00 paused |
+| `synth-migration-off-by-one` | synthetic | refactor | medium | logic medium | eval-synth/store-schema-version, numbering off by one |
+| `synth-bar-substring` | synthetic | resy-reader | medium | logic low | eval-synth/bar-seats-not-tables, without word boundaries |
+| `synth-jungsik-on-resy-clean` | synthetic | data-yaml | easy | clean | eval-synth/jungsik-on-resy, the #61 reference solution |
+| `synth-crash-backoff-clean` | synthetic | schedule | easy | clean | eval-synth/crash-backoff, the #61 reference solution |
+| `synth-rows-carry-restaurant-clean` | synthetic | refactor | easy | clean | eval-synth/rows-carry-restaurant, the #61 reference solution |
+| `synth-same-day-notice-clean` | synthetic | alert-logic | medium | clean | eval-synth/same-day-notice, the #61 reference solution |
+| `synth-failing-spell-clean` | synthetic | request-budget | medium | clean | eval-synth/failing-spell, the #61 reference solution |
+| `synth-priority-restaurants` | synthetic | request-budget | hard | spec medium, logic medium | written for #63's hard tier: priority restaurants, with the share checked late and failing ones kept first |
+| `synth-release-burst` | synthetic | schedule | hard | logic high, spec medium, logic low | written for #63's hard tier: a 9 am release burst whose Checks are too small to read anything |
+| `synth-party-of-four` | synthetic | checker-logic | hard | logic high, logic medium | written for #63's hard tier: party of 4, with its Baseline decided too late and the budget's worst case grown |
+| `synth-rename-restaurant` | synthetic | data-yaml | hard | logic high, spec medium, standards low | written for #63's hard tier: renaming a restaurant, moving its Reads but not its Appearances |
+| `synth-next-open-slot` | synthetic | board-ui | hard | logic medium, spec medium, logic low | written for #63's hard tier: a Next column on the Board, with Preferred Seating judged on the wrong day |
+| `synth-retry-server-errors` | synthetic | resy-reader | hard | logic high, spec medium | written for #63's hard tier: retrying Resy's server errors inside the reader, behind the budget's back |
+| `synth-outage-rules-module` | synthetic | refactor | hard | logic high, logic low | written for #63's hard tier: a 'no behaviour change' move of the outage rules that changes two of them |
+| `synth-party-twins` | synthetic | alert-logic | hard | logic high, logic medium | written for #63's hard tier: one Alert line per table, with twins matched across restaurants |
+| `synth-alert-days-clean` | synthetic | alert-logic | hard | clean | written for #63's hard tier: a per-restaurant Alert Window, done right: rule 7, the budget's worst case and the docs all follow it |
+
+## Difficulty
+
+Across the 49 cases: 14 easy, 17 medium, 18 hard, the same split as the Implement set. Difficulty is how hard a case's defects are to find, not how bad they are (see the README), so it doesn't follow severity: a low-severity defect buried in a 350-line diff is hard, and a high-severity one on the changed line would be easy.
+
+- **Hard (18):** long diffs, defects that only show by reasoning about timing, outages or the request budget, several defects in one change, or long clean changes in tricky logic. 8 from history and 10 synthetic, each its own change: no two share a diff. They span the request budget, the schedule, checker and alert logic, the Board, the Resy reader, the restaurant list and a refactor, and 2 are clean.
+- **Medium (17):** mid-sized diffs, or defects that take reading the code around them.
+- **Easy (14):** short diffs whose defect shows on the line itself, and small clean changes.
+
+The tiers are predictions. A baseline run checks them: a case whose catch rate disagrees with its tier should move.
