@@ -9,6 +9,18 @@ What the repo's history offers the eval sets, and what each piece became. Built 
 - **A fix commit with several bugs:** split into one case per bug, chained. Each case's base is the code with the earlier fixes in and its own fix out, and with its own tests removed. A base that is not a real commit is a small commit tagged `eval-base/<case-id>`, so any full clone of the repo can reach it. Every such base passes the whole suite.
 - **A refactor:** a hidden structural test checks the shape the ticket asks for, and the judge grades the rest against the checklist.
 
+### When the first attempt was wrong
+
+A feature's first push is not always right: its review, or a later fix, found defects. Where the ticket itself asked for what the fix restored, the case's ground truth is the fixed version: the hidden tests and `reference.patch` come from it, and the checklist gains an item per fix. An agent that repeats the first push's mistake then fails. That applies to three cases:
+
+| Case | First push | Ground truth now | What it adds |
+|---|---|---|---|
+| `request-budget` | `a9d2bfa` | `4dae3c8`, #43 as merged | Waiting for the budget is not an outage; the budget can't be raised; a blocked Check stops; broken restaurants don't stay first in line |
+| `block-guard` | `c1b0603` | `c1b0603` plus `c21f40f`'s block-guard fix | One restaurant failing on its own doesn't stop the Check, as the ticket says |
+| `board-address` | `2606cdf` | `a01ced0`, #47 as merged | Long addresses handled or flagged (the ticket's open question); the address-cell test parses the page instead of matching exact markup; the checklist's missing-address item now matches the ticket (start-up stops) |
+
+Six other first pushes had defects too (`read-log`, `since-last-visit`, `board-navigation`, `live-schedule`, `history-upkeep`, `block-guard-two-restaurants`), but in each the fix was for something the ticket never asked. Requiring it would grade on hindsight. Those defects are measured by their own fix cases instead.
+
 ## Implement cases (#60)
 
 | Source | What it is | Case |

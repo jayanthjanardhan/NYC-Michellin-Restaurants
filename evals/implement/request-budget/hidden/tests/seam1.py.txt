@@ -136,8 +136,8 @@ class Tracker:
         self.now = now
         self.request_takes = timedelta(0)
         self.resy = FakeResy(self.restaurants, on_request=self._request_took)
-        # Resy access as in production (budget, block guard), but no real waiting between requests.
-        self.access = ResyAccess(self.resy, gap=lambda: 0.0)
+        # Resy access as in production (budget, block guard, spacing), but the spacing never really waits.
+        self.access = ResyAccess(self.resy, sleep=lambda _: None)
 
     def _request_took(self) -> None:
         self.now += self.request_takes

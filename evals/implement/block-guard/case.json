@@ -3,15 +3,18 @@
   "set": "implement",
   "provenance": "history",
   "kind": "checker-logic",
+  "difficulty": "hard",
   "baseCommit": "cc2b925affc5",
   "smoke": false,
   "sources": [
     "2026-12-15 Resy block",
-    "c1b0603"
+    "c1b0603 (first push)",
+    "c21f40f's block-guard fix, applied on top"
   ],
   "checklist": [
     "After 6 failed Reads in a row a Check sends no more requests to Resy.",
     "The Reads it skips are logged as failed without being sent, and change nothing on the Board.",
-    "Each Check starts counting afresh."
+    "Each Check starts counting afresh.",
+    "One restaurant whose Reads fail on its own (for example all its times Reads) doesn't stop the Check reading the restaurants after it."
   ]
 }

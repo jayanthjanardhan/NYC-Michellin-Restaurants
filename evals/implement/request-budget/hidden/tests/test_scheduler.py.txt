@@ -59,7 +59,7 @@ def test_requests_to_resy_are_spaced_1_to_2_seconds_apart(tracker):
 
 def test_spacing_counts_time_already_passed_since_the_last_request():
     clock = FakeClock()
-    resy = ResyAccess(FakeResy([]), clock=clock, sleep=clock.sleep, gap=lambda: 1.5)
+    resy = ResyAccess(FakeResy([]), clock=clock, sleep=clock.sleep)
     resy.start_check().read_calendar(1, 2, date(2026, 12, 14), date(2027, 3, 13))
     clock.now += 60  # e.g. the wait between Checks
     resy.start_check().read_calendar(1, 2, date(2026, 12, 14), date(2027, 3, 13))
@@ -116,7 +116,7 @@ def test_the_page_is_served_while_a_check_is_running(tracker):
 
     def slow_check():
         with store.connect(t.db_path) as db:
-            run_check(db, t.restaurants, ResyAccess(SlowResy(), gap=lambda: 0.0), lambda: t.now)
+            run_check(db, t.restaurants, ResyAccess(SlowResy(), sleep=lambda _: None), lambda: t.now)
 
     # The first Read wrote to the Read log, so the Check holds an open write transaction.
     checking = threading.Thread(target=slow_check)
@@ -153,7 +153,7 @@ def test_start_up_runs_checks_in_the_background_and_the_page_shows_their_data(tm
             threading.Event().wait(0.01)
         stop.set()
 
-    main(["--restaurants", str(path), "--db", str(tmp_path / "t.sqlite3")], resy=ResyAccess(resy, gap=lambda: 0.0), serve=serve)
+    main(["--restaurants", str(path), "--db", str(tmp_path / "t.sqlite3")], resy=ResyAccess(resy, sleep=lambda _: None), serve=serve)
 
     assert "html" in served
     assert ("calendar", 1387, 2, day, day + timedelta(days=89)) in resy.requests

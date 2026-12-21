@@ -3,6 +3,7 @@
   "set": "implement",
   "provenance": "history",
   "kind": "board-ui",
+  "difficulty": "easy",
   "baseCommit": "5b4aceb54d20",
   "smoke": false,
   "sources": [

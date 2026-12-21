@@ -191,7 +191,7 @@ def test_the_status_line_says_just_now_and_hours_ago(tracker):
     assert t.page().status.text.startswith("Resy checked 2 h 10 min ago")
 
 
-def test_a_check_longer_than_an_hour_doesnt_rebaseline_every_restaurant_on_the_next(tracker):
+def test_a_check_longer_than_an_hour_is_not_an_outage(tracker):
     names = ["restaurant-0", "restaurant-1", "restaurant-2"]
     t = tracker([restaurant(name, stars=2) for name in names], now=ny(2026, 12, 14, 10, 0))
     for name in names:
@@ -205,12 +205,13 @@ def test_a_check_longer_than_an_hour_doesnt_rebaseline_every_restaurant_on_the_n
     t.each_request_takes(seconds=0)
     for name in names:
         t.resy.open(name, NEW_SLOT_DAY, DINNER)
-    # At once. Restaurant i's last calendar Read (party of 3, after the party of
-    # 2's times) was at 10:36 + 36 min x i, so only the first went more than an hour unread.
+    # At once. Restaurant 0's last calendar Read was at 10:36, 72 minutes ago, but
+    # the tracker ran the whole time and its Reads didn't fail, so it compares
+    # normally (ADR 0007): every restaurant alerts.
     t.check()
 
     [card] = t.page(last_visit=last_visit).alert_cards
-    assert {short_name for short_name, *_ in slots(card)} == set(names[1:])
+    assert {short_name for short_name, *_ in slots(card)} == set(names)
 
     # The Check after compares every restaurant normally.
     t.advance(minutes=5)

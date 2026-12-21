@@ -3,15 +3,18 @@
   "set": "implement",
   "provenance": "history",
   "kind": "board-ui",
+  "difficulty": "medium",
   "baseCommit": "7a1bac4dd134",
   "smoke": false,
   "sources": [
     "#46",
-    "2606cdf"
+    "2606cdf (first push)",
+    "a01ced0 (merged, with the review fixes)"
   ],
   "checklist": [
     "Every restaurant on the shipped list has its address in restaurants.yaml.",
     "The Board shows each restaurant's address, linked to Google Maps for that address.",
-    "An address that's missing doesn't break the Board."
+    "A restaurant with no address stops start-up with a clear error.",
+    "Long addresses don't push the day columns off-screen, or the change raises the ticket's open question about them."
   ]
 }

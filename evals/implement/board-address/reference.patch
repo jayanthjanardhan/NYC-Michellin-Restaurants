@@ -1,3 +1,25 @@
+diff --git a/SPEC.md b/SPEC.md
+index 35e719d..b8616d4 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -125,8 +125,8 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ 1. **Red failure banner** (§7.6), only while a platform is failing.
+ 2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
+ 3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+-4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day. It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+-5. **Offline Restaurants** as grey rows at the bottom of the board, each with how to book it (link or phone).
++4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
++5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+ 
+ The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
+ 
+@@ -150,5 +150,5 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
+ 4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
+ 5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed Reads or of the tracker not running (§7.2 rule 4), and the last successful check times.
+ 6. **Retention:** Appearances and Alerts for 1 year; the Read log for 15 days. No raw platform responses are stored.
+-7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
++7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, address, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
+ 8. **No backups in v1.** If the database is lost, the checker restarts from a fresh Baseline.
 diff --git a/restaurants.yaml b/restaurants.yaml
 index e5dfb34..25a1e1c 100644
 --- a/restaurants.yaml
@@ -515,7 +537,7 @@ index e5dfb34..25a1e1c 100644
      platform: resy
      resy_venue_id: 79842
 diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
-index 200766b..7e75f15 100644
+index 200766b..4b41117 100644
 --- a/src/nyc_michelin/page.py
 +++ b/src/nyc_michelin/page.py
 @@ -9,6 +9,7 @@ from __future__ import annotations
@@ -526,7 +548,7 @@ index 200766b..7e75f15 100644
  
  from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
  from .resy import booking_link
-@@ -53,10 +54,18 @@ class Cell:
+@@ -53,10 +54,17 @@ class Cell:
          return min(self.count, MAX_SHADE)
  
  
@@ -541,20 +563,18 @@ index 200766b..7e75f15 100644
      short_name: str
      name: str
 +    address: str
-+    maps_url: str  # Google Maps on the restaurant
      stars: int
      cells: list[Cell]
  
-@@ -67,6 +76,8 @@ class OfflineRow:
+@@ -67,6 +75,7 @@ class OfflineRow:
  
      short_name: str
      name: str
 +    address: str
-+    maps_url: str  # Google Maps on the restaurant
      stars: int
      platform: str  # tock, opentable, sevenrooms, phone or unknown
      booking_url: str | None
-@@ -138,7 +149,16 @@ def build_page(
+@@ -138,7 +147,15 @@ def build_page(
      by_stars = sorted(restaurants, key=lambda r: -r.stars)
      checked = [r for r in by_stars if r.is_checked]
      offline_rows = [
@@ -563,7 +583,6 @@ index 200766b..7e75f15 100644
 +            short_name=r.short_name,
 +            name=r.name,
 +            address=r.address,
-+            maps_url=maps_link(r.name, r.address),
 +            stars=r.stars,
 +            platform=r.platform,
 +            booking_url=r.booking_url,
@@ -572,12 +591,11 @@ index 200766b..7e75f15 100644
          for r in by_stars
          if not r.is_checked
      ]
-@@ -154,6 +174,8 @@ def build_page(
+@@ -154,6 +171,7 @@ def build_page(
          BoardRow(
              short_name=r.short_name,
              name=r.name,
 +            address=r.address,
-+            maps_url=maps_link(r.name, r.address),
              stars=r.stars,
              cells=[_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days],
          )
@@ -611,20 +629,30 @@ index 9c8e67a..e101ff4 100644
          platform=platform,
          resy_venue_id=venue_id,
 diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
-index 905686c..677afd8 100644
+index 905686c..19a17fb 100644
 --- a/src/nyc_michelin/templates/board.html
 +++ b/src/nyc_michelin/templates/board.html
 @@ -20,6 +20,9 @@
      .board thead th { color: #6b7280; font-weight: 600; }
      .board thead th.weekend { color: #1a1a1a; }
      .board .name { text-align: left; white-space: nowrap; min-width: 210px; padding-left: 12px; }
-+    .board .address { text-align: left; white-space: nowrap; font-size: 11px; padding: 0 12px 0 4px; }
++    .board .address { text-align: left; font-size: 11px; line-height: 1.3; max-width: 240px; padding-right: 12px; }
 +    .board .address a { color: #6b7280; text-decoration: none; }
 +    .board .address a:hover { text-decoration: underline; }
      .board .cell { display: block; border-radius: 6px; padding: 6px 0; font-weight: 600; text-decoration: none; }
      .board .c1 { background: #dcfce7; } .board .c2 { background: #86efac; } .board .c3 { background: #22c55e; color: #fff; }
      .board .cell.selected { box-shadow: 0 0 0 2px #1a1a1a; }
-@@ -121,6 +124,7 @@
+@@ -87,6 +90,9 @@
+   </section>
+ 
+   {% set party = page.party_size %}
++  {% macro address_cell(r) -%}
++    <td class="address"><a href="{{ maps_link(r.name, r.address) }}" target="_blank" rel="noopener">{{ r.address }}</a></td>
++  {%- endmacro %}
+   {% macro board_url(offset, cell=None) -%}
+     {{ url_for("board", page=offset, party=party, cell=cell) }}
+   {%- endmacro %}
+@@ -121,6 +127,7 @@
      <thead>
        <tr>
          <th class="name">Restaurant</th>
@@ -632,19 +660,41 @@ index 905686c..677afd8 100644
          {% for day in page.days %}
          <th class="{{ 'weekend' if day.weekday() >= 5 else '' }}">{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
          {% endfor %}
-@@ -130,6 +134,7 @@
+@@ -130,6 +137,7 @@
        {% for row in page.rows %}
        <tr data-restaurant="{{ row.short_name }}">
          <th class="name">{{ row.name }} <span class="stars">{{ "★" * row.stars }}</span></th>
-+        <td class="address"><a href="{{ row.maps_url }}" target="_blank" rel="noopener">{{ row.address }}</a></td>
++        {{ address_cell(row) }}
          {% for cell in row.cells %}
          <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
            {%- if cell.count -%}
-@@ -142,6 +147,7 @@
+@@ -142,6 +150,7 @@
        {% for o in page.offline_rows %}
        <tr class="offline" data-restaurant="{{ o.short_name }}">
          <th class="name">{{ o.name }} <span class="stars">{{ "★" * o.stars }}</span></th>
-+        <td class="address"><a href="{{ o.maps_url }}" target="_blank" rel="noopener">{{ o.address }}</a></td>
++        {{ address_cell(o) }}
          <td colspan="{{ page.days | length }}">Not checked ({{ platform_names.get(o.platform, o.platform) }})
            {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in unchecked_booking_platforms %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
            {%- if o.phone %} &middot; &#9742; <a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% endif %}
+diff --git a/src/nyc_michelin/web.py b/src/nyc_michelin/web.py
+index 4dbc97a..62e4652 100644
+--- a/src/nyc_michelin/web.py
++++ b/src/nyc_michelin/web.py
+@@ -9,7 +9,7 @@ from pathlib import Path
+ from flask import Flask, render_template, request
+ 
+ from . import store
+-from .page import build_page
++from .page import build_page, maps_link
+ from .restaurants import PLATFORM_NAMES, UNCHECKED_BOOKING_PLATFORMS, Restaurant
+ from .windows import NEW_YORK, PARTY_SIZES
+ 
+@@ -38,7 +38,7 @@ def create_app(
+ ) -> Flask:
+     app = Flask(__name__)
+     app.jinja_env.globals.update(
+-        platform_names=PLATFORM_NAMES, unchecked_booking_platforms=UNCHECKED_BOOKING_PLATFORMS
++        platform_names=PLATFORM_NAMES, unchecked_booking_platforms=UNCHECKED_BOOKING_PLATFORMS, maps_link=maps_link
+     )
+ 
+     @app.get("/")

@@ -60,7 +60,7 @@ The ordering rules are written only in docstrings ("spacing requests 1-2 s apart
 The tests use these names:
 
 - **`nyc_michelin.resy_access`, a new module, the only code that talks to Resy:**
-  - `ResyAccess(reader, *, budget=REQUESTS_PER_CHECK, clock, sleep, gap)`.
+  - `ResyAccess(reader, *, budget=REQUESTS_PER_CHECK, clock, sleep)`. `clock` and `sleep` let tests fake the spacing; a `budget` above `REQUESTS_PER_CHECK` (or below 1) raises `ValueError`.
   - `start_check()` returns a per-Check session with `read_calendar`, `read_times` and `remaining`.
   - It also holds `REQUESTS_PER_CHECK` (100) and `BLOCK_AFTER_FAILED_READS`.
 - **`nyc_michelin.checker.WHOLE_RESTAURANT_REQUESTS`:** the requests one restaurant's near dates can take.

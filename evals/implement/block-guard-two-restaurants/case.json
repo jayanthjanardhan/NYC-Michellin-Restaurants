@@ -3,6 +3,7 @@
   "set": "implement",
   "provenance": "history",
   "kind": "checker-logic",
+  "difficulty": "hard",
   "baseCommit": "297b6d5ccce2",
   "smoke": false,
   "sources": [

@@ -3,6 +3,7 @@
   "set": "implement",
   "provenance": "history",
   "kind": "alert-logic",
+  "difficulty": "hard",
   "baseCommit": "7e8e5598467e",
   "smoke": false,
   "sources": [
