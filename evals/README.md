@@ -117,6 +117,8 @@ One folder per case, `evals/review/<id>/`:
 | `ticket.md` | The PR's ticket or spec, as the review would read it. |
 | `pr.patch` | The PR's diff, applied with `git apply` at the base commit. |
 
+[`review-inventory.md`](review-inventory.md) lists every Review case, with its defects and where it came from. A case's defect is planted or undone in the PR's code only; any test that would catch it is taken out of the patch too, so the defect isn't given away by a failing test.
+
 A Review case's `difficulty` is how hard its defects are to find, not how bad they are: severity says what a miss costs, difficulty says how likely one is. **easy** is a short diff whose defect shows on the line itself, or a small clean change; **medium** is a mid-sized diff, or a defect that takes reading the code around it; **hard** is a defect that only shows by reasoning about behaviour across modules (timing, outages, the request budget), one buried in a long diff, several defects to find in one change, or a long clean change in tricky logic, where the test is not raising a false alarm.
 
 ## Testing the harness

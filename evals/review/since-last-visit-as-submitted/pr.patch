@@ -1,0 +1,479 @@
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 3ee5d6f..7e2c78e 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -14,11 +14,15 @@ from .restaurants import Restaurant
+ from .store import from_db, to_db
+ from .windows import ALERT_WINDOW_DAYS, ny_today
+ 
++# The Alert list: Alerts from the last 15 days (SPEC §2).
++ALERT_LIST_DAYS = 15
++
+ 
+ @dataclass(frozen=True)
+ class Cell:
+     day: date
+     count: int  # Open Slots that day, both party sizes combined
++    has_unseen_alert: bool  # holds an Open Slot from an unseen Alert: blue outline
+ 
+ 
+ @dataclass(frozen=True)
+@@ -46,14 +50,19 @@ class AlertSlot:
+ class AlertCard:
+     created_at: datetime
+     slots: list[AlertSlot]  # by date, time, restaurant, party size
++    is_unseen: bool  # created after the browser's last visit
+ 
+ 
+ @dataclass(frozen=True)
+ class PageView:
+     days: list[date]  # the Board's columns
+     rows: list[BoardRow]  # one per checked Tracked Restaurant
+-    alert_cards: list[AlertCard]  # "Since your last visit"
++    alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
+     unseen_alert_count: int
++    alert_list: list[AlertCard]  # "Show all Alerts, 15 days": every Alert in the Alert list, newest first
++    # What "Mark all seen" stores as the browser's last visit: the moment this page was built,
++    # so an Alert written after the page was shown stays unseen.
++    mark_seen_at: datetime
+ 
+ 
+ def build_page(
+@@ -65,18 +74,29 @@ def build_page(
+     today = ny_today(now)
+     days = [today + timedelta(days=i) for i in range(ALERT_WINDOW_DAYS)]
+     counts = _open_slot_counts(db, days[0], days[-1])
++    alert_list = _alert_list(db, restaurants, now, last_visit)
++    unseen = [card for card in alert_list if card.is_unseen]
++    marked = {(slot.short_name, slot.day) for card in unseen for slot in card.slots if slot.is_open}
+     checked = sorted((r for r in restaurants if r.is_checked), key=lambda r: -r.stars)
+     rows = [
+         BoardRow(
+             short_name=r.short_name,
+             name=r.name,
+             stars=r.stars,
+-            cells=[Cell(day, counts.get((r.short_name, day), 0)) for day in days],
++            cells=[
++                Cell(day, counts.get((r.short_name, day), 0), (r.short_name, day) in marked) for day in days
++            ],
+         )
+         for r in checked
+     ]
+-    cards = _alert_cards(db, restaurants, last_visit)
+-    return PageView(days=days, rows=rows, alert_cards=cards, unseen_alert_count=len(cards))
++    return PageView(
++        days=days,
++        rows=rows,
++        alert_cards=unseen,
++        unseen_alert_count=len(unseen),
++        alert_list=alert_list,
++        mark_seen_at=now,
++    )
+ 
+ 
+ def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[tuple[str, date], int]:
+@@ -89,18 +109,26 @@ def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[t
+     return {(row["restaurant"], date.fromisoformat(row["date"])): row["n"] for row in result}
+ 
+ 
+-def _alert_cards(
+-    db: sqlite3.Connection, restaurants: list[Restaurant], last_visit: datetime | None
++def _alert_list(
++    db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime, last_visit: datetime | None
+ ) -> list[AlertCard]:
+-    since = to_db(last_visit) if last_visit else ""
++    """Every Alert of the last 15 days, newest first; unseen = created after `last_visit` (all if None)."""
+     by_name = {r.short_name: r for r in restaurants}
+     alerts = db.execute(
+-        "SELECT id, created_at FROM alerts WHERE created_at > ? ORDER BY created_at DESC", (since,)
++        "SELECT id, created_at FROM alerts WHERE created_at >= ? ORDER BY created_at DESC",
++        (to_db(now - timedelta(days=ALERT_LIST_DAYS)),),
+     ).fetchall()
+-    return [
+-        AlertCard(created_at=from_db(alert["created_at"]), slots=_alert_slots(db, alert["id"], by_name))
+-        for alert in alerts
+-    ]
++    cards = []
++    for alert in alerts:
++        created_at = from_db(alert["created_at"])
++        cards.append(
++            AlertCard(
++                created_at=created_at,
++                slots=_alert_slots(db, alert["id"], by_name),
++                is_unseen=last_visit is None or created_at > last_visit,
++            )
++        )
++    return cards
+ 
+ 
+ def _alert_slots(
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 7f03c0c..a9dfe82 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -11,10 +11,19 @@
+     .board th.name { text-align: left; white-space: nowrap; }
+     .board td.empty { color: #bbb; }
+     .board td.open { background: #e3f1e5; font-weight: 600; }
+-    .alerts { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
+-    .alert-card { border: 1px solid #9bc3e6; border-radius: 6px; padding: 0.5rem 0.75rem; }
+-    .alert-card h3 { margin: 0 0 0.3rem; font-size: 0.85rem; color: #555; }
+-    .alert-card ul { margin: 0; padding-left: 1rem; }
++    .board td.has-unseen-alert { outline: 2px solid #2563eb; outline-offset: -2px; }
++    .muted { color: #6b7280; }
++    .since { margin-bottom: 1.5rem; }
++    .since-bar { display: flex; gap: 0.75rem; align-items: center; }
++    .strip { display: flex; gap: 0.6rem; overflow-x: auto; padding: 0.6rem 0; }
++    .alert-card { min-width: 250px; border: 1px solid #e5e7eb; border-radius: 10px; padding: 0.6rem 0.75rem; background: #fff; }
++    .alert-card.unseen { border: 2px solid #2563eb; }
++    .alert-card h3 { margin: 0 0 0.3rem; font-size: 12px; font-weight: 400; color: #6b7280; }
++    .alert-card .new { color: #2563eb; }
++    .alert-card ul { margin: 0; padding: 0; list-style: none; }
++    .alert-card li { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 13px; margin-top: 0.25rem; }
++    .alert-card li.gone { color: #9ca3af; }
++    .alert-card .pill { font-size: 11px; font-weight: 600; text-transform: uppercase; color: #9ca3af; }
+   </style>
+ </head>
+ <body>
+@@ -22,23 +31,35 @@
+     <h1>NYC Michelin</h1>
+   </header>
+ 
+-  {% if page.alert_cards %}
+-  <section class="alerts" aria-label="Since your last visit">
+-    {% for card in page.alert_cards %}
+-    <article class="alert-card">
+-      <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}</h3>
+-      <ul>
+-        {% for slot in card.slots %}
+-        <li>
+-          {{ slot.name }}, {{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}
+-          {% if slot.is_open and slot.book_url %}<a href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}gone{% endif %}
+-        </li>
+-        {% endfor %}
+-      </ul>
+-    </article>
+-    {% endfor %}
++  {% macro alert_card(card) %}
++  <article class="alert-card{{ ' unseen' if card.is_unseen }}">
++    <h3>{{ card.created_at.astimezone(ny).strftime("%a %b %-d, %-I:%M %p") }}{% if card.is_unseen %} · <b class="new">NEW</b>{% endif %}</h3>
++    <ul>
++      {% for slot in card.slots %}
++      <li class="{{ 'open' if slot.is_open else 'gone' }}">
++        <span><b>{{ slot.name }}</b><br>{{ slot.day.strftime("%a %b %-d") }} {{ slot.seating_time.strftime("%-I:%M %p") }}, party of {{ slot.party_size }}</span>
++        {% if slot.is_open and slot.book_url %}<a class="book" href="{{ slot.book_url }}" target="_blank" rel="noopener">Book</a>{% elif not slot.is_open %}<span class="pill">gone</span>{% endif %}
++      </li>
++      {% endfor %}
++    </ul>
++  </article>
++  {% endmacro %}
++
++  <section class="since" aria-label="Since your last visit">
++    <div class="since-bar">
++      <b>Since your last visit</b>
++      {% if page.alert_cards %}<button type="button" id="mark-all-seen" data-mark-seen-at="{{ page.mark_seen_at.isoformat() }}">Mark all seen</button>{% endif %}
++    </div>
++    <div class="strip">
++      {% for card in page.alert_cards %}{{ alert_card(card) }}{% else %}<span class="muted">Nothing new since your last visit.</span>{% endfor %}
++    </div>
++    <details class="alert-list">
++      <summary>Show all Alerts, 15 days ({{ page.alert_list | length }})</summary>
++      <div class="strip">
++        {% for card in page.alert_list %}{{ alert_card(card) }}{% else %}<span class="muted">No Alerts in the last 15 days.</span>{% endfor %}
++      </div>
++    </details>
+   </section>
+-  {% endif %}
+ 
+   <table class="board">
+     <thead>
+@@ -54,11 +75,18 @@
+       <tr data-restaurant="{{ row.short_name }}">
+         <th class="name">{{ row.name }} {{ "★" * row.stars }}</th>
+         {% for cell in row.cells %}
+-        <td class="{{ 'open' if cell.count else 'empty' }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
++        <td class="{{ 'open' if cell.count else 'empty' }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
+         {% endfor %}
+       </tr>
+       {% endfor %}
+     </tbody>
+   </table>
++  <script>
++    // Mark all seen: the browser remembers this page's moment as its last visit (SPEC §7.4).
++    document.getElementById("mark-all-seen")?.addEventListener("click", (e) => {
++      document.cookie = "{{ last_visit_cookie }}=" + e.target.dataset.markSeenAt + "; max-age=31536000; path=/; samesite=lax";
++      location.reload();
++    });
++  </script>
+ </body>
+ </html>
+diff --git a/src/nyc_michelin/web.py b/src/nyc_michelin/web.py
+index e273606..9e6e680 100644
+--- a/src/nyc_michelin/web.py
++++ b/src/nyc_michelin/web.py
+@@ -6,7 +6,7 @@ from datetime import datetime
+ from pathlib import Path
+ from typing import Callable
+ 
+-from flask import Flask, render_template
++from flask import Flask, render_template, request
+ 
+ from . import store
+ from .page import build_page
+@@ -18,6 +18,19 @@ def ny_now() -> datetime:
+     return datetime.now(NEW_YORK)
+ 
+ 
++# The browser's last visit (set by "Mark all seen"), as an ISO 8601 moment with an offset.
++LAST_VISIT_COOKIE = "last_visit"
++
++
++def parse_last_visit(value: str | None) -> datetime | None:
++    """The browser's last visit, or None (everything unseen) if missing or unreadable."""
++    try:
++        moment = datetime.fromisoformat(value or "")
++    except ValueError:
++        return None
++    return moment if moment.tzinfo else None
++
++
+ def create_app(
+     db_path: str | Path,
+     restaurants: list[Restaurant],
+@@ -28,7 +41,8 @@ def create_app(
+     @app.get("/")
+     def board():
+         with store.connect(db_path) as db:
+-            page = build_page(db, restaurants, clock())
+-        return render_template("board.html", page=page, ny=NEW_YORK)
++            last_visit = parse_last_visit(request.cookies.get(LAST_VISIT_COOKIE))
++            page = build_page(db, restaurants, clock(), last_visit=last_visit)
++        return render_template("board.html", page=page, ny=NEW_YORK, last_visit_cookie=LAST_VISIT_COOKIE)
+ 
+     return app
+diff --git a/tests/test_since_last_visit.py b/tests/test_since_last_visit.py
+new file mode 100644
+index 0000000..e2eaa7c
+--- /dev/null
++++ b/tests/test_since_last_visit.py
+@@ -0,0 +1,159 @@
++"""Since your last visit: unseen Alert cards (#25 tests 29-31, 35; #32)."""
++
++from datetime import date
++
++from seam1 import ny, restaurant, row, slots
++
++
++def _alert_at(t, day, at, short_name="le-bernardin", party_size=2):
++    """Open one slot, run a Check: one Alert at the current time."""
++    t.resy.open(short_name, day, at, party_size=party_size)
++    t.check()
++
++
++def test_only_alerts_after_the_last_visit_are_cards_and_the_unseen_count_matches(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()  # Baseline
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")  # 10:05
++    t.advance(minutes=5)
++    last_visit = t.now  # 10:10
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 19), "19:00")  # 10:15
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 20), "19:00")  # 10:20
++
++    page = t.page(last_visit=last_visit)
++
++    assert page.unseen_alert_count == 2
++    assert [card.created_at for card in page.alert_cards] == [ny(2026, 12, 14, 10, 20), ny(2026, 12, 14, 10, 15)]
++    assert slots(page.alert_cards[0]) == [("le-bernardin", date(2026, 12, 20), "19:00", 2)]
++
++
++def test_an_alert_exactly_at_the_last_visit_counts_as_seen(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")
++
++    page = t.page(last_visit=ny(2026, 12, 14, 10, 5))
++
++    assert page.alert_cards == []
++    assert page.unseen_alert_count == 0
++
++
++def test_a_cards_slot_shows_book_while_open_and_gone_once_it_closes(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
++    t.resy.open("le-bernardin", date(2026, 12, 18), "19:30")
++    t.check()
++
++    [card] = t.page().alert_cards
++    assert [slot.is_open for slot in card.slots] == [True, True]
++    assert all(slot.book_url for slot in card.slots)
++
++    t.advance(minutes=5)
++    t.resy.close("le-bernardin", date(2026, 12, 18), "19:00")
++    t.check()
++
++    [card] = t.page().alert_cards
++    assert [(slot.seating_time.strftime("%H:%M"), slot.is_open) for slot in card.slots] == [
++        ("19:00", False),
++        ("19:30", True),
++    ]
++
++
++def test_show_all_alerts_lists_the_last_15_days_and_excludes_a_16_day_old_alert(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 1, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 5), "19:00")  # Dec 1 10:05: 16 days old on Dec 17
++    t.advance(days=1)
++    _alert_at(t, date(2026, 12, 6), "19:00")  # Dec 2 10:05: 15 days old on Dec 17
++    t.advance(days=10)
++    _alert_at(t, date(2026, 12, 16), "19:00")  # Dec 12 10:05
++
++    t.advance(days=5)  # Dec 17 10:05
++    page = t.page(last_visit=ny(2026, 12, 12, 12, 0))
++
++    assert [card.created_at for card in page.alert_list] == [
++        ny(2026, 12, 12, 10, 5),
++        ny(2026, 12, 2, 10, 5),
++    ]
++    assert page.alert_cards == []  # all seen, yet still in the 15-day list
++
++
++def test_the_alert_list_marks_which_alerts_are_unseen(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")
++    last_visit = t.now
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 19), "19:00")
++
++    page = t.page(last_visit=last_visit)
++
++    assert [card.is_unseen for card in page.alert_list] == [True, False]
++    assert [card.is_unseen for card in page.alert_cards] == [True]
++
++
++def _marked_days(page, short_name):
++    return [cell.day for cell in row(page, short_name).cells if cell.has_unseen_alert]
++
++
++def test_cells_with_a_slot_from_an_unseen_alert_are_marked(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3), restaurant("crown-shy")], now=ny(2026, 12, 14, 10, 0))
++    t.resy.open("crown-shy", date(2026, 12, 20), "19:00")  # Baseline slot: open, never alerted
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")  # seen Alert
++    last_visit = t.now
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", date(2026, 12, 19), "18:00", party_size=3)
++    t.resy.open("crown-shy", date(2026, 12, 20), "19:30")
++    t.check()  # unseen Alert holding both
++
++    page = t.page(last_visit=last_visit)
++
++    assert _marked_days(page, "le-bernardin") == [date(2026, 12, 19)]
++    assert _marked_days(page, "crown-shy") == [date(2026, 12, 20)]
++    assert page.unseen_alert_count == 1
++
++
++def test_a_cell_is_not_marked_once_its_unseen_slot_has_closed(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")
++    t.advance(minutes=5)
++    t.resy.close("le-bernardin", date(2026, 12, 18), "19:00")
++    t.check()
++
++    page = t.page()
++
++    assert page.unseen_alert_count == 1
++    assert _marked_days(page, "le-bernardin") == []
++
++
++def test_mark_all_seen_clears_the_cards_and_the_count_until_the_next_alert(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    _alert_at(t, date(2026, 12, 18), "19:00")
++    t.advance(minutes=2)
++    shown = t.page()
++    assert shown.unseen_alert_count == 1
++
++    t.advance(minutes=1)  # the user clicks Mark all seen a minute later
++    page = t.page(last_visit=shown.mark_seen_at)
++    assert page.alert_cards == []
++    assert page.unseen_alert_count == 0
++    assert _marked_days(page, "le-bernardin") == []
++
++    t.advance(minutes=2)
++    _alert_at(t, date(2026, 12, 19), "19:00")
++    page = t.page(last_visit=shown.mark_seen_at)
++    assert page.unseen_alert_count == 1
+diff --git a/tests/test_web.py b/tests/test_web.py
+index 33acc30..6d17de1 100644
+--- a/tests/test_web.py
++++ b/tests/test_web.py
+@@ -36,5 +36,55 @@ def test_web_app_shows_an_alert_card_with_a_book_link(tracker):
+ 
+     venue_id = t.restaurants[0].resy_venue_id
+     assert "<title>(1) NYC Michelin</title>" in html
+-    assert 'class="alert-card"' in html
++    assert 'class="alert-card unseen"' in html
+     assert f'href="https://resy.com/link?venue_id={venue_id}&amp;date=2026-12-18&amp;seats=2"' in html
++
++
++def _two_alerts_and_a_visit_between(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3, name="Le Bernardin")], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
++    t.check()
++    t.advance(minutes=5)
++    last_visit = t.now
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", date(2026, 12, 19), "19:00")
++    t.check()
++    return t, last_visit
++
++
++def test_the_browsers_last_visit_cookie_selects_the_unseen_cards(tracker):
++    t, last_visit = _two_alerts_and_a_visit_between(tracker)
++    client = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client()
++
++    client.set_cookie("last_visit", last_visit.isoformat())
++    html = client.get("/").get_data(as_text=True)
++
++    assert "<title>(1) NYC Michelin</title>" in html
++    assert html.count('class="alert-card unseen"') == 2  # once in the strip, once in the 15-day list
++    assert html.count('class="alert-card"') == 1  # the seen Alert, in the 15-day list only
++    assert 'class="open has-unseen-alert" data-day="2026-12-19"' in html
++    assert 'class="open" data-day="2026-12-18"' in html
++
++
++def test_mark_all_seen_carries_the_moment_the_page_was_built(tracker):
++    t, _ = _two_alerts_and_a_visit_between(tracker)
++    client = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client()
++
++    html = client.get("/").get_data(as_text=True)
++
++    assert "<title>(2) NYC Michelin</title>" in html
++    assert f'data-mark-seen-at="{t.now.isoformat()}"' in html
++    assert "Mark all seen" in html
++    assert "Show all Alerts, 15 days" in html
++
++
++def test_an_unreadable_last_visit_cookie_counts_as_no_visit(tracker):
++    t, _ = _two_alerts_and_a_visit_between(tracker)
++    client = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client()
++
++    client.set_cookie("last_visit", "yesterday-ish")
++    html = client.get("/").get_data(as_text=True)
++
++    assert "<title>(2) NYC Michelin</title>" in html

@@ -1,0 +1,22 @@
+{
+  "id": "address-spec-not-updated",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "medium",
+  "baseCommit": "7a1bac4dd134",
+  "smoke": false,
+  "sources": [
+    "PR #47 as merged, with 58a4a50 undone",
+    "58a4a50"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/restaurants.py",
+      "line": 44,
+      "category": "docs",
+      "severity": "low",
+      "description": "The restaurant list gains a required `address` field and the Board an Address column, but SPEC.md still describes the Board (§7.4 items 4 and 5) and the restaurant list's fields (§7.9 rule 7) without them."
+    }
+  ]
+}

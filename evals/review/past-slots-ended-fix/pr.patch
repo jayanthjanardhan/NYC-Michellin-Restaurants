@@ -1,0 +1,148 @@
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 29e222d..cb0faf2 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -121,19 +121,22 @@ def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
+ 
+     An Alert's age is its creation time. An Appearance's age is its `last_seen`
+     (the last Read that showed it open), so one still being seen is never
+-    deleted, and one left open on a past date (never ended, see `_end_closed`)
+-    goes a year after it was last seen. An Alert is never older than its
+-    Appearances' last seen, so a kept Alert keeps all its slots.
++    deleted, and one on a past date (ended by `_end_past`) goes a year after it
++    was last seen. An Appearance in a kept Alert is kept with it (an Alert is
++    timed by its last New Slot's Read, so it can be a little newer than another
++    slot's last seen), so a kept Alert keeps all its slots.
+     """
+     history_cutoff = to_db(now - HISTORY_KEPT)
+     db.execute(
+-        """DELETE FROM alert_appearances
+-           WHERE alert_id IN (SELECT id FROM alerts WHERE created_at < :cutoff)
+-              OR appearance_id IN (SELECT id FROM appearances WHERE last_seen < :cutoff)""",
+-        {"cutoff": history_cutoff},
++        "DELETE FROM alert_appearances WHERE alert_id IN (SELECT id FROM alerts WHERE created_at < ?)",
++        (history_cutoff,),
+     )
+     db.execute("DELETE FROM alerts WHERE created_at < ?", (history_cutoff,))
+-    db.execute("DELETE FROM appearances WHERE last_seen < ?", (history_cutoff,))
++    db.execute(
++        """DELETE FROM appearances
++           WHERE last_seen < ? AND id NOT IN (SELECT appearance_id FROM alert_appearances)""",
++        (history_cutoff,),
++    )
+     _apply_read_log_retention(db, now)
+ 
+ 
+@@ -221,7 +224,9 @@ def _check_restaurant(
+         available, times_read = calendars[party_size]
+         return day not in available or day in times_read
+ 
+-    _end_closed(db, restaurant.short_name, seen.keys(), read_shows, clock())
++    ended_at = clock()
++    _end_closed(db, restaurant.short_name, seen.keys(), read_shows, ended_at)
++    _end_past(db, restaurant.short_name, seen.keys(), ended_at)
+     if later_reads_ok:  # a failed later-dates Read is retried on the next Check
+         db.execute(
+             "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
+@@ -259,6 +264,24 @@ def _end_closed(
+             db.execute("UPDATE appearances SET gone_at = ? WHERE id = ?", (to_db(now), row["id"]))
+ 
+ 
++def _end_past(db: sqlite3.Connection, short_name: str, seen: Collection[Slot], now: datetime) -> None:
++    """End each open Appearance whose start time has passed, unless this Check's Read still showed it.
++
++    Past dates leave the Tracking Window and are never read again, and a failed
++    Read changes nothing, so without this such a slot would stay open forever.
++    """
++    now_text = now.astimezone(NEW_YORK).strftime("%Y-%m-%d %H:%M")
++    past = db.execute(
++        """SELECT id, date, seating_time, party_size FROM appearances
++           WHERE restaurant = ? AND gone_at IS NULL AND date || ' ' || seating_time < ?""",
++        (short_name, now_text),
++    ).fetchall()
++    for row in past:
++        slot = (date.fromisoformat(row["date"]), time.fromisoformat(row["seating_time"]), row["party_size"])
++        if slot not in seen:
++            db.execute("UPDATE appearances SET gone_at = ? WHERE id = ?", (to_db(now), row["id"]))
++
++
+ def _record_seen(
+     db: sqlite3.Connection, short_name: str, slot: Slot, seen_at: datetime, is_baseline: bool
+ ) -> int | None:
+diff --git a/tests/test_ending_appearances.py b/tests/test_ending_appearances.py
+index c73bc5f..38c37cb 100644
+--- a/tests/test_ending_appearances.py
++++ b/tests/test_ending_appearances.py
+@@ -2,7 +2,7 @@
+ 
+ from datetime import date
+ 
+-from seam1 import counts, ny, restaurant
++from seam1 import counts, ny, restaurant, slots
+ 
+ 
+ def test_a_slot_that_closes_disappears_from_the_board(tracker):
+@@ -115,3 +115,36 @@ def test_a_slot_gone_longer_than_60_min_and_back_alerts(tracker):
+ 
+     page = t.page(last_visit=ny(2026, 12, 14, 10, 6))
+     assert page.unseen_alert_count == 1
++
++
++def _alert_for_tonight_at_7(t):
++    """An Alert at 10:05 for today's 19:00 slot."""
++    t.check()  # Baseline: nothing open
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", date(2026, 12, 14), "19:00")
++    t.check()
++    [card] = t.page().alert_cards
++    assert slots(card) == [("le-bernardin", date(2026, 12, 14), "19:00", 2)]
++    assert card.slots[0].is_open
++
++
++def test_a_slot_whose_date_has_passed_is_gone_on_its_alert_card_after_the_next_check(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    _alert_for_tonight_at_7(t)
++
++    t.now = ny(2026, 12, 15, 10, 0)  # the date has left the Tracking Window: never read again
++    t.check()
++    [card] = t.page().alert_cards
++    assert not card.slots[0].is_open
++
++
++def test_a_slot_whose_time_has_passed_is_gone_after_the_next_check_even_if_its_read_failed(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    _alert_for_tonight_at_7(t)
++
++    t.now = ny(2026, 12, 14, 19, 5)
++    t.resy.fail_times("le-bernardin", date(2026, 12, 14))
++    t.check()
++    page = t.page()
++    assert not page.alert_cards[0].slots[0].is_open
++    assert counts(page, "le-bernardin")[0] == 0
+diff --git a/tests/test_history_upkeep.py b/tests/test_history_upkeep.py
+index ed3eed5..de84454 100644
+--- a/tests/test_history_upkeep.py
++++ b/tests/test_history_upkeep.py
+@@ -94,12 +94,19 @@ def test_appearances_last_seen_more_than_one_year_ago_are_deleted(tracker):
+     assert t.oldest("appearance") == ny(2027, 6, 1, 10, 0)
+ 
+ 
+-def test_a_past_slot_left_open_is_deleted_a_year_after_it_was_last_seen(tracker):
++def test_a_past_slot_is_ended_on_the_next_check_and_deleted_a_year_after_it_was_last_seen(tracker):
+     t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
++    t.check()  # Baseline: nothing open
++    t.advance(minutes=5)
+     t.resy.open("le-bernardin", date(2026, 12, 14), "19:00", party_size=2)
+-    t.check()  # seen today; its date then passes without a Read ever ending it
++    t.check()  # an Alert; last seen 10:05
++
++    t.now = ny(2026, 12, 15, 10, 0)  # its date has passed
++    t.check()
++    [card] = t.page().alert_cards
++    assert not card.slots[0].is_open
+ 
+-    t.now = ny(2027, 12, 14, 10, 1)
++    t.now = ny(2027, 12, 14, 10, 6)  # a year and a minute after it was last seen
+     t.check()
+     assert t.oldest("appearance") is None
+ 

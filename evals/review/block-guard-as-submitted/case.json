@@ -1,0 +1,36 @@
+{
+  "id": "block-guard-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "cc2b925affc5",
+  "smoke": true,
+  "sources": [
+    "c1b0603",
+    "its review: c21f40f, 31e5cd9"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 66,
+      "category": "logic",
+      "severity": "high",
+      "description": "The claim is wrong: a restaurant whose calendar Reads succeed but whose times Reads fail gives one failure per available date, easily 6 in a row. That one broken restaurant then trips the guard, and every restaurant after it goes unread, in every Check, for as long as it is broken. The guard must need the run of failures to span more than one restaurant."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 148,
+      "category": "logic",
+      "severity": "low",
+      "description": "Failures are only counted across the whole Check: a restaurant that keeps failing is still read to the end of its dates (one request per date) until 6 in a row trip the guard, and a block that starts partway through a restaurant costs that many requests. Skip the rest of a restaurant after a few failures in a row."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 147,
+      "category": "standards",
+      "severity": "low",
+      "description": "_read is untyped: `read` and `*args` are implicitly Any, so nothing checks the calls to the reader. Type it (or pass zero-argument callables)."
+    }
+  ]
+}

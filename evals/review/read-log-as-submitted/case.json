@@ -1,0 +1,22 @@
+{
+  "id": "read-log-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "medium",
+  "baseCommit": "ebd3f16ae2f7",
+  "smoke": false,
+  "sources": [
+    "#31 as first written (2e5b363)",
+    "review of #38: e6e37ce"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 52,
+      "category": "spec",
+      "severity": "low",
+      "description": "The status line names a fixed list of platforms rather than the booking platforms of the Offline Restaurants actually on the list: it names Tock, OpenTable and SevenRooms even when no restaurant uses them, and can't name one that isn't among the three. The platform display names also now live here and in the template; keep them in one place."
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "id": "block-guard-one-restaurant",
+  "set": "review",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "cc2b925affc5",
+  "smoke": false,
+  "sources": [
+    "the block guard as finished (c1b0603, c21f40f, 31e5cd9), with the per-restaurant skip set to 6"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 69,
+      "category": "logic",
+      "severity": "high",
+      "description": "The per-restaurant skip is set to 6, the same as BLOCK_AFTER_FAILED_READS, so one restaurant's own failures can make the 6 in a row that stop the whole Check: a single broken restaurant (its times Reads failing) again stops every restaurant after it. The comment below relies on the skip being lower; ADR 0006 says 3."
+    }
+  ]
+}

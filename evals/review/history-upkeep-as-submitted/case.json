@@ -1,0 +1,22 @@
+{
+  "id": "history-upkeep-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "ebd3f16ae2f7",
+  "smoke": false,
+  "sources": [
+    "#35 as first written (71c32f3)",
+    "review of #38: 318c6bf"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 89,
+      "category": "logic",
+      "severity": "medium",
+      "description": "The docstring notes that an Appearance on a past date is left open and never ended: past dates leave the Tracking Window and are never read again. Such a slot shows as still open (with a Book link) on its Alert card for a year. The Check should end open Appearances whose start time has passed."
+    }
+  ]
+}

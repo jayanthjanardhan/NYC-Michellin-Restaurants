@@ -1,0 +1,13 @@
+{
+  "id": "block-guard-final",
+  "set": "review",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "cc2b925affc5",
+  "smoke": false,
+  "sources": [
+    "the block guard as finished: c1b0603, c21f40f, 31e5cd9"
+  ],
+  "defects": []
+}

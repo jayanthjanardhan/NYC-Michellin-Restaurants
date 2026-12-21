@@ -1,0 +1,518 @@
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 3ee5d6f..725ba45 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -11,14 +11,41 @@ from dataclasses import dataclass
+ from datetime import date, datetime, time, timedelta
+ 
+ from .restaurants import Restaurant
++from .resy import booking_link
+ from .store import from_db, to_db
+-from .windows import ALERT_WINDOW_DAYS, ny_today
++from .windows import ALERT_WINDOW_DAYS, TRACKING_WINDOW_DAYS, is_preferred_seating, ny_today
++
++# The Board shows 14 days per page (the Alert Window first) through the 90-day
++# Tracking Window; the last page is short (days 84-89).
++BOARD_PAGE_DAYS = ALERT_WINDOW_DAYS
++LAST_PAGE = (TRACKING_WINDOW_DAYS - 1) // BOARD_PAGE_DAYS
++MAX_SHADE = 3  # cells with this many Open Slots or more get the darkest shade
++
++
++@dataclass(frozen=True)
++class CellTime:
++    """One Open Slot in a cell's detail: a booking-link chip."""
++
++    seating_time: time  # New York wall-clock
++    party_size: int
++    book_url: str  # Resy on that restaurant, date and party size; the user taps the time
++    is_preferred: bool  # Preferred Seating: highlighted
+ 
+ 
+ @dataclass(frozen=True)
+ class Cell:
+     day: date
+-    count: int  # Open Slots that day, both party sizes combined
++    times: list[CellTime]  # the cell's detail, by time then party size
++
++    @property
++    def count(self) -> int:
++        """Open Slots that day for the party-size filter (both sizes combined by default)."""
++        return len(self.times)
++
++    @property
++    def shade(self) -> int:
++        """Shading level by count: 0 (empty), 1, 2, or 3 for three or more slots."""
++        return min(self.count, MAX_SHADE)
+ 
+ 
+ @dataclass(frozen=True)
+@@ -29,6 +56,18 @@ class BoardRow:
+     cells: list[Cell]
+ 
+ 
++@dataclass(frozen=True)
++class OfflineRow:
++    """An Offline Restaurant: a grey row at the bottom of the Board, no counts."""
++
++    short_name: str
++    name: str
++    stars: int
++    platform: str  # tock, opentable, sevenrooms, phone or unknown
++    booking_url: str | None
++    phone: str | None
++
++
+ @dataclass(frozen=True)
+ class AlertSlot:
+     """One New Slot in an Alert card."""
+@@ -50,8 +89,13 @@ class AlertCard:
+ 
+ @dataclass(frozen=True)
+ class PageView:
+-    days: list[date]  # the Board's columns
++    days: list[date]  # the Board's columns: this page's days
++    page_offset: int  # 0 = today plus 13 days; each page is 14 days later
++    has_previous_page: bool
++    has_next_page: bool
++    party_size: int | None  # the filter: 2, 3, or None for both
+     rows: list[BoardRow]  # one per checked Tracked Restaurant
++    offline_rows: list[OfflineRow]  # most stars first, below the checked rows
+     alert_cards: list[AlertCard]  # "Since your last visit"
+     unseen_alert_count: int
+ 
+@@ -61,32 +105,75 @@ def build_page(
+     restaurants: list[Restaurant],
+     now: datetime,
+     last_visit: datetime | None = None,
++    page_offset: int = 0,
++    party_size: int | None = None,
+ ) -> PageView:
++    page_offset = min(max(page_offset, 0), LAST_PAGE)
+     today = ny_today(now)
+-    days = [today + timedelta(days=i) for i in range(ALERT_WINDOW_DAYS)]
+-    counts = _open_slot_counts(db, days[0], days[-1])
+-    checked = sorted((r for r in restaurants if r.is_checked), key=lambda r: -r.stars)
++    first = page_offset * BOARD_PAGE_DAYS
++    last = min(first + BOARD_PAGE_DAYS, TRACKING_WINDOW_DAYS)
++    days = [today + timedelta(days=i) for i in range(first, last)]
++    open_slots = _open_slots(db, days[0], days[-1], party_size)
++    by_stars = sorted(restaurants, key=lambda r: -r.stars)
++    checked = [r for r in by_stars if r.is_checked]
++    offline_rows = [
++        OfflineRow(r.short_name, r.name, r.stars, r.platform, r.booking_url, r.phone)
++        for r in by_stars
++        if not r.is_checked
++    ]
+     rows = [
+         BoardRow(
+             short_name=r.short_name,
+             name=r.name,
+             stars=r.stars,
+-            cells=[Cell(day, counts.get((r.short_name, day), 0)) for day in days],
++            cells=[_cell(r, day, open_slots.get((r.short_name, day), [])) for day in days],
+         )
+         for r in checked
+     ]
+     cards = _alert_cards(db, restaurants, last_visit)
+-    return PageView(days=days, rows=rows, alert_cards=cards, unseen_alert_count=len(cards))
++    return PageView(
++        days=days,
++        page_offset=page_offset,
++        has_previous_page=page_offset > 0,
++        has_next_page=page_offset < LAST_PAGE,
++        party_size=party_size,
++        rows=rows,
++        offline_rows=offline_rows,
++        alert_cards=cards,
++        unseen_alert_count=len(cards),
++    )
+ 
+ 
+-def _open_slot_counts(db: sqlite3.Connection, first: date, last: date) -> dict[tuple[str, date], int]:
++def _open_slots(
++    db: sqlite3.Connection, first: date, last: date, party_size: int | None
++) -> dict[tuple[str, date], list[tuple[time, int]]]:
++    """Open Slots (seating time, party size) by restaurant and date, sorted."""
+     result = db.execute(
+-        """SELECT restaurant, date, COUNT(*) AS n FROM appearances
+-           WHERE gone_at IS NULL AND date BETWEEN ? AND ?
+-           GROUP BY restaurant, date""",
+-        (first.isoformat(), last.isoformat()),
++        """SELECT restaurant, date, seating_time, party_size FROM appearances
++           WHERE gone_at IS NULL AND date BETWEEN ? AND ? AND (? IS NULL OR party_size = ?)
++           ORDER BY seating_time, party_size""",
++        (first.isoformat(), last.isoformat(), party_size, party_size),
++    )
++    slots: dict[tuple[str, date], list[tuple[time, int]]] = {}
++    for row in result:
++        key = (row["restaurant"], date.fromisoformat(row["date"]))
++        slots.setdefault(key, []).append((time.fromisoformat(row["seating_time"]), row["party_size"]))
++    return slots
++
++
++def _cell(restaurant: Restaurant, day: date, slots: list[tuple[time, int]]) -> Cell:
++    return Cell(
++        day=day,
++        times=[
++            CellTime(
++                seating_time=at,
++                party_size=size,
++                book_url=booking_link(restaurant.resy_venue_id, day, size),
++                is_preferred=is_preferred_seating(day, at),
++            )
++            for at, size in slots
++        ],
+     )
+-    return {(row["restaurant"], date.fromisoformat(row["date"])): row["n"] for row in result}
+ 
+ 
+ def _alert_cards(
+@@ -125,18 +212,8 @@ def _alert_slots(
+                 seating_time=time.fromisoformat(row["seating_time"]),
+                 party_size=row["party_size"],
+                 is_open=row["gone_at"] is None,
+-                book_url=_book_url(restaurant, day, row["party_size"]) if restaurant else None,
++                book_url=booking_link(restaurant.resy_venue_id, day, row["party_size"]) if restaurant else None,
+             )
+         )
+     return slots
+ 
+-
+-def _book_url(restaurant: Restaurant, day: date, party_size: int) -> str:
+-    """Resy booking link for the date and party size; the user taps the time (SPEC §6).
+-
+-    Stand-in until #27's Resy reader owns the booking link builder.
+-    """
+-    return (
+-        f"https://resy.com/link?venue_id={restaurant.resy_venue_id}"
+-        f"&date={day.isoformat()}&seats={party_size}"
+-    )
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 7f03c0c..ec14520 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -6,11 +6,30 @@
+   <title>{% if page.unseen_alert_count %}({{ page.unseen_alert_count }}) {% endif %}NYC Michelin</title>
+   <style>
+     body { font: 14px/1.4 system-ui, sans-serif; margin: 1.5rem; color: #1a1a1a; }
+-    table.board { border-collapse: collapse; }
+-    .board th, .board td { border: 1px solid #ddd; padding: 0.3rem 0.5rem; text-align: center; }
+-    .board th.name { text-align: left; white-space: nowrap; }
+-    .board td.empty { color: #bbb; }
+-    .board td.open { background: #e3f1e5; font-weight: 600; }
++    a { color: inherit; }
++    .muted { color: #6b7280; }
++    .stars { color: #b91c1c; letter-spacing: -1px; font-size: 12px; }
++    .btn { border: 1px solid #e5e7eb; background: #fff; border-radius: 6px; padding: 4px 10px; text-decoration: none; }
++    .btn:hover { border-color: #1a1a1a; }
++    .btn.disabled { color: #ccc; pointer-events: none; }
++    .board-nav { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
++    .board-nav .party a { margin-left: 4px; }
++    .board-nav .party a.on { font-weight: 700; text-decoration: none; }
++    table.board { border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; }
++    .board th, .board td { border-bottom: 1px solid #e5e7eb; padding: 4px; text-align: center; font-size: 12px; min-width: 48px; }
++    .board thead th { color: #6b7280; font-weight: 600; }
++    .board thead th.weekend { color: #1a1a1a; }
++    .board .name { text-align: left; white-space: nowrap; min-width: 210px; padding-left: 12px; }
++    .board .cell { display: block; border-radius: 6px; padding: 6px 0; font-weight: 600; text-decoration: none; }
++    .board .c1 { background: #dcfce7; } .board .c2 { background: #86efac; } .board .c3 { background: #22c55e; color: #fff; }
++    .board .cell.selected { box-shadow: 0 0 0 2px #1a1a1a; }
++    .board tr.offline td, .board tr.offline th { color: #6b7280; background: #fafafa; }
++    .board tr.offline td { text-align: left; }
++    .board .book { font-weight: 600; color: #2563eb; text-decoration: none; }
++    .cell-detail { margin: 0 0 12px; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; padding: 10px 14px; }
++    .chip { display: inline-block; padding: 2px 8px; margin: 2px 4px 2px 0; border-radius: 999px; background: #f3f4f6; text-decoration: none; font-variant-numeric: tabular-nums; font-size: 13px; border: 1px solid transparent; }
++    .chip:hover { border-color: #1a1a1a; }
++    .chip.pref { background: #fef3c7; }
+     .alerts { display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 1.5rem; }
+     .alert-card { border: 1px solid #9bc3e6; border-radius: 6px; padding: 0.5rem 0.75rem; }
+     .alert-card h3 { margin: 0 0 0.3rem; font-size: 0.85rem; color: #555; }
+@@ -40,24 +59,69 @@
+   </section>
+   {% endif %}
+ 
++{% set party = page.party_size %}
++  {% set platform_names = {"tock": "Tock", "opentable": "OpenTable", "sevenrooms": "SevenRooms", "phone": "phone only", "unknown": "platform unknown"} %}
++  {% macro board_url(offset, cell=None) -%}
++    {{ url_for("board", page=offset, party=party, cell=cell) }}
++  {%- endmacro %}
++  <nav class="board-nav" aria-label="Board">
++    <a class="btn{{ '' if page.has_previous_page else ' disabled' }}" href="{{ board_url(page.page_offset - 1) }}" aria-label="Previous 14 days">&larr;</a>
++    <b>{{ page.days[0].strftime("%a %b %-d") }} &ndash; {{ page.days[-1].strftime("%a %b %-d") }}</b>
++    {% if page.page_offset == 0 %}<span class="muted">(Alert Window)</span>{% endif %}
++    <a class="btn{{ '' if page.has_next_page else ' disabled' }}" href="{{ board_url(page.page_offset + 1) }}" aria-label="Next 14 days">&rarr;</a>
++    <span class="party muted">Party:
++      {% for value, label in [(None, "2 or 3"), (2, "2"), (3, "3")] %}
++      <a class="{{ 'on' if party == value else '' }}" href="{{ url_for('board', page=page.page_offset, party=value) }}">{{ label }}</a>
++      {% endfor %}
++    </span>
++    <span class="muted">Number = Open Slots &middot; click a cell for times</span>
++  </nav>
++
++  {% if selected %}
++  {% set sel_row, sel_cell = selected %}
++  <section class="cell-detail" aria-label="Times">
++    <b>{{ sel_row.name }}</b> <span class="stars">{{ "★" * sel_row.stars }}</span> &middot; {{ sel_cell.day.strftime("%a %b %-d") }}
++    &nbsp;
++    {% for t in sel_cell.times %}
++    <a class="chip{{ ' pref' if t.is_preferred else '' }}" href="{{ t.book_url }}" target="_blank" rel="noopener"{% if t.is_preferred %} title="Preferred Seating"{% endif %}>{{ t.seating_time.strftime("%-I:%M %p") }} &middot; {{ t.party_size }} ppl</a>
++    {% else %}
++    <span class="muted">No open times.</span>
++    {% endfor %}
++    <a class="btn" href="{{ board_url(page.page_offset) }}" aria-label="Close">&times;</a>
++  </section>
++  {% endif %}
++
+   <table class="board">
+     <thead>
+       <tr>
+         <th class="name">Restaurant</th>
+         {% for day in page.days %}
+-        <th>{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
++        <th class="{{ 'weekend' if day.weekday() >= 5 else '' }}">{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
+         {% endfor %}
+       </tr>
+     </thead>
+     <tbody>
+       {% for row in page.rows %}
+       <tr data-restaurant="{{ row.short_name }}">
+-        <th class="name">{{ row.name }} {{ "★" * row.stars }}</th>
++        <th class="name">{{ row.name }} <span class="stars">{{ "★" * row.stars }}</span></th>
+         {% for cell in row.cells %}
+-        <td class="{{ 'open' if cell.count else 'empty' }}" data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">{{ cell.count }}</td>
++        <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
++          {%- if cell.count -%}
++          <a class="cell c{{ cell.shade }}{{ ' selected' if selected and selected[0] is sameas row and selected[1] is sameas cell else '' }}" href="{{ board_url(page.page_offset, row.short_name ~ '/' ~ cell.day.isoformat()) }}">{{ cell.count }}</a>
++          {%- endif -%}
++        </td>
+         {% endfor %}
+       </tr>
+       {% endfor %}
++      {% for o in page.offline_rows %}
++      <tr class="offline" data-restaurant="{{ o.short_name }}">
++        <th class="name">{{ o.name }} <span class="stars">{{ "★" * o.stars }}</span></th>
++        <td colspan="{{ page.days | length }}">Not checked ({{ platform_names.get(o.platform, o.platform) }})
++          {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in ("tock", "opentable", "sevenrooms") %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
++          {%- if o.phone %} &middot; &#9742; <a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% endif %}
++        </td>
++      </tr>
++      {% endfor %}
+     </tbody>
+   </table>
+ </body>
+diff --git a/src/nyc_michelin/web.py b/src/nyc_michelin/web.py
+index e273606..d0af4b1 100644
+--- a/src/nyc_michelin/web.py
++++ b/src/nyc_michelin/web.py
+@@ -2,16 +2,16 @@
+ 
+ from __future__ import annotations
+ 
+-from datetime import datetime
++from datetime import date, datetime
+ from pathlib import Path
+ from typing import Callable
+ 
+-from flask import Flask, render_template
++from flask import Flask, render_template, request
+ 
+ from . import store
+ from .page import build_page
+ from .restaurants import Restaurant
+-from .windows import NEW_YORK
++from .windows import NEW_YORK, PARTY_SIZES
+ 
+ 
+ def ny_now() -> datetime:
+@@ -27,8 +27,27 @@ def create_app(
+ 
+     @app.get("/")
+     def board():
++        page_offset = request.args.get("page", 0, type=int)
++        party_size = request.args.get("party", type=int)
++        if party_size not in PARTY_SIZES:
++            party_size = None
+         with store.connect(db_path) as db:
+-            page = build_page(db, restaurants, clock())
+-        return render_template("board.html", page=page, ny=NEW_YORK)
++            page = build_page(db, restaurants, clock(), page_offset=page_offset, party_size=party_size)
++        return render_template("board.html", page=page, ny=NEW_YORK, selected=_selected_cell(page))
+ 
+     return app
++
++
++def _selected_cell(page):
++    """The (row, cell) named by `?cell=<short name>/<YYYY-MM-DD>`, if it is on this page."""
++    short_name, _, day = request.args.get("cell", "").partition("/")
++    try:
++        day = date.fromisoformat(day)
++    except ValueError:
++        return None
++    for row in page.rows:
++        if row.short_name == short_name:
++            for cell in row.cells:
++                if cell.day == day:
++                    return row, cell
++    return None
+diff --git a/tests/test_board_navigation.py b/tests/test_board_navigation.py
+new file mode 100644
+index 0000000..f594874
+--- /dev/null
++++ b/tests/test_board_navigation.py
+@@ -0,0 +1,118 @@
++"""Board navigation, cell times and Offline Restaurants (#33; #25 tests 33, 34, 36, 38)."""
++
++from datetime import date, timedelta
++
++from seam1 import counts, ny, restaurant, row
++
++
++def test_paging_moves_14_days_at_a_time_and_stops_at_day_90(tracker):
++    t = tracker([restaurant("daniel", stars=2)], now=ny(2026, 12, 14, 10, 0))
++    t.resy.open("daniel", date(2026, 12, 28), "19:00")  # today + 14
++    t.resy.open("daniel", date(2027, 3, 13), "19:00")  # today + 89, the last day of the Tracking Window
++    t.check()
++
++    second = t.page(page_offset=1)
++    assert second.days[0] == date(2026, 12, 28)
++    assert second.days[-1] == date(2027, 1, 10)
++    assert counts(second, "daniel")[0] == 1
++    assert second.has_previous_page and second.has_next_page
++
++    last = t.page(page_offset=6)
++    assert last.days[0] == date(2027, 3, 8)  # today + 84
++    assert last.days[-1] == date(2027, 3, 13)  # today + 89: no column past day 90
++    assert counts(last, "daniel") == [0] * 5 + [1]
++    assert last.has_previous_page and not last.has_next_page
++
++    first = t.page()
++    assert first.page_offset == 0 and not first.has_previous_page and first.has_next_page
++
++
++def test_paging_past_either_end_stays_on_the_first_or_last_page(tracker):
++    t = tracker([restaurant("daniel", stars=2)], now=ny(2026, 12, 14, 10, 0))
++    t.check()
++
++    assert t.page(page_offset=-1).days[0] == date(2026, 12, 14)
++    beyond = t.page(page_offset=7)
++    assert beyond.page_offset == 6
++    assert beyond.days[0] == date(2027, 3, 8)
++
++
++def test_party_size_filter_changes_cell_counts(tracker):
++    t = tracker([restaurant("saga", stars=2)], now=ny(2026, 12, 14, 10, 0))
++    day = date(2026, 12, 18)
++    t.resy.open("saga", day, "17:00", party_size=2)
++    t.resy.open("saga", day, "19:00", party_size=2)
++    t.resy.open("saga", day, "19:00", party_size=3)
++    t.resy.open("saga", day + timedelta(days=1), "20:30", party_size=3)
++    t.check()
++
++    assert counts(t.page(), "saga")[4:6] == [3, 1]
++    assert counts(t.page(party_size=None), "saga")[4:6] == [3, 1]
++    assert counts(t.page(party_size=2), "saga")[4:6] == [2, 0]
++    assert counts(t.page(party_size=3), "saga")[4:6] == [1, 1]
++    assert t.page(party_size=3).party_size == 3
++
++
++def times(page, short_name, day):
++    """A cell's detail as ('HH:MM', party size, booking link, Preferred Seating?)."""
++    (cell,) = [c for c in row(page, short_name).cells if c.day == day]
++    return [(c.seating_time.strftime("%H:%M"), c.party_size, c.book_url, c.is_preferred) for c in cell.times]
++
++
++def test_cell_detail_lists_times_with_resy_booking_links_and_preferred_seating_marked(tracker):
++    t = tracker([restaurant("saga", stars=2)], now=ny(2026, 12, 14, 10, 0))
++    venue = t.restaurants[0].resy_venue_id
++    friday, saturday = date(2026, 12, 18), date(2026, 12, 19)
++    t.resy.open("saga", friday, "21:30", party_size=2)
++    t.resy.open("saga", friday, "12:30", party_size=2)  # weekday lunch: not Preferred Seating
++    t.resy.open("saga", friday, "19:00", party_size=3)
++    t.resy.open("saga", friday, "19:00", party_size=2)
++    t.resy.open("saga", saturday, "12:30", party_size=2)  # weekend lunch: Preferred Seating
++    t.check()
++
++    def link(day, seats):
++        return f"https://resy.com/link?venue_id={venue}&date={day.isoformat()}&seats={seats}"
++
++    assert times(t.page(), "saga", friday) == [
++        ("12:30", 2, link(friday, 2), False),
++        ("19:00", 2, link(friday, 2), True),
++        ("19:00", 3, link(friday, 3), True),
++        ("21:30", 2, link(friday, 2), False),
++    ]
++    assert times(t.page(), "saga", saturday) == [("12:30", 2, link(saturday, 2), True)]
++    assert times(t.page(party_size=3), "saga", friday) == [("19:00", 3, link(friday, 3), True)]
++    assert times(t.page(), "saga", date(2026, 12, 20)) == []
++
++
++def test_offline_restaurants_show_as_rows_with_a_link_or_phone_and_no_counts(tracker):
++    t = tracker(
++        [
++            restaurant("le-bernardin", stars=3),
++            restaurant("noz-17", stars=1, platform="sevenrooms", booking_url="https://www.sevenrooms.com/noz17"),
++            restaurant("per-se", stars=3, platform="tock", booking_url="https://www.exploretock.com/perse"),
++            restaurant("oxomoco", stars=1, platform="phone", phone="718-349-6500"),
++        ],
++        now=ny(2026, 12, 14, 10, 0),
++    )
++    t.check()
++    page = t.page()
++
++    assert [r.short_name for r in page.rows] == ["le-bernardin"]
++    assert [
++        (o.short_name, o.name, o.stars, o.platform, o.booking_url, o.phone) for o in page.offline_rows
++    ] == [
++        ("per-se", "Per Se", 3, "tock", "https://www.exploretock.com/perse", None),
++        ("noz-17", "Noz 17", 1, "sevenrooms", "https://www.sevenrooms.com/noz17", None),
++        ("oxomoco", "Oxomoco", 1, "phone", None, "718-349-6500"),
++    ]
++    assert not any(hasattr(o, "cells") or hasattr(o, "count") for o in page.offline_rows)
++
++
++def test_cells_are_shaded_by_count_darkest_from_three_slots(tracker):
++    t = tracker([restaurant("saga", stars=2)], now=ny(2026, 12, 14, 10, 0))
++    for offset, n in [(1, 1), (2, 2), (3, 3), (4, 5)]:
++        for i in range(n):
++            t.resy.open("saga", date(2026, 12, 14) + timedelta(days=offset), f"{17 + i}:00")
++    t.check()
++
++    assert [c.shade for c in row(t.page(), "saga").cells[:6]] == [0, 1, 2, 3, 3, 0]
+diff --git a/tests/test_web.py b/tests/test_web.py
+index 33acc30..0526b88 100644
+--- a/tests/test_web.py
++++ b/tests/test_web.py
+@@ -38,3 +38,33 @@ def test_web_app_shows_an_alert_card_with_a_book_link(tracker):
+     assert "<title>(1) NYC Michelin</title>" in html
+     assert 'class="alert-card"' in html
+     assert f'href="https://resy.com/link?venue_id={venue_id}&amp;date=2026-12-18&amp;seats=2"' in html
++
++
++def test_web_app_pages_filters_and_shows_a_cells_times_and_offline_rows(tracker):
++    t = tracker(
++        [
++            restaurant("le-bernardin", stars=3, name="Le Bernardin"),
++            restaurant("per-se", stars=3, platform="tock", name="Per Se", booking_url="https://www.exploretock.com/perse"),
++            restaurant("oxomoco", platform="phone", name="Oxomoco", phone="718-349-6500"),
++        ],
++        now=ny(2026, 12, 14, 10, 0),
++    )
++    t.resy.open("le-bernardin", date(2026, 12, 29), "19:00", party_size=2)
++    t.resy.open("le-bernardin", date(2026, 12, 29), "21:30", party_size=3)
++    t.check()
++    client = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client()
++    venue_id = t.restaurants[0].resy_venue_id
++
++    html = client.get("/?page=1&party=3&cell=le-bernardin/2026-12-29").get_data(as_text=True)
++
++    assert 'data-day="2026-12-29" data-count="1"' in html
++    assert 'href="/?page=0&amp;party=3"' in html and 'href="/?page=2&amp;party=3"' in html
++    assert f'href="https://resy.com/link?venue_id={venue_id}&amp;date=2026-12-29&amp;seats=3"' in html
++    assert f"seats=2" not in html.split('class="cell-detail"')[1].split("</section>")[0]
++    assert "https://www.exploretock.com/perse" in html and "718-349-6500" in html
++    assert html.index("Le Bernardin") < html.index("Per Se") < html.index("Oxomoco")
++
++    pref = client.get("/?page=1&cell=le-bernardin/2026-12-29").get_data(as_text=True)
++    assert 'class="chip pref"' in pref  # 7:00 pm is Preferred Seating
++
++    assert client.get("/?page=nonsense&party=7").status_code == 200

@@ -1,0 +1,43 @@
+{
+  "id": "address-column-as-submitted",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "hard",
+  "baseCommit": "7a1bac4dd134",
+  "smoke": false,
+  "sources": [
+    "PR #47 as first pushed (2606cdf)",
+    "its review: 4ea9066, 0c2607c, 58a4a50, a01ced0"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/page.py",
+      "line": 68,
+      "category": "standards",
+      "severity": "medium",
+      "description": "maps_url is derived from the name and address, yet it is stored as a field on both BoardRow and OfflineRow and computed in both builders. Keep the address on the rows and build the link where it's shown (one helper, e.g. a template global)."
+    },
+    {
+      "file": "src/nyc_michelin/templates/board.html",
+      "line": 137,
+      "category": "standards",
+      "severity": "low",
+      "description": "The address cell is written out twice, once for checked rows and once for Offline rows, identical but for the variable name. One macro for the cell keeps the two from drifting."
+    },
+    {
+      "file": "src/nyc_michelin/templates/board.html",
+      "line": 23,
+      "category": "logic",
+      "severity": "low",
+      "description": "white-space: nowrap on the addresses makes the column as wide as the longest address (\"55 Nassau Ave., #1A, Brooklyn, NY 11222\"), pushing the 14 day columns right and off a laptop screen. Let addresses wrap within a set width."
+    },
+    {
+      "file": "src/nyc_michelin/restaurants.py",
+      "line": 44,
+      "category": "docs",
+      "severity": "low",
+      "description": "The restaurant list gains a required `address` field and the Board a new column, but SPEC.md still describes the Board (§7.4) and the restaurant list's fields (§7.9 rule 7) without them."
+    }
+  ]
+}

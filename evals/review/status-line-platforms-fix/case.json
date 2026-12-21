@@ -1,0 +1,13 @@
+{
+  "id": "status-line-platforms-fix",
+  "set": "review",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "easy",
+  "baseCommit": "318c6bf10132",
+  "smoke": false,
+  "sources": [
+    "e6e37ce, review of #38"
+  ],
+  "defects": []
+}
