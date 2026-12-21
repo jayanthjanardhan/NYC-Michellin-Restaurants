@@ -1,0 +1,27 @@
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..15ff9d3 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -69,6 +69,7 @@ def load_restaurants(path: str | Path) -> list[Restaurant]:
+ 
+     restaurants: list[Restaurant] = []
+     seen: set[str] = set()
++    venue_owners: dict[int, tuple[int, str]] = {}  # Resy venue id -> (number, short_name) of its entry
+     for number, entry in enumerate(data["restaurants"], start=1):
+         restaurant = _parse_entry(path, number, entry)
+         if restaurant.short_name in seen:
+@@ -76,6 +77,14 @@ def load_restaurants(path: str | Path) -> list[Restaurant]:
+                 f"{path}: restaurant #{number} ({restaurant.short_name}): duplicate 'short_name'"
+             )
+         seen.add(restaurant.short_name)
++        if restaurant.resy_venue_id is not None:
++            if restaurant.resy_venue_id in venue_owners:
++                owner_number, owner = venue_owners[restaurant.resy_venue_id]
++                raise RestaurantListError(
++                    f"{path}: restaurant #{number} ({restaurant.short_name}): 'resy_venue_id' "
++                    f"{restaurant.resy_venue_id} is already used by restaurant #{owner_number} ({owner})"
++                )
++            venue_owners[restaurant.resy_venue_id] = (number, restaurant.short_name)
+         restaurants.append(restaurant)
+     return restaurants
+ 

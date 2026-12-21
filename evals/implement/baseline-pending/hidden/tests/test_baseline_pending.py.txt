@@ -1,0 +1,101 @@
+"""A Baseline whose times Read of a date failed is finished, silently, by the next Read of that date (#44 part 2)."""
+
+from datetime import date
+
+from seam1 import counts, ny, restaurant, slots
+
+D = date(2026, 12, 16)  # Wednesday, in the Alert Window
+E = date(2026, 12, 17)
+DINNER = "19:00"
+
+
+def _baseline_with_a_failed_times_read(tracker):
+    t = tracker([restaurant("saga", stars=2), restaurant("cote")], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("saga", D, DINNER)  # open all along
+    t.resy.open("saga", E, DINNER)
+    t.resy.fail_times("saga", D)
+    t.check()  # the Baseline: D's calendar shows it available, but its times Read fails
+    t.resy.recover("saga")
+    return t, t.now
+
+
+def test_slots_of_a_date_whose_times_read_failed_in_the_baseline_do_not_alert_when_first_seen(tracker):
+    t, last_visit = _baseline_with_a_failed_times_read(tracker)
+
+    t.advance(minutes=5)
+    t.check()
+    page = t.page(last_visit=last_visit)
+
+    assert page.alert_cards == []
+    assert counts(page, "saga")[2] == 1  # on the Board
+    assert t.reason("saga", D, DINNER) == "baseline"
+
+
+def test_the_rest_of_the_restaurant_compares_normally_meanwhile(tracker):
+    t, last_visit = _baseline_with_a_failed_times_read(tracker)
+
+    t.advance(minutes=5)
+    t.resy.open("saga", E, "20:00")  # new, on a date its Baseline read
+    t.resy.open("cote", D, DINNER)  # new, at another restaurant
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("cote", D, DINNER, 2), ("saga", E, "20:00", 2)]
+
+
+def test_while_the_dates_times_keep_failing_it_stays_pending(tracker):
+    t, last_visit = _baseline_with_a_failed_times_read(tracker)
+
+    t.resy.fail_times("saga", D)
+    t.advance(minutes=5)
+    t.check()
+    t.resy.recover("saga")
+    t.advance(minutes=5)
+    t.check()
+
+    assert t.page(last_visit=last_visit).alert_cards == []
+    assert t.reason("saga", D, DINNER) == "baseline"
+
+
+def test_once_the_date_has_been_read_its_new_slots_alert(tracker):
+    t, last_visit = _baseline_with_a_failed_times_read(tracker)
+    t.advance(minutes=5)
+    t.check()  # finishes D's Baseline
+
+    t.advance(minutes=5)
+    t.resy.open("saga", D, "20:00")
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("saga", D, "20:00", 2)]
+
+
+def test_a_read_showing_the_date_closed_finishes_its_baseline_too(tracker):
+    t, last_visit = _baseline_with_a_failed_times_read(tracker)
+    t.resy.close("saga", D, DINNER)
+    t.advance(minutes=5)
+    t.check()  # the calendar shows D unavailable: nothing there to baseline
+
+    t.advance(minutes=5)
+    t.resy.open("saga", D, DINNER)  # a real New Slot
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("saga", D, DINNER, 2)]
+
+
+def test_a_failed_times_read_outside_a_baseline_leaves_nothing_pending(tracker):
+    t = tracker([restaurant("saga", stars=2)], now=ny(2026, 12, 14, 10, 0))
+    t.check()  # the Baseline: nothing open
+    last_visit = t.now
+
+    t.advance(minutes=5)
+    t.resy.open("saga", D, DINNER)
+    t.resy.fail_times("saga", D)
+    t.check()  # a normal Check: the failed Read changes nothing
+    t.resy.recover("saga")
+    t.advance(minutes=5)
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("saga", D, DINNER, 2)]

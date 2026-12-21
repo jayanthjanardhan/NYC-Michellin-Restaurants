@@ -1,0 +1,95 @@
+diff --git a/docs/running-on-the-mac.md b/docs/running-on-the-mac.md
+index 16f625e..5d508e1 100644
+--- a/docs/running-on-the-mac.md
++++ b/docs/running-on-the-mac.md
+@@ -88,3 +88,7 @@ Run only one copy against the database: two would double the requests to Resy.
+ ## If Resy blocks this Mac
+ 
+ The page's red banner shows after 3 failed Checks in a row, and the log says `Resy refused 6 requests in a row`. A Check stops making requests at that point, so the block isn't made worse. Resy blocked a DigitalOcean server this way on 2026-12-15; the home connection has not been blocked so far. If it happens, stop the service for a while before trying again.
++
++## If Resy rotates its API key
++
++Every Read failing with HTTP 401 or 419 means Resy has changed the public API key its website sends. Re-read the key from the resy.com JavaScript (search for `apiKey:"`), set it in the service's environment as `RESY_API_KEY`, and restart the service. No code change or release is needed; update the default in `resy.py` later.
+diff --git a/src/nyc_michelin/resy.py b/src/nyc_michelin/resy.py
+index cdd1379..3a2e10a 100644
+--- a/src/nyc_michelin/resy.py
++++ b/src/nyc_michelin/resy.py
+@@ -10,6 +10,7 @@ never an empty answer. An empty answer means Resy really shows nothing.
+ 
+ from __future__ import annotations
+ 
++import os
+ from datetime import date, datetime, time
+ from typing import Protocol
+ 
+@@ -32,21 +33,31 @@ class ResyReader(Protocol):
+ 
+ API_BASE = "https://api.resy.com/"
+ # The public key resy.com's own JavaScript sends for every anonymous visitor.
+-# Resy can rotate it: re-read it from the resy.com bundle (search `apiKey:"`).
++# Resy can rotate it: re-read it from the resy.com bundle (search `apiKey:"`)
++# and set it in the RESY_API_KEY environment variable until this default is updated.
+ API_KEY = "VbWk7s3L4KiK5fzlO7JD3Q5EYolJI7n5"
+-# Header order matters: Resy has answered 500 when Accept precedes Authorization.
+-HEADERS = {
+-    "User-Agent": (
+-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
+-        "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
+-    ),
+-    "Authorization": f'ResyAPI api_key="{API_KEY}"',
+-    "X-Origin": "https://resy.com",
+-    "Origin": "https://resy.com",
+-    "Referer": "https://resy.com/",
+-    "Accept": "application/json, text/plain, */*",
+-    "Cache-Control": "no-cache",
+-}
++API_KEY_VARIABLE = "RESY_API_KEY"
++
++
++def api_key() -> str:
++    """The key to send: RESY_API_KEY if it is set and not blank, else the built-in one."""
++    return os.environ.get(API_KEY_VARIABLE, "").strip() or API_KEY
++
++
++def headers(key: str) -> dict[str, str]:
++    """The request headers, in order: Resy has answered 500 when Accept precedes Authorization."""
++    return {
++        "User-Agent": (
++            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 "
++            "(KHTML, like Gecko) Chrome/131.0 Safari/537.36"
++        ),
++        "Authorization": f'ResyAPI api_key="{key}"',
++        "X-Origin": "https://resy.com",
++        "Origin": "https://resy.com",
++        "Referer": "https://resy.com/",
++        "Accept": "application/json, text/plain, */*",
++        "Cache-Control": "no-cache",
++    }
+ 
+ 
+ def booking_link(venue_id: int, day: date, party_size: int) -> str:
+@@ -64,12 +75,14 @@ class HttpResyReader:
+     """The real Resy reader: Resy's private web API, public client key, no login.
+ 
+     It makes exactly one HTTP request per call; spacing requests 1-2 s apart
+-    is the caller's job. Responses are parsed and dropped, never stored.
++    is the caller's job. Responses are parsed and dropped, never stored. The
++    API key is read once, when the reader is made (`api_key`).
+     """
+ 
+     def __init__(self, session: requests.Session | None = None, timeout: float = 15.0):
+         self._session = session or requests.Session()
+         self._timeout = timeout
++        self._headers = headers(api_key())
+ 
+     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+         body = self._get(
+@@ -116,7 +129,7 @@ class HttpResyReader:
+     def _get(self, path: str, **params) -> object:
+         """GET one API path; any transport, HTTP or JSON problem is `ReadFailed`."""
+         try:
+-            response = self._session.get(API_BASE + path, params=params, headers=HEADERS, timeout=self._timeout)
++            response = self._session.get(API_BASE + path, params=params, headers=self._headers, timeout=self._timeout)
+         except requests.Timeout as error:
+             raise ReadFailed(f"timeout after {self._timeout:g}s: {error!r}") from error
+         except requests.RequestException as error:

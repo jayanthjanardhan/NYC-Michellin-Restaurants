@@ -1,0 +1,69 @@
+"""The Board's last row totals each day's Open Slots across the checked restaurants."""
+
+import re
+from datetime import date
+
+from seam1 import ny, restaurant
+
+from nyc_michelin.web import create_app
+
+
+def _three_restaurants(tracker):
+    t = tracker(
+        [
+            restaurant("le-bernardin", stars=3),
+            restaurant("saga", stars=2),
+            restaurant("cote", stars=1),
+            restaurant("per-se", stars=3, platform="tock", booking_url="https://example.com/p"),
+        ],
+        now=ny(2026, 12, 14, 10, 0),
+    )
+    t.resy.open("le-bernardin", date(2026, 12, 14), "19:00")
+    t.resy.open("saga", date(2026, 12, 14), "19:00", party_size=3)
+    t.resy.open("saga", date(2026, 12, 14), "21:00")
+    t.resy.open("cote", date(2026, 12, 16), "18:00")
+    t.resy.open("cote", date(2026, 12, 16), "18:00", party_size=3)
+    t.resy.open("cote", date(2027, 1, 5), "18:00")  # on the second page
+    t.check()
+    return t
+
+
+def test_each_day_totals_the_open_slots_of_every_checked_restaurant(tracker):
+    page = _three_restaurants(tracker).page()
+
+    assert len(page.day_totals) == len(page.days) == 14
+    assert page.day_totals[0] == 3
+    assert page.day_totals[2] == 2
+    assert sum(page.day_totals) == 5
+
+
+def test_the_totals_follow_the_party_size_filter(tracker):
+    t = _three_restaurants(tracker)
+
+    assert t.page(party_size=2).day_totals[:3] == [2, 0, 1]
+    assert t.page(party_size=3).day_totals[:3] == [1, 0, 1]
+
+
+def test_the_totals_follow_the_page(tracker):
+    page = _three_restaurants(tracker).page(page_offset=1)
+
+    assert page.day_totals[page.days.index(date(2027, 1, 5))] == 1
+    assert sum(page.day_totals) == 1
+
+
+def test_the_last_page_has_a_total_for_each_of_its_days(tracker):
+    page = _three_restaurants(tracker).page(page_offset=6)
+
+    assert len(page.day_totals) == len(page.days) == 6
+
+
+def test_the_board_shows_the_totals_as_its_last_row(tracker):
+    t = _three_restaurants(tracker)
+
+    html = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client().get("/").get_data(as_text=True)
+
+    totals = html[html.index("All restaurants") :]
+    assert html.index("All restaurants") > html.index('data-restaurant="per-se"')  # below the Offline rows
+    assert re.search(r'data-day="2026-12-14" data-total="3">\s*3\s*<', totals)
+    assert re.search(r'data-day="2026-12-16" data-total="2">\s*2\s*<', totals)
+    assert re.search(r'data-day="2026-12-15" data-total="0">\s*<', totals)  # a day with none is left blank

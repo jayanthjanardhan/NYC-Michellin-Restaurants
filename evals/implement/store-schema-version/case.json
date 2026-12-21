@@ -1,0 +1,17 @@
+{
+  "id": "store-schema-version",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "refactor",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "store.MIGRATIONS lists migrations in order; PRAGMA user_version records how many a database has had.",
+    "Only missing migrations run; old databases (with or without check_at) end at the latest version with their data intact.",
+    "A database from a newer app is refused with an error saying so."
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "yaml-duplicate-venue",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "Start-up stops when two restaurants share a resy_venue_id.",
+    "The message names the file, the later entry as restaurant #N (short_name), the venue id and the earlier entry.",
+    "Offline Restaurants without a venue id and distinct ids still load; the shipped list still loads."
+  ]
+}

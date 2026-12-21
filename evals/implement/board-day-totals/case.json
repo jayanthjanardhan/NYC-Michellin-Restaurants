@@ -1,0 +1,17 @@
+{
+  "id": "board-day-totals",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "board-ui",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "PageView.day_totals has one total per day of the page: the Open Slots across checked restaurants.",
+    "Totals follow the party-size filter and the page; Offline Restaurants aren't counted.",
+    "The Board's last row, All restaurants, shows them with data-day and data-total, blank for zero; SPEC §7.4 describes it."
+  ]
+}

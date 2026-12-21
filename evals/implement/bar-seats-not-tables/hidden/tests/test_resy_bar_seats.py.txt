@@ -1,0 +1,55 @@
+"""Bar and lounge seats aren't tables: their times are not Open Slots."""
+
+import copy
+import json
+from datetime import date, time
+from pathlib import Path
+
+import pytest
+import responses
+
+from nyc_michelin.resy import HttpResyReader
+
+FIND_URL = "https://api.resy.com/4/find"
+CROWN_SHY = 10726
+DAY = date(2026, 12, 15)
+SAVED = json.loads((Path(__file__).parent / "fixtures" / "resy" / "find_crown_shy_2026-12-15_party_2.json").read_text())
+
+
+def _slot(start: str, seating_type: str) -> dict:
+    """A slot like the saved ones, at another time and seating type."""
+    slot = copy.deepcopy(SAVED["results"]["venues"][0]["slots"][0])
+    slot["date"]["start"] = f"2026-12-15 {start}:00"
+    slot["config"]["type"] = seating_type
+    return slot
+
+
+def _read(slots: list[dict]) -> list[time]:
+    body = copy.deepcopy(SAVED)
+    body["results"]["venues"][0]["slots"] = slots
+    with responses.RequestsMock() as resy:
+        resy.get(FIND_URL, json=body)
+        return HttpResyReader().read_times(CROWN_SHY, DAY, 2)
+
+
+@pytest.mark.parametrize("seating_type", ["Bar", "bar", "Bar Counter", "Chef's Bar", "Lounge", "Cocktail Lounge"])
+def test_a_time_only_at_the_bar_or_lounge_is_not_an_open_slot(seating_type):
+    assert _read([_slot("19:00", "Dining Room"), _slot("21:30", seating_type)]) == [time(19, 0)]
+
+
+def test_a_time_open_both_in_the_dining_room_and_at_the_bar_is_one_open_slot():
+    assert _read([_slot("19:00", "Bar"), _slot("19:00", "Dining Room"), _slot("19:15", "Bar")]) == [time(19, 0)]
+
+
+@pytest.mark.parametrize("seating_type", ["Dining Room", "Patio", "Chef's Counter", "Barrel Room", "Private Dining"])
+def test_table_seating_types_are_open_slots(seating_type):
+    # "Barrel Room" is a room, not a bar: only the whole word counts.
+    assert _read([_slot("19:00", seating_type)]) == [time(19, 0)]
+
+
+def test_a_day_open_only_at_the_bar_reads_as_no_open_slots():
+    assert _read([_slot("17:00", "Bar"), _slot("22:00", "Lounge")]) == []
+
+
+def test_the_saved_dining_room_response_still_reads_all_its_times():
+    assert len(_read(SAVED["results"]["venues"][0]["slots"])) == 23

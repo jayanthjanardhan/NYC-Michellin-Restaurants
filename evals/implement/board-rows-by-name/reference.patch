@@ -1,0 +1,58 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..78edb55 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -125,7 +125,7 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ 1. **Red failure banner** (§7.6), only while a platform is failing.
+ 2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
+ 3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+-4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
++4. **Board:** a grid with one row per checked restaurant (most stars first, then alphabetically by name, ignoring case and accents) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+ 
+ The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..1090a39 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -7,6 +7,7 @@ The web app renders it as HTML; Seam 1 tests assert on it directly.
+ from __future__ import annotations
+ 
+ import sqlite3
++import unicodedata
+ from dataclasses import dataclass
+ from datetime import date, datetime, time, timedelta
+ from urllib.parse import quote
+@@ -116,8 +117,8 @@ class PageView:
+     has_previous_page: bool
+     has_next_page: bool
+     party_size: int | None  # the filter: 2, 3, or None for both
+-    rows: list[BoardRow]  # one per checked Tracked Restaurant
+-    offline_rows: list[OfflineRow]  # most stars first, below the checked rows
++    rows: list[BoardRow]  # one per checked Tracked Restaurant, most stars first, then by name
++    offline_rows: list[OfflineRow]  # most stars first, then by name, below the checked rows
+     alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
+     unseen_alert_count: int
+     alert_list: list[AlertCard]  # "Show all Alerts, 15 days": every Alert in the Alert list, newest first
+@@ -144,7 +145,7 @@ def build_page(
+     last = min(first + BOARD_PAGE_DAYS, TRACKING_WINDOW_DAYS)
+     days = [today + timedelta(days=i) for i in range(first, last)]
+     open_slots = _open_slots(db, days[0], days[-1], party_size)
+-    by_stars = sorted(restaurants, key=lambda r: -r.stars)
++    by_stars = sorted(restaurants, key=lambda r: (-r.stars, _sort_name(r.name)))
+     checked = [r for r in by_stars if r.is_checked]
+     offline_rows = [
+         OfflineRow(
+@@ -194,6 +195,12 @@ def build_page(
+     )
+ 
+ 
++def _sort_name(name: str) -> str:
++    """A name as a reader sorts it: case and accents ignored, so "bōm" sorts with "Bar Miller"."""
++    letters = unicodedata.normalize("NFKD", name)
++    return "".join(c for c in letters if not unicodedata.combining(c)).casefold()
++
++
+ def _open_slots(
+     db: sqlite3.Connection, first: date, last: date, party_size: int | None
+ ) -> dict[tuple[str, date], list[tuple[time, int]]]:

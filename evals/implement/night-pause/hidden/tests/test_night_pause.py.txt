@@ -1,0 +1,104 @@
+"""The night pause: no Check reads Resy from 2 am up to 6 am New York time, and the pause is not an outage."""
+
+from datetime import date, timedelta
+
+from seam1 import counts, ny, restaurant, slots
+
+DAY = date(2026, 12, 18)  # Friday, in the Alert Window
+DINNER = "19:00"
+
+
+def _every_5_minutes_until(t, end):
+    while t.now + timedelta(minutes=5) <= end:
+        t.advance(minutes=5)
+        t.check()
+
+
+def test_no_check_reads_resy_from_2_am_up_to_6_am(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 1, 55))
+    t.check()
+    sent_before_2_am = len(t.resy.requests)
+    assert sent_before_2_am > 0
+
+    _every_5_minutes_until(t, ny(2026, 12, 15, 5, 55))
+    assert len(t.resy.requests) == sent_before_2_am
+
+    t.advance(minutes=5)  # 6:00 am
+    t.check()
+    assert len(t.resy.requests) > sent_before_2_am
+
+
+def test_the_night_pause_is_new_york_time(tracker):
+    # 2:30 am in New York is 7:30 am UTC: paused.
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 2, 30))
+    t.check()
+
+    assert t.resy.requests == []
+    assert t.page().status.text == "Resy not checked yet"
+
+
+def test_after_the_night_pause_the_first_check_compares_normally_and_alerts(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 1, 55))
+    t.check()  # Baseline
+    last_visit = t.now
+
+    _every_5_minutes_until(t, ny(2026, 12, 15, 5, 55))
+    t.resy.open("le-bernardin", DAY, DINNER)
+    t.advance(minutes=5)
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("le-bernardin", DAY, DINNER, 2)]
+
+
+def test_a_stop_that_spans_the_pause_counts_only_its_hours_outside_it(tracker):
+    # Stopped from 1:30 to 6:25: 30 + 25 minutes outside the pause, under an hour.
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 1, 30))
+    t.check()
+    last_visit = t.now
+
+    t.now = ny(2026, 12, 15, 6, 25)
+    t.resy.open("le-bernardin", DAY, DINNER)
+    t.check()
+
+    assert len(t.page(last_visit=last_visit).alert_cards) == 1
+
+
+def test_a_stop_of_more_than_an_hour_outside_the_pause_is_still_an_outage(tracker):
+    # Stopped from 0:30 to 6:31: 90 + 31 minutes outside the pause.
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 15, 0, 30))
+    t.check()
+    last_visit = t.now
+
+    t.now = ny(2026, 12, 15, 6, 31)
+    t.resy.open("le-bernardin", DAY, DINNER)
+    t.check()
+
+    page = t.page(last_visit=last_visit)
+    assert page.alert_cards == []
+    assert counts(page, "le-bernardin")[3] == 1  # on the Board, a silent Baseline
+
+
+def test_failures_before_the_pause_count_only_their_minutes_outside_it(tracker):
+    t = tracker(
+        [restaurant("le-bernardin", stars=3), restaurant("atomix", stars=2)], now=ny(2026, 12, 15, 1, 20)
+    )
+    t.check()
+    last_visit = t.now
+    t.resy.fail("le-bernardin")
+    t.resy.fail("atomix")
+    _every_5_minutes_until(t, ny(2026, 12, 15, 1, 55))  # 35 minutes of failures before the pause
+
+    t.resy.recover("le-bernardin")  # back at 6 am: 40 minutes outside the pause since its last good Read
+    _every_5_minutes_until(t, ny(2026, 12, 15, 6, 0))
+    t.resy.open("le-bernardin", DAY, DINNER)
+    t.resy.open("atomix", DAY, DINNER)
+    t.check()  # 6:00: le-bernardin compares normally; atomix still failing
+    _every_5_minutes_until(t, ny(2026, 12, 15, 6, 25))
+    t.resy.recover("atomix")  # 6:30: 70 minutes outside the pause since its last good Read
+    t.advance(minutes=5)
+    t.check()
+
+    [card] = t.page(last_visit=last_visit).alert_cards
+    assert slots(card) == [("le-bernardin", DAY, DINNER, 2)]
+    assert counts(t.page(), "atomix")[3] == 1  # atomix: a silent Baseline

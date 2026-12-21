@@ -1,0 +1,17 @@
+{
+  "id": "jungsik-on-resy",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "Jungsik is a Resy restaurant with resy_venue_id 99417, keeps its phone and has no Tock link.",
+    "Its short_name, name and stars are unchanged.",
+    "The shipped-list tests and the counts in SPEC and README say 37 on Resy."
+  ]
+}

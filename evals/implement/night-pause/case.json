@@ -1,0 +1,18 @@
+{
+  "id": "night-pause",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "schedule",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "From 2 am up to 6 am New York time a Check sends no requests and logs no Reads.",
+    "A slot that opens during the pause alerts at the first Check after 6 am: the pause is not an outage.",
+    "Stops and failing spells count only their time outside the pause toward the hour.",
+    "The existing 3 am alert test is changed on purpose; SPEC §7.3 and rule 4 describe the pause."
+  ]
+}

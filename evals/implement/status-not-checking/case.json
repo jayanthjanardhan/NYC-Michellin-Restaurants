@@ -1,0 +1,17 @@
+{
+  "id": "status-not-checking",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "board-ui",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "With no Read for more than 15 minutes, the status line ends with ' · no Check for <duration>: is the tracker running?'.",
+    "No warning at exactly 15 minutes or before the first Check; failed Reads count as Checks.",
+    "The Page view exposes status.not_checking and the page renders class 'status not-checking'; SPEC §7.4 describes it."
+  ]
+}

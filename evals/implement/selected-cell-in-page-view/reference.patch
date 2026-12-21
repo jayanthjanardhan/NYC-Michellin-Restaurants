@@ -1,0 +1,116 @@
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..a36cce1 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -128,6 +128,7 @@ class PageView:
+     mark_seen_at: datetime
+     resy_failing: bool  # the red banner: Resy failed for the last 3 Checks
+     status: StatusLine  # the header's status line
++    selected: tuple[BoardRow, Cell] | None = None  # the cell whose times are shown, if it is on this page
+ 
+ 
+ def build_page(
+@@ -137,7 +138,9 @@ def build_page(
+     last_visit: datetime | None = None,
+     page_offset: int = 0,
+     party_size: int | None = None,
++    selected_cell: str | None = None,
+ ) -> PageView:
++    """`selected_cell` is the cell to show the times of, as "<short name>/<YYYY-MM-DD>"."""
+     page_offset = min(max(page_offset, 0), LAST_PAGE)
+     today = ny_today(now)
+     first = page_offset * BOARD_PAGE_DAYS
+@@ -191,9 +194,25 @@ def build_page(
+         mark_seen_at=max((card.created_at for card in unseen), default=now).astimezone(NEW_YORK),
+         resy_failing=_resy_failing(db),
+         status=_status_line(db, restaurants, now),
++        selected=_find_cell(rows, selected_cell),
+     )
+ 
+ 
++def _find_cell(rows: list[BoardRow], selected_cell: str | None) -> tuple[BoardRow, Cell] | None:
++    """The (row, cell) named by "<short name>/<YYYY-MM-DD>", if it is among these rows' cells."""
++    short_name, _, day_text = (selected_cell or "").partition("/")
++    try:
++        day = date.fromisoformat(day_text)
++    except ValueError:
++        return None
++    for row in rows:
++        if row.short_name == short_name:
++            for cell in row.cells:
++                if cell.day == day:
++                    return row, cell
++    return None
++
++
+ def _open_slots(
+     db: sqlite3.Connection, first: date, last: date, party_size: int | None
+ ) -> dict[tuple[str, date], list[tuple[time, int]]]:
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 19a17fb..19d1df3 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -109,8 +109,8 @@
+     <span class="muted">Number = Open Slots &middot; blue outline = holds a slot from a new Alert &middot; click a cell for times</span>
+   </nav>
+ 
+-  {% if selected %}
+-  {% set sel_row, sel_cell = selected %}
++  {% if page.selected %}
++  {% set sel_row, sel_cell = page.selected %}
+   <section class="cell-detail" aria-label="Times">
+     <b>{{ sel_row.name }}</b> <span class="stars">{{ "★" * sel_row.stars }}</span> &middot; {{ sel_cell.day.strftime("%a %b %-d") }}
+     &nbsp;
+@@ -141,7 +141,7 @@
+         {% for cell in row.cells %}
+         <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
+           {%- if cell.count -%}
+-          <a class="cell c{{ cell.shade }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}{{ ' selected' if selected and selected[0] is sameas row and selected[1] is sameas cell else '' }}" href="{{ board_url(page.page_offset, row.short_name ~ '/' ~ cell.day.isoformat()) }}">{{ cell.count }}</a>
++          <a class="cell c{{ cell.shade }}{{ ' has-unseen-alert' if cell.has_unseen_alert }}{{ ' selected' if page.selected and page.selected[0] is sameas row and page.selected[1] is sameas cell else '' }}" href="{{ board_url(page.page_offset, row.short_name ~ '/' ~ cell.day.isoformat()) }}">{{ cell.count }}</a>
+           {%- endif -%}
+         </td>
+         {% endfor %}
+diff --git a/src/nyc_michelin/web.py b/src/nyc_michelin/web.py
+index 62e4652..49c5eaa 100644
+--- a/src/nyc_michelin/web.py
++++ b/src/nyc_michelin/web.py
+@@ -3,7 +3,7 @@
+ from __future__ import annotations
+ 
+ from collections.abc import Callable
+-from datetime import date, datetime
++from datetime import datetime
+ from pathlib import Path
+ 
+ from flask import Flask, render_template, request
+@@ -55,28 +55,8 @@ def create_app(
+                 last_visit=parse_last_visit(request.cookies.get(LAST_VISIT_COOKIE)),
+                 page_offset=page_offset,
+                 party_size=party_size,
++                selected_cell=request.args.get("cell"),
+             )
+-        return render_template(
+-            "board.html",
+-            page=page,
+-            ny=NEW_YORK,
+-            selected=_selected_cell(page),
+-            last_visit_cookie=LAST_VISIT_COOKIE,
+-        )
++        return render_template("board.html", page=page, ny=NEW_YORK, last_visit_cookie=LAST_VISIT_COOKIE)
+ 
+     return app
+-
+-
+-def _selected_cell(page):
+-    """The (row, cell) named by `?cell=<short name>/<YYYY-MM-DD>`, if it is on this page."""
+-    short_name, _, day = request.args.get("cell", "").partition("/")
+-    try:
+-        day = date.fromisoformat(day)
+-    except ValueError:
+-        return None
+-    for row in page.rows:
+-        if row.short_name == short_name:
+-            for cell in row.cells:
+-                if cell.day == day:
+-                    return row, cell
+-    return None

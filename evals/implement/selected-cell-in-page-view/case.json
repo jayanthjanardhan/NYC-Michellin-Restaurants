@@ -1,0 +1,17 @@
+{
+  "id": "selected-cell-in-page-view",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "refactor",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "build_page takes selected_cell and PageView.selected is the (row, cell) from its own rows, or None.",
+    "web.py passes the query parameter through and has no lookup of its own (_selected_cell is gone).",
+    "The template reads the selection from the Page view; the page behaves as before."
+  ]
+}

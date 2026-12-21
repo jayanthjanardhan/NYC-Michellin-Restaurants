@@ -1,0 +1,47 @@
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..99f147f 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -15,7 +15,7 @@
+ #   platform       resy | tock | opentable | sevenrooms | phone | unknown
+ #                  Only resy is checked; every other platform is an Offline Restaurant.
+ #   resy_venue_id  required for resy: the numeric Resy venue id
+-#   booking_url    how to book (required for non-resy unless phone is given)
++#   booking_url    how to book, a full https:// link (required for non-resy unless phone is given)
+ #   phone          how to book by phone (optional)
+ 
+ restaurants:
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..f2229ce 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -9,6 +9,7 @@ from __future__ import annotations
+ import re
+ from dataclasses import dataclass
+ from pathlib import Path
++from urllib.parse import urlsplit
+ 
+ import yaml
+ 
+@@ -31,6 +32,12 @@ UNCHECKED_BOOKING_PLATFORMS = ("tock", "opentable", "sevenrooms")
+ _SHORT_NAME = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+ 
+ 
++def _is_web_link(url: str) -> bool:
++    """A link the Board can open as it is: https, with a host."""
++    parts = urlsplit(url)
++    return parts.scheme == "https" and bool(parts.netloc) and " " not in url
++
++
+ class RestaurantListError(Exception):
+     """The restaurant list can't be used; the message says why."""
+ 
+@@ -109,6 +116,8 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+             raise fail("a resy restaurant needs an integer 'resy_venue_id'")
+     elif not booking_url and not phone:
+         raise fail("needs a 'booking_url' or a 'phone'")
++    if booking_url and not _is_web_link(str(booking_url)):
++        raise fail(f"'booking_url' must be a full https:// link, not '{booking_url}'")
+ 
+     return Restaurant(
+         short_name=short_name,

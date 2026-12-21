@@ -1,0 +1,17 @@
+{
+  "id": "crash-backoff",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "schedule",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "After 3 Checks in a row raise, the next starts 30 minutes after the last one started, while they keep raising.",
+    "A successful Check brings back 5 minutes, and a success between failures restarts the count.",
+    "One warning is logged when backing off; Checks still never overlap."
+  ]
+}

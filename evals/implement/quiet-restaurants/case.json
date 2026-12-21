@@ -1,0 +1,18 @@
+{
+  "id": "quiet-restaurants",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "difficulty": "medium",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "restaurants.yaml accepts an optional alerts: true/false, default true; anything else stops start-up with a clear message.",
+    "A restaurant with alerts off stays on the Board, and its New Slots are not alerted, with reason alerts-off.",
+    "A Baseline is still reason baseline; decide_alert takes alerts_on.",
+    "The field notes and the SPEC describe it."
+  ]
+}

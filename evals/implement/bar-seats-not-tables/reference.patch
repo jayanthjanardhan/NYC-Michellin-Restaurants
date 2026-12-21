@@ -1,0 +1,55 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index d771fa1..fead644 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -27,7 +27,7 @@ _Avoid_: Request, fetch, call
+ ### Availability
+ 
+ **Open Slot**:
+-One bookable reservation at a **Tracked Restaurant**: a specific date, seating time and party size of 2 or 3.
++One bookable reservation at a **Tracked Restaurant**: a specific date, seating time and party size of 2 or 3, at a table. Bar and lounge seats are not Open Slots.
+ _Avoid_: Availability, opening, table
+ 
+ **Appearance**:
+diff --git a/src/nyc_michelin/resy.py b/src/nyc_michelin/resy.py
+index cdd1379..789b2a0 100644
+--- a/src/nyc_michelin/resy.py
++++ b/src/nyc_michelin/resy.py
+@@ -10,6 +10,7 @@ never an empty answer. An empty answer means Resy really shows nothing.
+ 
+ from __future__ import annotations
+ 
++import re
+ from datetime import date, datetime, time
+ from typing import Protocol
+ 
+@@ -59,6 +60,10 @@ def booking_link(venue_id: int, day: date, party_size: int) -> str:
+ 
+ SHAPE_ERRORS =(KeyError, IndexError, TypeError, ValueError, AttributeError)
+ 
++# Seating types that aren't a table, by whole word in Resy's `config.type`
++# ("Bar", "Bar Counter", "Lounge"): their times are not Open Slots.
++NOT_A_TABLE = re.compile(r"\b(bar|lounge)\b", re.IGNORECASE)
++
+ 
+ class HttpResyReader:
+     """The real Resy reader: Resy's private web API, public client key, no login.
+@@ -105,12 +110,16 @@ class HttpResyReader:
+             (slots,) = [v["slots"] for v in body["results"]["venues"] if v["venue"]["id"]["resy"] == venue_id]
+             # `date.start` is the venue's wall-clock time ("YYYY-MM-DD HH:MM:SS");
+             # every tracked venue is in New York.
+-            starts = [datetime.strptime(slot["date"]["start"], "%Y-%m-%d %H:%M:%S") for slot in slots]
++            starts = [
++                datetime.strptime(slot["date"]["start"], "%Y-%m-%d %H:%M:%S")
++                for slot in slots
++                if not NOT_A_TABLE.search(slot["config"]["type"])
++            ]
+         except SHAPE_ERRORS as error:
+             raise ReadFailed(f"unexpected times response shape: {error!r}") from error
+         if any(start.date() != day for start in starts):
+             raise ReadFailed(f"times response has slots on a day other than {day.isoformat()}")
+-        # Two seating types (Dining Room, Bar) at the same time are one Open Slot.
++        # Two table seating types (Dining Room, Patio) at the same time are one Open Slot.
+         return sorted({start.time() for start in starts})
+ 
+     def _get(self, path: str, **params) -> object:

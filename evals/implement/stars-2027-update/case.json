@@ -1,0 +1,17 @@
+{
+  "id": "stars-2027-update",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "Tempura Matsui is removed, Torrisi has two stars, and cafe-boulud is named Café Boulud.",
+    "cafe-boulud keeps its short_name and venue id (renamed on the Board only).",
+    "The shipped-list tests and the counts in restaurants.yaml, SPEC and README describe 70 restaurants: 5, 16 and 49 by stars."
+  ]
+}

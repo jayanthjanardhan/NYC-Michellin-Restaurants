@@ -1,0 +1,43 @@
+"""Two restaurants can't share a Resy venue id: the second would be read as the first."""
+
+import pytest
+
+from nyc_michelin.restaurants import RestaurantListError, load_restaurants
+
+
+def write(tmp_path, text):
+    path = tmp_path / "restaurants.yaml"
+    path.write_text(text)
+    return path
+
+
+def test_two_resy_restaurants_with_the_same_venue_id_stop_start_up(tmp_path):
+    path = write(
+        tmp_path,
+        "restaurants:\n"
+        "  - {short_name: atomix, name: Atomix, address: x, stars: 2, platform: resy, resy_venue_id: 4242}\n"
+        "  - {short_name: cote, name: Cote, address: y, stars: 1, platform: resy, resy_venue_id: 7}\n"
+        "  - {short_name: naro, name: Naro, address: z, stars: 1, platform: resy, resy_venue_id: 4242}\n",
+    )
+
+    with pytest.raises(RestaurantListError) as error:
+        load_restaurants(path)
+
+    message = str(error.value)
+    assert str(path) in message
+    assert "restaurant #3 (naro)" in message
+    assert "4242" in message
+    assert "restaurant #1 (atomix)" in message
+
+
+def test_different_venue_ids_load(tmp_path):
+    path = write(
+        tmp_path,
+        "restaurants:\n"
+        "  - {short_name: atomix, name: Atomix, address: x, stars: 2, platform: resy, resy_venue_id: 4242}\n"
+        "  - {short_name: naro, name: Naro, address: z, stars: 1, platform: resy, resy_venue_id: 4243}\n"
+        "  - {short_name: per-se, name: Per Se, address: w, stars: 3, platform: tock, phone: '1'}\n"
+        "  - {short_name: masa, name: Masa, address: v, stars: 3, platform: phone, phone: '2'}\n",
+    )
+
+    assert [r.resy_venue_id for r in load_restaurants(path)] == [4242, 4243, None, None]

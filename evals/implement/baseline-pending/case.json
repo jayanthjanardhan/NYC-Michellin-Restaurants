@@ -1,0 +1,19 @@
+{
+  "id": "baseline-pending",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "request-budget",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "#44 part 2",
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "In a Baseline, near dates whose times Read failed are stored as pending, per restaurant, date and party size.",
+    "The next Read showing such a date finishes its Baseline silently (reason baseline), or clears it if the date is unavailable.",
+    "The rest of the restaurant compares normally, failures outside a Baseline change nothing, and passed dates are cleaned up.",
+    "SPEC rule 4 and ADR 0007 describe it."
+  ]
+}

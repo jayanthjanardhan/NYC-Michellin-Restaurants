@@ -1,0 +1,57 @@
+"""After 3 Checks in a row crash, the scheduler waits 30 minutes between Checks until one succeeds."""
+
+import logging
+
+from nyc_michelin.schedule import run_checks
+
+
+class FakeClock:
+    def __init__(self):
+        self.now = 0.0
+
+    def __call__(self):
+        return self.now
+
+    def sleep(self, seconds):
+        assert seconds >= 0
+        self.now += seconds
+
+
+def _run(outcomes, clock):
+    """Run Checks that raise (False) or succeed (True) in turn; return when each started."""
+    outcomes = list(outcomes)
+    started = []
+
+    def check():
+        started.append(clock())
+        clock.now += 10  # each Check takes 10 s
+        if not outcomes[len(started) - 1]:
+            raise RuntimeError("database disk image is malformed")
+
+    run_checks(check, clock=clock, wait=clock.sleep, keep_going=lambda: len(started) < len(outcomes))
+    return started
+
+
+def test_two_failed_checks_in_a_row_keep_the_5_minute_schedule():
+    assert _run([False, False, True, True], FakeClock()) == [0, 300, 600, 900]
+
+
+def test_after_3_failed_checks_in_a_row_the_next_starts_30_minutes_after_the_last():
+    assert _run([False, False, False, False, False], FakeClock()) == [0, 300, 600, 2400, 4200]
+
+
+def test_a_check_that_succeeds_brings_back_the_5_minute_schedule():
+    assert _run([False, False, False, False, True, True, False], FakeClock()) == [0, 300, 600, 2400, 4200, 4500, 4800]
+
+
+def test_a_success_between_failures_restarts_the_count():
+    assert _run([False, False, True, False, False, True], FakeClock()) == [0, 300, 600, 900, 1200, 1500]
+
+
+def test_backing_off_is_logged_once(caplog):
+    with caplog.at_level(logging.WARNING, logger="nyc_michelin.schedule"):
+        _run([False] * 6, FakeClock())
+
+    warnings = [r.getMessage() for r in caplog.records if r.levelno == logging.WARNING]
+    assert len(warnings) == 1
+    assert "30 min" in warnings[0]

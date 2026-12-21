@@ -1,0 +1,50 @@
+"""Board rows: most stars first, then alphabetically by name, case and accents ignored."""
+
+from seam1 import ny, restaurant
+
+
+def test_within_a_star_count_rows_are_alphabetical_by_name_whatever_the_list_order(tracker):
+    t = tracker(
+        [
+            restaurant("torrisi", stars=1, name="Torrisi"),
+            restaurant("arthur", stars=1, name="arthur"),
+            restaurant("saga", stars=2, name="Saga"),
+            restaurant("joji", stars=1, name="Jōji"),
+            restaurant("cesar", stars=2, name="César"),
+            restaurant("le-bernardin", stars=3, name="Le Bernardin"),
+            restaurant("jeju", stars=1, name="Jeju Noodle Bar"),
+            restaurant("cote", stars=1, name="Cote"),
+        ],
+        now=ny(2026, 12, 14, 10, 0),
+    )
+
+    t.check()
+
+    assert [r.name for r in t.page().rows] == [
+        "Le Bernardin",
+        "César",
+        "Saga",
+        "arthur",  # lower case sorts with A
+        "Cote",
+        "Jeju Noodle Bar",
+        "Jōji",  # ō sorts as o: after "Jeju"
+        "Torrisi",
+    ]
+
+
+def test_offline_rows_are_alphabetical_within_a_star_count_too(tracker):
+    t = tracker(
+        [
+            restaurant("le-bernardin", stars=3, name="Le Bernardin"),
+            restaurant("muku", stars=1, platform="opentable", name="Muku", booking_url="https://example.com/m"),
+            restaurant("bom", stars=1, platform="opentable", name="bōm", booking_url="https://example.com/b"),
+            restaurant("masa", stars=2, platform="tock", name="Masa", booking_url="https://example.com/ma"),
+            restaurant("aska", stars=2, platform="tock", name="Aska", booking_url="https://example.com/a"),
+            restaurant("estela", stars=1, platform="opentable", name="Estela", booking_url="https://example.com/e"),
+        ],
+        now=ny(2026, 12, 14, 10, 0),
+    )
+
+    t.check()
+
+    assert [r.name for r in t.page().offline_rows] == ["Aska", "Masa", "bōm", "Estela", "Muku"]

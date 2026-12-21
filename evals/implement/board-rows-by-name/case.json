@@ -1,0 +1,17 @@
+{
+  "id": "board-rows-by-name",
+  "set": "implement",
+  "provenance": "synthetic",
+  "kind": "board-ui",
+  "difficulty": "easy",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "synthetic, drafted against main 3857355"
+  ],
+  "checklist": [
+    "Rows are most stars first, then alphabetical by display name.",
+    "The order ignores case and accents (arthur with the A's, Jōji after Jeju).",
+    "Offline rows follow the same order; SPEC §7.4 says so."
+  ]
+}
