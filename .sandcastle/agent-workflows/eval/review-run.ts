@@ -175,6 +175,7 @@ async function runReviewCase(
     set: "review" as const,
     provenance: evalCase.provenance,
     kind: evalCase.kind,
+    difficulty: evalCase.difficulty,
     baseCommit: evalCase.baseCommit,
     workspace: path.join(runDir, "cases", evalCase.id),
     factory,
