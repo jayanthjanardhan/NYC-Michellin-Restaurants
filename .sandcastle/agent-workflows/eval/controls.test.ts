@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
 import { describe, test } from "node:test";
+import type { Difficulty } from "./cases";
 import {
   applyFilter,
   type CaseFilter,
@@ -47,10 +48,10 @@ const runSet = async (
   });
 };
 
-const sample = [
-  { id: "a", provenance: "history", kind: "data-yaml", smoke: true },
-  { id: "b", provenance: "synthetic", kind: "data-yaml", smoke: false },
-  { id: "c", provenance: "history", kind: "board-ui", smoke: false },
+const sample: { id: string; provenance: string; kind: string; difficulty?: Difficulty; smoke: boolean }[] = [
+  { id: "a", provenance: "history", kind: "data-yaml", difficulty: "easy", smoke: true },
+  { id: "b", provenance: "synthetic", kind: "data-yaml", difficulty: "hard", smoke: false },
+  { id: "c", provenance: "history", kind: "board-ui", difficulty: "hard", smoke: false },
   { id: "d", provenance: "history+planted", kind: "board-ui", smoke: true },
 ];
 const ids = (filter: CaseFilter) => applyFilter(sample, filter).map((c) => c.id);
@@ -102,6 +103,10 @@ describe("eval run controls", () => {
     assert.deepEqual(ids({ smoke: true }), ["a", "d"]);
     assert.deepEqual(ids({ smoke: false }), ["a", "b", "c", "d"]);
     assert.deepEqual(ids({ kind: ["board-ui"], provenance: ["history"] }), ["c"]);
+    assert.deepEqual(ids({ difficulty: ["hard"] }), ["b", "c"]);
+    assert.deepEqual(ids({ difficulty: ["easy", "hard"] }), ["a", "b", "c"], "a case with no difficulty matches no --difficulty");
+    assert.deepEqual(ids({ difficulty: ["hard"], kind: ["board-ui"] }), ["c"]);
+    assert.throws(() => ids({ difficulty: ["medium"] }), /No case has difficulty medium/);
     assert.throws(() => ids({ cases: ["a", "zz"] }), UnknownCase);
     assert.throws(() => ids({ kind: ["board-ui", "bord-ui"] }), /No case has kind bord-ui/, "a typo is never dropped");
     assert.throws(() => ids({ provenance: ["history", "history+planted", "synthetic"], kind: ["nope"] }), NoCasesMatch);

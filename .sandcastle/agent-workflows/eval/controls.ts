@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { Provenance } from "./cases";
+import type { Difficulty, Provenance } from "./cases";
 import { must } from "./proc";
 
 // What makes a run practical to start and trustworthy to read: which cases
@@ -16,6 +16,7 @@ export type CaseFilter = {
   readonly cases?: readonly string[];
   readonly provenance?: readonly Provenance[];
   readonly kind?: readonly string[];
+  readonly difficulty?: readonly Difficulty[];
   /** Only the cases flagged `smoke` in their case.json. */
   readonly smoke?: boolean;
 };
@@ -24,6 +25,7 @@ type Filterable = {
   readonly id: string;
   readonly provenance: string;
   readonly kind: string;
+  readonly difficulty?: Difficulty;
   readonly smoke: boolean;
 };
 
@@ -41,17 +43,18 @@ export const applyFilter = <C extends Filterable>(cases: readonly C[], filter: C
   const unknown = (filter.cases ?? []).filter((id) => !cases.some((c) => c.id === id));
   if (unknown.length > 0) throw new UnknownCase(unknown);
   // A value no case has is a typo or a stale name: say so, don't drop it.
-  for (const by of ["provenance", "kind"] as const) {
+  for (const by of ["provenance", "kind", "difficulty"] as const) {
     const missing = (filter[by] ?? []).filter((v) => !cases.some((c) => c[by] === v));
     if (missing.length > 0) throw new NoCasesMatch(`No case has ${by} ${missing.join(", ")}`);
   }
-  const within = (values: readonly string[] | undefined, value: string) =>
-    values === undefined || values.length === 0 || values.includes(value);
+  const within = (values: readonly string[] | undefined, value: string | undefined) =>
+    values === undefined || values.length === 0 || (value !== undefined && values.includes(value));
   const picked = cases.filter(
     (c) =>
       within(filter.cases, c.id) &&
       within(filter.provenance, c.provenance) &&
       within(filter.kind, c.kind) &&
+      within(filter.difficulty, c.difficulty) &&
       (!filter.smoke || c.smoke)
   );
   if (picked.length === 0) throw new NoCasesMatch(`No case matches ${JSON.stringify(filter)}`);
