@@ -19,6 +19,7 @@ To run fewer cases, filter. Each filter can repeat, and all of them must match:
 npm run eval -- run implement --smoke                 # the cases flagged "smoke": true
 npm run eval -- run implement --case joo-ok-offline   # by id
 npm run eval -- run review --provenance synthetic --kind board-ui
+npm run eval -- run implement --difficulty hard       # easy, medium or hard
 ```
 
 An unknown case, a provenance or kind no case has (a typo), or filters that match nothing are a usage error (exit 2).
@@ -51,7 +52,7 @@ Every run also writes `report.html` into its run folder. Open it in a browser; i
 
 - the factory version, date, filters, cases run and infra errors;
 - a tile per headline metric with its change since the last run of the set;
-- the headlines broken down by provenance and by kind;
+- the headlines broken down by difficulty (easiest first), by provenance and by kind;
 - a case table you can sort by any column (click again to reverse) and filter by provenance, kind and result;
 - each case in full: the ticket or PR, the agent's diff (`cases/<id>/change.diff`), the hidden-test output and each checklist item with the judge's reason; for Review, the verdict and each known defect found or missed, with the comment it was matched to.
 
@@ -89,10 +90,12 @@ One folder per case, `evals/implement/<id>/`:
 
 | File | What it is |
 |---|---|
-| `case.json` | `id` (same as the folder), `set: "implement"`, `provenance` (`history`, `history+planted` or `synthetic`), `kind`, `baseCommit`, `checklist` (the spec as yes/no items, at least one), optional `smoke` and `sources` |
+| `case.json` | `id` (same as the folder), `set: "implement"`, `provenance` (`history`, `history+planted` or `synthetic`), `kind`, `difficulty` (`easy`, `medium` or `hard`), `baseCommit`, `checklist` (the spec as yes/no items, at least one), optional `smoke` and `sources` |
 | `ticket.md` | What the implementer is given. For a history case it describes the symptom, never the fix. |
 | `hidden/` | Files installed into the clone before grading, at the same relative paths, replacing any file of that name. Name Python files `*.py.txt`: the suffix is dropped on install, so nothing here is collected as a test. The graded tests are `tests/**/test_*.py`. Ship any shared test harness the tests need (e.g. `tests/seam1.py.txt`). |
 | `reference.patch` | A solution that passes, applied with `git apply` at the base commit. |
+
+`difficulty` is a prediction, set when the case is written: **easy** is a data edit or one local change; **medium** is a mid-sized change, or a small one that takes real reasoning (timing, ordering, schema); **hard** is a large or multi-module feature, or subtle timing, outage or budget logic. A baseline run is how to check it: a case whose pass rate disagrees with its tier should move.
 
 Before a case enters the set, check it:
 
@@ -110,7 +113,7 @@ One folder per case, `evals/review/<id>/`:
 
 | File | What it is |
 |---|---|
-| `case.json` | `id`, `set: "review"`, `provenance`, `kind`, `baseCommit`, `defects`, optional `smoke` and `sources`. Each defect: `file`, `line` (a line `pr.patch` adds or changes, numbered on the new side), `category` (`logic`, `standards`, `spec` or `docs`), `severity` (`high`, `medium` or `low`), `description`. No defects means a clean case. |
+| `case.json` | `id`, `set: "review"`, `provenance`, `kind`, `baseCommit`, `defects`, optional `difficulty`, `smoke` and `sources`. Each defect: `file`, `line` (a line `pr.patch` adds or changes, numbered on the new side), `category` (`logic`, `standards`, `spec` or `docs`), `severity` (`high`, `medium` or `low`), `description`. No defects means a clean case. |
 | `ticket.md` | The PR's ticket or spec, as the review would read it. |
 | `pr.patch` | The PR's diff, applied with `git apply` at the base commit. |
 

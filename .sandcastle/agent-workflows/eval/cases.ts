@@ -16,6 +16,10 @@ import { readJsonFile } from "./json-file";
 // agent's change: what the ticket asks for that tests can't see.
 export const provenanceSchema = z.enum(["history", "history+planted", "synthetic"]);
 export type Provenance = z.infer<typeof provenanceSchema>;
+/** How hard a case is predicted to be. Every Implement case has one, so a run
+ *  can be broken down, and a set balanced, by it. */
+export const difficultySchema = z.enum(["easy", "medium", "hard"]);
+export type Difficulty = z.infer<typeof difficultySchema>;
 
 // What every case's case.json has, whatever its set.
 const caseBaseSchema = z.strictObject({
@@ -25,10 +29,12 @@ const caseBaseSchema = z.strictObject({
   baseCommit: z.string().regex(/^[0-9a-f]{7,40}$/),
   smoke: z.boolean().default(false),
   sources: z.array(z.string()).default([]),
+  difficulty: difficultySchema.optional(),
 });
 
 export const implementCaseMetaSchema = caseBaseSchema.extend({
   set: z.literal("implement"),
+  difficulty: difficultySchema,
   checklist: z.array(z.string().min(1)).min(1),
 });
 

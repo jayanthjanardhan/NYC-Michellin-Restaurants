@@ -48,6 +48,7 @@ export const makeImplementEvals = (cases: Readonly<Record<string, ImplementFixtu
         set: "implement",
         provenance: "history",
         kind: "data-yaml",
+        difficulty: "easy",
         baseCommit: git("rev-parse", `${FIX}^`).trim(),
         sources: [FIX, "#42"],
         checklist: CHECKLIST,
