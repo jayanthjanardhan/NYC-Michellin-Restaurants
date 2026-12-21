@@ -27,3 +27,7 @@ Agents in GitHub Actions explore, build and review issues when you label them (`
 ## Factory evals
 
 `evals/` holds the offline eval of the factory (#48): its cases, hidden tests and reference solutions. Leave it untouched unless the ticket is about evals. `npm run eval -- run implement` runs it; `npm run eval:test` tests the harness. See `evals/README.md`.
+
+## Cloud sessions
+
+In a Claude Code cloud session (claude.ai/code or the Claude mobile app), `scripts/cloud_session_start.sh` runs at start-up from `.claude/settings.json`: it runs `uv sync` and turns on the pre-commit hook. It does nothing on a laptop. Cloud sessions can't see the tracker on the owner's Mac (its database and log), and must never call Resy or any live site.
