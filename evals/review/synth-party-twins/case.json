@@ -1,0 +1,28 @@
+{
+  "id": "synth-party-twins",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: one Alert line per table, with twins matched across restaurants"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 168,
+      "category": "logic",
+      "severity": "high",
+      "description": "Twins are matched on date and time only, across the whole Check: a party-of-3 New Slot at one restaurant is dropped because a different restaurant's party-of-2 slot alerts at the same date and time (7 pm on a Friday is common), and it never alerts. The ticket: only twins at the same restaurant. Slot doesn't carry the restaurant, so the match needs it added."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 173,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Only the reason changes: the dropped Appearance keeps alerted = 1, so storage says it alerted though it is in no Alert (SPEC §7.9 rule 2, which the ticket cites). Set alerted = 0 as well."
+    }
+  ]
+}

@@ -1,0 +1,199 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..42f0d9f 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -125,7 +125,7 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ 1. **Red failure banner** (§7.6), only while a platform is failing.
+ 2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
+ 3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+-4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
++4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)), and a **Next** column: its soonest Preferred Seating Open Slot anywhere in the Tracking Window, for the party-size filter, as a Book link. It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+ 
+ The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..76b236e 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -60,6 +60,16 @@ def maps_link(name: str, address: str) -> str:
+     return "https://www.google.com/maps/search/?api=1&query=" + quote(f"{name}, {address}", safe="")
+ 
+ 
++@dataclass(frozen=True)
++class NextSlot:
++    """A restaurant's soonest Preferred Seating Open Slot in the Tracking Window: the Board's Next column."""
++
++    day: date
++    seating_time: time  # New York wall-clock
++    party_size: int
++    book_url: str
++
++
+ @dataclass(frozen=True)
+ class BoardRow:
+     short_name: str
+@@ -67,6 +77,7 @@ class BoardRow:
+     address: str
+     stars: int
+     cells: list[Cell]
++    next_slot: NextSlot | None  # None if no Preferred Seating slot is open in the Tracking Window
+ 
+ 
+ @dataclass(frozen=True)
+@@ -144,6 +155,7 @@ def build_page(
+     last = min(first + BOARD_PAGE_DAYS, TRACKING_WINDOW_DAYS)
+     days = [today + timedelta(days=i) for i in range(first, last)]
+     open_slots = _open_slots(db, days[0], days[-1], party_size)
++    next_slots = _next_slots(db, restaurants, today)
+     by_stars = sorted(restaurants, key=lambda r: -r.stars)
+     checked = [r for r in by_stars if r.is_checked]
+     offline_rows = [
+@@ -174,6 +186,7 @@ def build_page(
+             address=r.address,
+             stars=r.stars,
+             cells=[_cell(r, day, open_slots.get((r.short_name, day), []), unseen_slots) for day in days],
++            next_slot=next_slots.get(r.short_name),
+         )
+         for r in checked
+     ]
+@@ -211,6 +224,33 @@ def _open_slots(
+     return slots
+ 
+ 
++def _next_slots(db: sqlite3.Connection, restaurants: list[Restaurant], today: date) -> dict[str, NextSlot]:
++    """Each checked restaurant's soonest Preferred Seating Open Slot, from today on, whatever page is shown."""
++    by_name = {r.short_name: r for r in restaurants if r.is_checked}
++    result = db.execute(
++        """SELECT restaurant, date, seating_time, party_size FROM appearances
++           WHERE gone_at IS NULL AND date >= ?
++           ORDER BY date, seating_time, party_size""",
++        (today.isoformat(),),
++    )
++    found: dict[str, NextSlot] = {}
++    for row in result:
++        restaurant = by_name.get(row["restaurant"])
++        if restaurant is None or restaurant.short_name in found:
++            continue
++        day = date.fromisoformat(row["date"])
++        at = time.fromisoformat(row["seating_time"])
++        if not is_preferred_seating(today, at):
++            continue
++        found[restaurant.short_name] = NextSlot(
++            day=day,
++            seating_time=at,
++            party_size=row["party_size"],
++            book_url=booking_link(restaurant.resy_venue_id, day, row["party_size"]),
++        )
++    return found
++
++
+ def _cell(
+     restaurant: Restaurant,
+     day: date,
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 19a17fb..4aa7cf2 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -14,6 +14,7 @@
+     .btn.disabled { color: #ccc; pointer-events: none; }
+     .board-nav { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; flex-wrap: wrap; }
+     .board-nav .party a { margin-left: 4px; }
++    .board td.next { white-space: nowrap; font-size: 12px; }
+     .board-nav .party a.on { font-weight: 700; text-decoration: none; }
+     table.board { border-collapse: separate; border-spacing: 0; background: #fff; border: 1px solid #e5e7eb; border-radius: 10px; }
+     .board th, .board td { border-bottom: 1px solid #e5e7eb; padding: 4px; text-align: center; font-size: 12px; min-width: 48px; }
+@@ -128,6 +129,7 @@
+       <tr>
+         <th class="name">Restaurant</th>
+         <th class="address">Address</th>
++        <th class="next" title="Soonest Preferred Seating slot, any day">Next</th>
+         {% for day in page.days %}
+         <th class="{{ 'weekend' if day.weekday() >= 5 else '' }}">{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
+         {% endfor %}
+@@ -138,6 +140,11 @@
+       <tr data-restaurant="{{ row.short_name }}">
+         <th class="name">{{ row.name }} <span class="stars">{{ "★" * row.stars }}</span></th>
+         {{ address_cell(row) }}
++        <td class="next">
++          {%- if row.next_slot -%}
++          <a class="chip pref" href="{{ row.next_slot.book_url }}" target="_blank" rel="noopener">{{ row.next_slot.day.strftime("%a %b %-d") }} {{ row.next_slot.seating_time.strftime("%-I:%M %p") }} &middot; {{ row.next_slot.party_size }}</a>
++          {%- else -%}<span class="muted">&ndash;</span>{%- endif -%}
++        </td>
+         {% for cell in row.cells %}
+         <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
+           {%- if cell.count -%}
+diff --git a/tests/test_board_next_slot.py b/tests/test_board_next_slot.py
+new file mode 100644
+index 0000000..d6aaf74
+--- /dev/null
++++ b/tests/test_board_next_slot.py
+@@ -0,0 +1,69 @@
++"""The Board's Next column (SPEC §7.4 item 4): each restaurant's soonest
++Preferred Seating Open Slot anywhere in the Tracking Window, as a Book link,
++whatever 14 days the Board is showing.
++
++Asserted on the Page view, through Seam 1.
++"""
++
++from datetime import date
++
++from seam1 import ny, restaurant, row
++
++MONDAY = ny(2026, 12, 14, 10)
++
++
++def _tracker(tracker):
++    return tracker([restaurant("le-bernardin", stars=3), restaurant("crown-shy", stars=1)], now=MONDAY)
++
++
++def test_next_is_the_soonest_preferred_slot(tracker):
++    t = _tracker(tracker)
++    t.resy.open("le-bernardin", date(2026, 12, 22), "19:00")
++    t.resy.open("le-bernardin", date(2026, 12, 17), "21:30")  # sooner, but not Preferred Seating
++    t.resy.open("le-bernardin", date(2026, 12, 18), "17:30")
++    t.check()
++    next_slot = row(t.page(), "le-bernardin").next_slot
++    assert (next_slot.day, next_slot.seating_time.strftime("%H:%M"), next_slot.party_size) == (
++        date(2026, 12, 18),
++        "17:30",
++        2,
++    )
++    assert next_slot.book_url.endswith("&date=2026-12-18&seats=2")
++
++
++def test_next_looks_past_the_page_shown(tracker):
++    t = _tracker(tracker)
++    t.resy.open("le-bernardin", date(2027, 2, 10), "19:00")  # day 58: page 5
++    t.check()
++    assert row(t.page(), "le-bernardin").next_slot.day == date(2027, 2, 10)
++    assert row(t.page(page_offset=2), "le-bernardin").next_slot.day == date(2027, 2, 10)
++
++
++def test_a_restaurant_with_no_preferred_slot_has_no_next(tracker):
++    t = _tracker(tracker)
++    t.resy.open("crown-shy", date(2026, 12, 17), "22:00")
++    t.check()
++    assert row(t.page(), "crown-shy").next_slot is None
++    assert row(t.page(), "le-bernardin").next_slot is None
++
++
++def test_a_slot_that_closed_is_not_next(tracker):
++    t = _tracker(tracker)
++    t.resy.open("le-bernardin", date(2026, 12, 17), "19:00")
++    t.resy.open("le-bernardin", date(2026, 12, 20), "19:00")
++    t.check()
++    t.resy.close("le-bernardin", date(2026, 12, 17), "19:00")
++    t.advance(minutes=5)
++    t.check()
++    assert row(t.page(), "le-bernardin").next_slot.day == date(2026, 12, 20)
++
++
++def test_the_board_shows_next_as_a_book_link(tracker):
++    from nyc_michelin.web import create_app
++
++    t = _tracker(tracker)
++    t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
++    t.check()
++    html = create_app(t.db_path, t.restaurants, clock=lambda: t.now).test_client().get("/").get_data(as_text=True)
++    assert ">Next</th>" in html
++    assert "Fri Dec 18 7:00 PM" in html

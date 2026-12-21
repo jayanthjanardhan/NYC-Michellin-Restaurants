@@ -1,0 +1,28 @@
+{
+  "id": "synth-outage-rules-module",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "refactor",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: a 'no behaviour change' move of the outage rules that changes two of them"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/outages.py",
+      "line": 52,
+      "category": "logic",
+      "severity": "high",
+      "description": "The failed-Read test lost `kind = 'calendar'`: any failed Read now counts. One failed times Read after the last good calendar Read, more than an hour before (a long Check, or a wait for the budget), makes the next good Read a silent Baseline, and its New Slots never alert. A behaviour change in a refactor that promises none; the docstring was reworded to match."
+    },
+    {
+      "file": "src/nyc_michelin/outages.py",
+      "line": 67,
+      "category": "logic",
+      "severity": "low",
+      "description": "`>=` where it was `>`: the tracker stopping for exactly an hour is now an outage, though OUTAGE_REBASELINE's comment and the ticket say exactly an hour compares normally."
+    }
+  ]
+}

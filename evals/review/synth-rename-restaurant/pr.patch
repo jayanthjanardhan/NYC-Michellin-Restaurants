@@ -1,0 +1,233 @@
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..fab54ef 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -150,5 +150,5 @@ The tab title shows the unseen count. The restaurant, stars and "Alert Window on
+ 4. **Alerts:** one row per Check that alerted, linked to its Appearances. "Seen" state lives only in the browser.
+ 5. **Read log:** one row per Read: restaurant, time, success or failure, error text. It drives the failure banner (§7.6), the re-baseline after more than an hour of failed Reads or of the tracker not running (§7.2 rule 4), and the last successful check times.
+ 6. **Retention:** Appearances and Alerts for 1 year; the Read log for 15 days. No raw platform responses are stored.
+-7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, address, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
++7. **Restaurant list:** a file in the repo (`restaurants.yaml`: name, address, stars, platform, Resy venue id, booking link or phone), loaded at start-up; history refers to restaurants by a stable short name. A renamed restaurant lists its old short names under `formerly`; its history moves to the new name at start-up, so it is not a new restaurant and gets no Baseline. A newly added restaurant gets a silent Baseline; a removed one leaves the board at once, its open Appearances are ended, and its history is kept.
+ 8. **No backups in v1.** If the database is lost, the checker restarts from a fresh Baseline.
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..6b8b37f 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -8,7 +8,8 @@
+ #
+ # Fields, per restaurant:
+ #   short_name     stable key history refers to; lowercase letters, digits, hyphens.
+-#                  Never rename one: a new short_name is a new restaurant.
++#                  To rename one, list its old short names under `formerly`, or its
++#                  history is lost and it is read as a new restaurant.
+ #   name           display name
+ #   address        street address, shown on the Board and linked to Google Maps
+ #   stars          1, 2 or 3
+@@ -17,6 +18,7 @@
+ #   resy_venue_id  required for resy: the numeric Resy venue id
+ #   booking_url    how to book (required for non-resy unless phone is given)
+ #   phone          how to book by phone (optional)
++#   formerly       short names it had before (optional list): its history moves over
+ 
+ restaurants:
+ 
+diff --git a/src/nyc_michelin/__main__.py b/src/nyc_michelin/__main__.py
+index 511f607..ad0a03a 100644
+--- a/src/nyc_michelin/__main__.py
++++ b/src/nyc_michelin/__main__.py
+@@ -15,7 +15,8 @@ from collections.abc import Callable
+ 
+ from flask import Flask
+ 
+-from .restaurants import RestaurantListError, load_restaurants
++from . import store
++from .restaurants import RestaurantListError, load_restaurants, renames
+ from .resy import HttpResyReader
+ from .resy_access import ResyAccess
+ from .schedule import start_scheduler
+@@ -43,6 +44,9 @@ def main(
+         print(f"Start-up stopped: {error}", file=sys.stderr)
+         sys.exit(1)
+ 
++    with store.connect(args.db) as db:
++        store.rename_restaurants(db, renames(restaurants))
++
+     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+     stop = threading.Event()
+     checker = start_scheduler(
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..3bfd5a3 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -47,6 +47,7 @@ class Restaurant:
+     resy_venue_id: int | None = None
+     booking_url: str | None = None
+     phone: str | None = None
++    formerly: tuple[str, ...] = ()  # short names it had before: their history is its history
+ 
+     @property
+     def is_checked(self) -> bool:
+@@ -69,17 +70,27 @@ def load_restaurants(path: str | Path) -> list[Restaurant]:
+ 
+     restaurants: list[Restaurant] = []
+     seen: set[str] = set()
++    former: set[str] = set()
+     for number, entry in enumerate(data["restaurants"], start=1):
+         restaurant = _parse_entry(path, number, entry)
+         if restaurant.short_name in seen:
+             raise RestaurantListError(
+                 f"{path}: restaurant #{number} ({restaurant.short_name}): duplicate 'short_name'"
+             )
++        for old in restaurant.formerly:
++            if old in former:
++                raise RestaurantListError(f"{path}: restaurant #{number} ({restaurant.short_name}): '{old}' is in two 'formerly' lists")
++            former.add(old)
+         seen.add(restaurant.short_name)
+         restaurants.append(restaurant)
+     return restaurants
+ 
+ 
++def renames(restaurants: list[Restaurant]) -> dict[str, str]:
++    """Each former short name on the list, and the restaurant's short name now."""
++    return {old: r.short_name for r in restaurants for old in r.formerly}
++
++
+ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+     if not isinstance(entry, dict):
+         raise RestaurantListError(f"{path}: restaurant #{number}: expected a mapping of fields")
+@@ -101,6 +112,10 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+     if platform not in PLATFORMS:
+         raise fail(f"unknown 'platform' '{platform}' (expected one of {', '.join(PLATFORMS)})")
+ 
++    formerly = tuple(str(old) for old in entry.get("formerly") or ())
++    if short_name in formerly:
++        raise fail("'formerly' lists its own short_name")
++
+     venue_id = entry.get("resy_venue_id")
+     booking_url = entry.get("booking_url")
+     phone = entry.get("phone")
+@@ -119,4 +134,5 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+         resy_venue_id=venue_id,
+         booking_url=str(booking_url) if booking_url else None,
+         phone=str(phone) if phone else None,
++        formerly=formerly,
+     )
+diff --git a/src/nyc_michelin/store.py b/src/nyc_michelin/store.py
+index d3cef34..af54d65 100644
+--- a/src/nyc_michelin/store.py
++++ b/src/nyc_michelin/store.py
+@@ -84,6 +84,21 @@ def _migrate(db: sqlite3.Connection) -> None:
+         db.commit()
+ 
+ 
++def rename_restaurants(db: sqlite3.Connection, renames: dict[str, str]) -> None:
++    """Move history from each former short name to the restaurant's short name now (SPEC §7.9 rule 7).
++
++    Runs at start-up, before the first Check, so a renamed restaurant is the same
++    restaurant: its Reads count toward its Baseline and outage rules, and its
++    later dates keep their hourly schedule. Running it again changes nothing.
++    """
++    for old, new in renames.items():
++        db.execute("UPDATE reads SET restaurant = ? WHERE restaurant = ?", (new, old))
++        moved = db.execute("SELECT at FROM later_times_reads WHERE restaurant = ?", (old,)).fetchone()
++        if moved is not None:
++            db.execute("INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)", (new, moved["at"]))
++            db.execute("DELETE FROM later_times_reads WHERE restaurant = ?", (old,))
++
++
+ def to_db(moment: datetime) -> str:
+     return moment.astimezone(UTC).isoformat(timespec="seconds")
+ 
+diff --git a/tests/test_rename_restaurant.py b/tests/test_rename_restaurant.py
+new file mode 100644
+index 0000000..d01ab84
+--- /dev/null
++++ b/tests/test_rename_restaurant.py
+@@ -0,0 +1,87 @@
++"""Renaming a restaurant's short name (SPEC §7.9 rule 7).
++
++A restaurant that changes its name (or whose short name had a typo) lists its
++old short names under `formerly`; its history moves to the new one at start-up,
++so it is the same restaurant, not a new one with a silent Baseline.
++"""
++
++from datetime import date
++
++import pytest
++from seam1 import ny, restaurant, slots
++
++from nyc_michelin import store
++from nyc_michelin.restaurants import Restaurant, RestaurantListError, load_restaurants, renames
++
++DAY = date(2026, 12, 18)
++DINNER = "19:00"
++
++
++def _renamed(old: Restaurant, new_short_name: str) -> Restaurant:
++    return Restaurant(
++        short_name=new_short_name,
++        name=old.name,
++        address=old.address,
++        stars=old.stars,
++        platform=old.platform,
++        resy_venue_id=old.resy_venue_id,
++        formerly=(old.short_name,),
++    )
++
++
++def test_a_renamed_restaurant_is_not_a_new_one_its_new_slots_still_alert(tracker):
++    t = tracker([restaurant("atomix-nyc", stars=2)], now=ny(2026, 12, 14, 10))
++    t.check()  # Baseline under the old name
++    t.restaurants[0] = _renamed(t.restaurants[0], "atomix")
++    with store.connect(t.db_path) as db:
++        store.rename_restaurants(db, renames(t.restaurants))
++
++    t.advance(minutes=5)
++    t.resy.open("atomix", DAY, DINNER)
++    t.check()
++    (card,) = t.page().alert_list
++    assert slots(card) == [("atomix", DAY, DINNER, 2)]
++
++
++def test_renaming_twice_changes_nothing(tracker):
++    t = tracker([restaurant("atomix-nyc", stars=2)], now=ny(2026, 12, 14, 10))
++    t.check()
++    t.restaurants[0] = _renamed(t.restaurants[0], "atomix")
++    for _ in range(2):
++        with store.connect(t.db_path) as db:
++            store.rename_restaurants(db, renames(t.restaurants))
++    t.advance(minutes=5)
++    t.check()
++    assert t.page().alert_list == []
++
++
++def _write(tmp_path, text):
++    path = tmp_path / "restaurants.yaml"
++    path.write_text("restaurants:\n" + text)
++    return path
++
++
++ENTRY = "  - {{short_name: {short}, name: A, address: x, stars: 2, platform: resy, resy_venue_id: {id}{extra}}}\n"
++
++
++def test_the_list_reads_former_short_names(tmp_path):
++    path = _write(tmp_path, ENTRY.format(short="atomix", id=1, extra=", formerly: [atomix-nyc]"))
++    (atomix,) = load_restaurants(path)
++    assert atomix.formerly == ("atomix-nyc",)
++    assert renames([atomix]) == {"atomix-nyc": "atomix"}
++
++
++def test_a_former_name_in_two_lists_stops_start_up(tmp_path):
++    path = _write(
++        tmp_path,
++        ENTRY.format(short="atomix", id=1, extra=", formerly: [old]")
++        + ENTRY.format(short="atoboy", id=2, extra=", formerly: [old]"),
++    )
++    with pytest.raises(RestaurantListError, match="'old' is in two 'formerly' lists"):
++        load_restaurants(path)
++
++
++def test_a_restaurant_cannot_list_its_own_name_as_former(tmp_path):
++    path = _write(tmp_path, ENTRY.format(short="atomix", id=1, extra=", formerly: [atomix]"))
++    with pytest.raises(RestaurantListError, match="own short_name"):
++        load_restaurants(path)

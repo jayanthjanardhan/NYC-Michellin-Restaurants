@@ -1,0 +1,28 @@
+{
+  "id": "synth-priority-restaurants",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "request-budget",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: priority restaurants, with the share checked late and failing ones kept first"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 138,
+      "category": "spec",
+      "severity": "medium",
+      "description": "The priority share is checked against what was already sent, not against each restaurant's worst case: with a share of 50, a second priority restaurant starts at 32 requests sent and can take the priority total to 64 (more with a third). The ticket asks for each one's worst case to count, as the budget does: start one only while sent + WHOLE_RESTAURANT_REQUESTS fits in the share."
+    },
+    {
+      "file": "src/nyc_michelin/checker.py",
+      "line": 170,
+      "category": "logic",
+      "severity": "medium",
+      "description": "Priority restaurants always go first, so one whose Reads keep failing is tried first in every Check instead of going to the back of the line (ADR 0006), and its failures open every Check. Three such restaurants give 6 failed Reads in a row before anything else is read: the block guard trips at the start of every Check and nothing is read until the list is edited. The ticket asks that a failing priority restaurant not hold the others up."
+    }
+  ]
+}

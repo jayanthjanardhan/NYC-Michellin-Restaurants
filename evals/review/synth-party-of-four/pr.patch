@@ -1,0 +1,267 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index d771fa1..de3577a 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -27,7 +27,7 @@ _Avoid_: Request, fetch, call
+ ### Availability
+ 
+ **Open Slot**:
+-One bookable reservation at a **Tracked Restaurant**: a specific date, seating time and party size of 2 or 3.
++One bookable reservation at a **Tracked Restaurant**: a specific date, seating time and party size of 2, 3 or 4.
+ _Avoid_: Availability, opening, table
+ 
+ **Appearance**:
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..aa37483 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -125,7 +125,7 @@ The first live Check, before the budget, was a Baseline of 36 restaurants: 1,342
+ 1. **Red failure banner** (§7.6), only while a platform is failing.
+ 2. **Header:** title and status line (e.g. "Resy checked 2 min ago · Tock, OpenTable, SevenRooms not checked").
+ 3. **Since your last visit:** one card per unseen Alert, side by side. Each card lists its New Slots with **Book** or **gone**. Buttons: **Mark all seen**, and **Show all Alerts, 15 days**, which opens the same cards for every Alert in the Alert list.
+-4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3 or both).
++4. **Board:** a grid with one row per checked restaurant (most stars first) and one column per day, after the restaurant's name and its address (a link to Google Maps, [#46](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/46)). It shows the Alert Window (14 days) first; arrows page 14 days at a time through the 90-day Tracking Window. Each cell shows the number of Open Slots that day, shaded by count, with a blue outline if it holds a slot from an unseen Alert. Clicking a cell shows its times as booking-link chips, Preferred Seating times highlighted. One filter: party size (2, 3, 4 or any).
+ 5. **Offline Restaurants** as grey rows at the bottom of the board, each with its address and how to book it (link or phone).
+ 
+ The tab title shows the unseen count. The restaurant, stars and "Alert Window only" filters of the earlier recommendation are dropped: the board's rows and default 14-day view cover them. At full size the board has 36 checked rows and 35 offline rows.
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..06bbb2d 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -36,6 +36,10 @@ from .resy_access import CheckSession, ResyAccess
+ from .store import from_db, to_db
+ from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
+ 
++# A party size added to PARTY_SIZES after a restaurant was first read (4):
++# that size's first good Read there is a silent Baseline for it, as a new
++# restaurant's is, so the slots it already has don't all alert at once.
++
+ Slot = tuple[date, time, int]  # date, seating time, party size
+ 
+ # Alert decision reasons (stored on the Appearance).
+@@ -343,6 +347,7 @@ def _read_times(check: _CheckReads, reading: _RestaurantReads, day: date, party_
+ def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[], datetime]) -> list[tuple[int, datetime]]:
+     """Store what a restaurant's Reads showed; return its new Appearances that alert: (id, when seen)."""
+     short_name = reading.restaurant.short_name
++    new_party_sizes = _party_sizes_never_read(db, short_name)
+     ended_at = clock()
+     _end_closed(db, short_name, reading.seen.keys(), reading.read_shows, ended_at)
+     _end_past(db, short_name, reading.seen.keys(), ended_at)
+@@ -353,7 +358,8 @@ def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[
+         )
+     alerted = []
+     for slot, seen_at in sorted(reading.seen.items()):
+-        new_id = _record_seen(db, short_name, slot, seen_at, reading.is_baseline)
++        is_baseline = reading.is_baseline or slot[2] in new_party_sizes
++        new_id = _record_seen(db, short_name, slot, seen_at, is_baseline)
+         if new_id is not None:
+             alerted.append((new_id, seen_at))
+     return alerted
+@@ -478,6 +484,18 @@ def _tracker_stopped_since(db: sqlite3.Connection, since_check_at: datetime, che
+     return any(start - from_db(row["ended"]) > OUTAGE_REBASELINE for row, start in zip(checks, starts))
+ 
+ 
++def _party_sizes_never_read(db: sqlite3.Connection, short_name: str) -> set[int]:
++    """The party sizes this restaurant has no good calendar Read for: their slots are a Baseline."""
++    read = {
++        row["party_size"]
++        for row in db.execute(
++            "SELECT DISTINCT party_size FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
++            (short_name,),
++        )
++    }
++    return set(PARTY_SIZES) - read
++
++
+ def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
+     """Whether this Check reads the restaurant's times beyond the Alert Window.
+ 
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 4b41117..fba2ac6 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -115,7 +115,7 @@ class PageView:
+     page_offset: int  # 0 = today plus 13 days; each page is 14 days later
+     has_previous_page: bool
+     has_next_page: bool
+-    party_size: int | None  # the filter: 2, 3, or None for both
++    party_size: int | None  # the filter: 2, 3, 4, or None for all
+     rows: list[BoardRow]  # one per checked Tracked Restaurant
+     offline_rows: list[OfflineRow]  # most stars first, below the checked rows
+     alert_cards: list[AlertCard]  # "Since your last visit": the unseen Alerts, newest first
+diff --git a/src/nyc_michelin/templates/board.html b/src/nyc_michelin/templates/board.html
+index 19a17fb..f3a19cc 100644
+--- a/src/nyc_michelin/templates/board.html
++++ b/src/nyc_michelin/templates/board.html
+@@ -102,7 +102,7 @@
+     {% if page.page_offset == 0 %}<span class="muted">(Alert Window)</span>{% endif %}
+     <a class="btn{{ '' if page.has_next_page else ' disabled' }}" href="{{ board_url(page.page_offset + 1) }}" aria-label="Next 14 days">&rarr;</a>
+     <span class="party muted">Party:
+-      {% for value, label in [(None, "2 or 3"), (2, "2"), (3, "3")] %}
++      {% for value, label in [(None, "any"), (2, "2"), (3, "3"), (4, "4")] %}
+       <a class="{{ 'on' if party == value else '' }}" href="{{ url_for('board', page=page.page_offset, party=value) }}">{{ label }}</a>
+       {% endfor %}
+     </span>
+diff --git a/src/nyc_michelin/windows.py b/src/nyc_michelin/windows.py
+index c76535a..0bf7440 100644
+--- a/src/nyc_michelin/windows.py
++++ b/src/nyc_michelin/windows.py
+@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
+ 
+ NEW_YORK = ZoneInfo("America/New_York")
+ 
+-PARTY_SIZES = (2, 3)
++PARTY_SIZES = (2, 3, 4)  # 4 added later: its first Reads are a Baseline for it
+ # Tracking Window: today plus the next 89 days (90 days).
+ TRACKING_WINDOW_DAYS = 90
+ # Alert Window: today plus the next 13 days (14 days). Also the Board's page size.
+diff --git a/tests/test_alert_rules.py b/tests/test_alert_rules.py
+index 8d4b082..2c66a7a 100644
+--- a/tests/test_alert_rules.py
++++ b/tests/test_alert_rules.py
+@@ -152,19 +152,19 @@ def test_too_soon_and_the_alert_time_use_when_the_slot_was_read_not_when_the_che
+         for party_size in (2, 3):
+             t.resy.open("slow", date(2026, 12, 14 + days), "21:30", party_size=party_size)
+     t.each_request_takes(minutes=1)
+-    t.check()  # Baseline, 16:00 to 16:34
++    t.check()  # Baseline, 16:00 to 16:35
+     last_visit = t.now
+ 
+     t.now = ny(2026, 12, 14, 16, 40)
+     t.resy.open("le-bernardin", date(2026, 12, 14), "18:00")  # 80 min after the Check starts
+     t.resy.open("le-bernardin", date(2026, 12, 18), "19:00")
+-    # slow: 2 calendars + 30 times, 16:40 to 17:12; then le-bernardin's calendar (17:13),
+-    # today's times (17:14: 18:00 is 46 min away) and 12-18's times (17:15).
++    # slow: 3 calendars + 30 times, 16:40 to 17:13; then le-bernardin's calendar (17:14),
++    # today's times (17:15: 18:00 is 45 min away) and 12-18's times (17:16).
+     t.check()
+ 
+     [card] = t.page(last_visit=last_visit).alert_cards
+     assert slots(card) == [("le-bernardin", date(2026, 12, 18), "19:00", 2)]
+-    assert card.created_at == ny(2026, 12, 14, 17, 15)
++    assert card.created_at == ny(2026, 12, 14, 17, 16)
+     assert t.reason("le-bernardin", date(2026, 12, 14), "18:00") == "starts-within-1-hour"
+ 
+ 
+diff --git a/tests/test_party_of_four.py b/tests/test_party_of_four.py
+new file mode 100644
+index 0000000..8b672d6
+--- /dev/null
++++ b/tests/test_party_of_four.py
+@@ -0,0 +1,59 @@
++"""Party of 4: read, shown and alerted like 2 and 3.
++
++Asserted on the Page view, through Seam 1.
++"""
++
++from datetime import date
++
++from seam1 import counts, ny, restaurant, slots
++
++from nyc_michelin.checker import WHOLE_RESTAURANT_REQUESTS
++from nyc_michelin.resy_access import REQUESTS_PER_CHECK
++from nyc_michelin.windows import PARTY_SIZES
++
++DAY = date(2026, 12, 18)  # in the Alert Window, a Friday
++DINNER = "19:00"
++
++
++def test_party_of_4_is_tracked():
++    assert 4 in PARTY_SIZES
++
++
++def test_a_whole_restaurant_still_fits_in_a_check():
++    assert WHOLE_RESTAURANT_REQUESTS <= REQUESTS_PER_CHECK
++
++
++def test_a_new_party_of_4_slot_alerts(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10))
++    t.check()  # Baseline
++    t.advance(minutes=5)
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=4)
++    t.check()
++    (card,) = t.page().alert_list
++    assert slots(card) == [("le-bernardin", DAY, DINNER, 4)]
++
++
++def test_party_of_4_slots_in_the_first_read_are_a_baseline(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10))
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=4)
++    t.check()
++    assert t.page().alert_list == []
++    assert t.reason("le-bernardin", DAY, DINNER, party_size=4) == "baseline"
++
++
++def test_the_board_filters_on_party_of_4(tracker):
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10))
++    t.resy.open("le-bernardin", DAY, DINNER, party_size=4)
++    t.resy.open("le-bernardin", DAY, "20:00", party_size=2)
++    t.check()
++    assert counts(t.page(party_size=4), "le-bernardin")[4] == 1
++    assert counts(t.page(), "le-bernardin")[4] == 2
++
++
++def test_the_board_offers_the_party_of_4_filter(tracker, tmp_path):
++    from nyc_michelin.web import create_app
++
++    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10))
++    app = create_app(t.db_path, t.restaurants, clock=lambda: t.now)
++    html = app.test_client().get("/").get_data(as_text=True)
++    assert "party=4" in html
+diff --git a/tests/test_read_log.py b/tests/test_read_log.py
+index 8862808..4a5df24 100644
+--- a/tests/test_read_log.py
++++ b/tests/test_read_log.py
+@@ -198,14 +198,14 @@ def test_a_check_longer_than_an_hour_is_not_an_outage(tracker):
+         for days in range(10):  # 10 available near dates each, all read every Check
+             t.resy.open(name, date(2026, 12, 19) + timedelta(days=days), DINNER)
+     t.each_request_takes(minutes=3)  # Resy is very slow
+-    t.check()  # Baseline: 3 x (2 calendars + 10 times) x 3 min = 108 min, so 10:00 to 11:48
+-    assert t.now == ny(2026, 12, 14, 11, 48)
++    t.check()  # Baseline: 3 x (3 calendars + 10 times) x 3 min = 117 min, so 10:00 to 11:57
++    assert t.now == ny(2026, 12, 14, 11, 57)
+     last_visit = ny(2026, 12, 14, 11, 30)
+ 
+     t.each_request_takes(seconds=0)
+     for name in names:
+         t.resy.open(name, NEW_SLOT_DAY, DINNER)
+-    # At once. Restaurant 0's last calendar Read was at 10:36, 72 minutes ago, but
++    # At once. Restaurant 0's last calendar Read was at 10:39, 78 minutes ago, but
+     # the tracker ran the whole time and its Reads didn't fail, so it compares
+     # normally (ADR 0007): every restaurant alerts.
+     t.check()
+diff --git a/tests/test_schedule.py b/tests/test_schedule.py
+index 44ac117..f91c3a7 100644
+--- a/tests/test_schedule.py
++++ b/tests/test_schedule.py
+@@ -31,7 +31,7 @@ def test_a_check_reads_both_calendars_and_alert_window_times_and_later_times_onl
+ 
+     first = _requests_of_one_check(t)
+     calendars = [(r[2], r[3], r[4]) for r in first if r[0] == "calendar"]
+-    assert sorted(calendars) == [(2, date(2026, 12, 14), date(2027, 3, 13)), (3, date(2026, 12, 14), date(2027, 3, 13))]
++    assert sorted(calendars) == [(size, date(2026, 12, 14), date(2027, 3, 13)) for size in (2, 3, 4)]
+     assert _times_dates(first) == {(INSIDE, 2), (INSIDE, 3), (BEYOND, 2)}
+     assert all(r[1] == venue for r in first)
+ 
+@@ -42,7 +42,7 @@ def test_a_check_reads_both_calendars_and_alert_window_times_and_later_times_onl
+         for _ in range(12):
+             t.advance(minutes=5)
+             later = _requests_of_one_check(t)
+-            assert sum(1 for r in later if r[0] == "calendar") == 2, t.now
++            assert sum(1 for r in later if r[0] == "calendar") == 3, t.now
+             assert {(INSIDE, 2), (INSIDE, 3)} <= _times_dates(later), t.now
+             later_reads += (BEYOND, 2) in _times_dates(later)
+         assert later_reads == 1, hour
+diff --git a/tests/test_scheduler.py b/tests/test_scheduler.py
+index 8833b29..1513581 100644
+--- a/tests/test_scheduler.py
++++ b/tests/test_scheduler.py
+@@ -53,7 +53,7 @@ def test_requests_to_resy_are_spaced_1_to_2_seconds_apart(tracker):
+         run_check(db, t.restaurants, ResyAccess(Timed(), clock=clock, sleep=clock.sleep), lambda: t.now)
+ 
+     gaps = [b - a for a, b in itertools.pairwise(sent_at)]
+-    assert len(sent_at) == 8
++    assert len(sent_at) == 10  # 2 restaurants x (3 calendars + 2 times)
+     assert all(1.0 <= gap <= 2.0 for gap in gaps), gaps
+ 
+ 

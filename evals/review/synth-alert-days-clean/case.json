@@ -1,0 +1,13 @@
+{
+  "id": "synth-alert-days-clean",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "alert-logic",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: a per-restaurant Alert Window, done right: rule 7, the budget's worst case and the docs all follow it"
+  ],
+  "defects": []
+}

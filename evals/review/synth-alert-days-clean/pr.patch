@@ -1,0 +1,411 @@
+diff --git a/GLOSSARY.md b/GLOSSARY.md
+index d771fa1..ea0f463 100644
+--- a/GLOSSARY.md
++++ b/GLOSSARY.md
+@@ -49,7 +49,7 @@ _Avoid_: Initial sync, reset
+ ### Alerts
+ 
+ **Alert Window**:
+-Today and the next 13 days, in New York time: the only dates for which a **New Slot** triggers an **Alert**.
++Today and the next 13 days, in New York time: the only dates for which a **New Slot** triggers an **Alert**. A restaurant that releases tables further ahead can have a longer one (`alert_days`, up to 45 days).
+ _Avoid_: Lookback, notice period
+ 
+ **Preferred Seating**:
+diff --git a/SPEC.md b/SPEC.md
+index b8616d4..c185559 100644
+--- a/SPEC.md
++++ b/SPEC.md
+@@ -22,7 +22,7 @@ The tool only tracks. The user books every reservation themselves through the li
+ | Party sizes | 2 and 3, tracked separately. |
+ | Tracking Window | Rolling 90 days from today. |
+ | New Slot | An Open Slot that exists now but did not exist at the previous successful check (cancellation or newly added seating). Exceptions in 7.2. |
+-| Alert Window | New Slots on dates from today through the next 13 days (New York time) trigger Alerts. New Slots further out appear only on the web page. |
++| Alert Window | New Slots on dates from today through the next 13 days (New York time) trigger Alerts; a restaurant that releases tables further ahead can have a longer one, up to 45 days (§7.2 rule 9). New Slots further out appear only on the web page. |
+ | Preferred Seating | 5–8 pm every day, plus 12 noon–3 pm on Saturday and Sunday. Friday counts as a weekday. Applies to Alerts only. |
+ | Alert delivery | Page-only ([decided 2026-12-12](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/10)). One Alert per check, grouping every New Slot that check found, in an Alert list on the web page. No email, pop-ups or push. |
+ | Alert list | The last 15 days of Alerts. Alerts not yet seen in this browser are highlighted (last visit remembered by the browser), and the tab title shows the unseen count, e.g. "(3) NYC Michelin". Each slot in an Alert shows whether it is still open or gone. |
+@@ -106,7 +106,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ 6. **No confirmation:** a New Slot alerts on the first check that sees it.
+ 7. **Midnight rollover:** slots already seen before their date entered the Alert Window are not New Slots.
+ 8. **Release drops** (dates newly released inside the Alert Window) do alert.
+-9. **Boundaries:** New York time. Alert Window = today plus the next 13 days. Preferred Seating includes both ends: 5:00–8:00 pm daily, 12:00–3:00 pm Saturday and Sunday.
++9. **Boundaries:** New York time. Alert Window = today plus the next 13 days, or longer for a restaurant whose list entry sets `alert_days` (up to 45) because it releases tables further ahead; rule 7 then applies at the end of its own window. Preferred Seating includes both ends: 5:00–8:00 pm daily, 12:00–3:00 pm Saturday and Sunday.
+ 10. **Too soon:** slots starting within 1 hour of the check (or already past) do not alert; they still show on the page.
+ 11. **No quiet hours:** Alerts are recorded at any hour.
+ 12. **Decided once:** whether a slot alerts is settled at the check where it first appears; a suppressed slot never alerts later for staying open.
+@@ -114,7 +114,7 @@ Each has a recommendation; confirm or change it to make the spec build-ready.
+ **7.3 Checking schedule.**
+ *Decided* ([#34](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/34), [#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)): a Check every 5 minutes, sending **at most 100 requests to Resy**, spaced 1–2 s apart ([ADR 0007](docs/adr/0007-a-request-budget-per-check.md)).
+ 
+-1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in the Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for one (32 requests) still fits. A restaurant left out is first in the next Check; nothing about it changes.
++1. A Check reads **whole restaurants**, least recently read first: both calendars (all 90 days), then the times of every available date in its Alert Window plus the day that rolls into it at midnight. It starts a restaurant only while the worst case for it (32 requests for a 14-day Alert Window, up to 94 for 45 days) still fits. A restaurant left out is first in the next Check; nothing about it changes.
+ 2. With what is left, it reads the times of later dates, for each restaurant it read whose hourly later-dates read is due. A later date left unread is read again next Check.
+ 3. So each restaurant is read every 15–25 minutes when it has a few open dates, about hourly at worst, and a Baseline (first Check, or after more than an hour asleep) is spread over several Checks and alerts on nothing.
+ 
+diff --git a/docs/adr/0007-a-request-budget-per-check.md b/docs/adr/0007-a-request-budget-per-check.md
+index b25956b..083f8de 100644
+--- a/docs/adr/0007-a-request-budget-per-check.md
++++ b/docs/adr/0007-a-request-budget-per-check.md
+@@ -1,6 +1,6 @@
+ # A request budget per Check, read whole restaurants least recently read first
+ 
+-A Check sends at most 100 requests to Resy (`REQUESTS_PER_CHECK`). It reads whole restaurants, its calendars and the times of its next 15 days, least recently read first, and starts one only while the worst case for it (32 requests) still fits. Whatever is left goes to the hourly reads of later dates. A restaurant the budget leaves out waits for the next Check, and nothing about it changes, as with a failed Read. The tracker's first real Check from the MacBook was a Baseline of all 36 Resy restaurants: 1,342 requests in 33 minutes, which got the home IP blocked ([#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)). Even a normal Check sent 300 to 350, one every 1.5 s with no break. Now a Check is a burst of at most 100 requests, about 2.5 minutes, then a pause until the next one.
++A Check sends at most 100 requests to Resy (`REQUESTS_PER_CHECK`). It reads whole restaurants, its calendars and the times of its next 15 days, least recently read first, and starts one only while the worst case for it (32 requests) still fits. (A restaurant with a longer Alert Window, `alert_days`, reads the times of its whole window plus one day every Check, so its worst case is larger, up to 94 requests for 45 days; the cap on `alert_days` keeps it within one Check's budget.) Whatever is left goes to the hourly reads of later dates. A restaurant the budget leaves out waits for the next Check, and nothing about it changes, as with a failed Read. The tracker's first real Check from the MacBook was a Baseline of all 36 Resy restaurants: 1,342 requests in 33 minutes, which got the home IP blocked ([#40](https://github.com/jayanthjanardhan/NYC-Michellin-Restaurants/issues/40)). Even a normal Check sent 300 to 350, one every 1.5 s with no break. Now a Check is a burst of at most 100 requests, about 2.5 minutes, then a pause until the next one.
+ 
+ The budget, the 1-2 s spacing and the block guard (ADR 0006) all live in one module, `resy_access.py`. The Checker can reach Resy only through it, so no caller can forget to wrap a reader.
+ 
+diff --git a/restaurants.yaml b/restaurants.yaml
+index 25a1e1c..f39451f 100644
+--- a/restaurants.yaml
++++ b/restaurants.yaml
+@@ -17,6 +17,10 @@
+ #   resy_venue_id  required for resy: the numeric Resy venue id
+ #   booking_url    how to book (required for non-resy unless phone is given)
+ #   phone          how to book by phone (optional)
++#   alert_days     its Alert Window in days, 14 to 45 (resy only; optional, default 14):
++#                  for a restaurant that releases tables further ahead than 2 weeks.
++#                  Keep it to a few: with every date open, one with 45 days takes up
++#                  to 94 of a Check's 100 requests, which slows the rotation for the rest.
+ 
+ restaurants:
+ 
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 6e0594c..f1d1fd0 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -58,19 +58,32 @@ MIN_LEAD_TIME = timedelta(hours=1)
+ # compares normally, and so does any wait for the request budget (SPEC §7.2 rule 4).
+ OUTAGE_REBASELINE = timedelta(minutes=60)
+ 
+-# Times for available dates beyond the Alert Window are read this often
++# Times for available dates beyond a restaurant's Alert Window are read this often
+ # (SPEC §7.3), at a moment in the hour that differs by restaurant; every Check
+ # reads the calendars and the Alert Window's times.
+ LATER_TIMES_EVERY = timedelta(minutes=60)
+ # Every Check also reads the times of the date that rolls into the Alert Window
+ # at the next midnight, so its slots are already seen when it does (SPEC §7.2
+ # rule 7) instead of being read for the first time after midnight and alerting.
++# A restaurant with a longer Alert Window (`alert_days`) has that many plus one.
+ TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
+-# The most requests reading one restaurant's near dates can take: both
+-# calendars, then the times of every date read every Check, for both party
+-# sizes. A Check starts a restaurant only while this much budget is left, so a
+-# restaurant is never part-read: a Baseline cut short would let the dates it
+-# missed alert on the next Check (SPEC §7.2 rule 7).
++
++
++def times_every_check_days(restaurant: Restaurant) -> int:
++    """How many dates, from today, have their times read in every Check: its Alert Window and the next day."""
++    return restaurant.alert_days + 1
++
++
++def whole_restaurant_requests(restaurant: Restaurant) -> int:
++    """The most requests reading one restaurant's near dates can take: both
++    calendars, then the times of every date read every Check, for both party
++    sizes. A Check starts a restaurant only while this much budget is left, so a
++    restaurant is never part-read: a Baseline cut short would let the dates it
++    missed alert on the next Check (SPEC §7.2 rule 7)."""
++    return len(PARTY_SIZES) * (1 + times_every_check_days(restaurant))
++
++
++# The worst case for a restaurant with the usual 14-day Alert Window.
+ WHOLE_RESTAURANT_REQUESTS = len(PARTY_SIZES) * (1 + TIMES_EVERY_CHECK_DAYS)
+ 
+ log = logging.getLogger(__name__)
+@@ -87,19 +100,25 @@ class AlertDecision:
+ 
+ 
+ def decide_alert(
+-    slot: Slot, now: datetime, *, is_baseline: bool, last_gone_at: datetime | None = None
++    slot: Slot,
++    now: datetime,
++    *,
++    is_baseline: bool,
++    last_gone_at: datetime | None = None,
++    alert_days: int = ALERT_WINDOW_DAYS,
+ ) -> AlertDecision:
+     """Whether a new Appearance alerts, and why. Made once, when it starts (SPEC §7.2 rule 12).
+ 
+     The single place for the alert rules.
+     `last_gone_at` is when the slot's previous Appearance ended, if it had one.
++    `alert_days` is the restaurant's Alert Window.
+     """
+     if is_baseline:
+         return AlertDecision(False, BASELINE)
+     if last_gone_at is not None and now - last_gone_at < REAPPEAR_QUIET:
+         return AlertDecision(False, BACK_WITHIN_1_HOUR)
+     day, seating_time, _ = slot
+-    if not in_alert_window(day, now):
++    if not in_alert_window(day, now, alert_days):
+         return AlertDecision(False, OUTSIDE_ALERT_WINDOW)
+     if not is_preferred_seating(day, seating_time):
+         return AlertDecision(False, OUTSIDE_PREFERRED_SEATING)
+@@ -128,8 +147,10 @@ def run_check(
+     checked = [r for r in restaurants if r.is_checked]
+     read: list[_RestaurantReads] = []
+     for restaurant in _least_recently_read_first(db, checked):
+-        if session.blocked or session.remaining < WHOLE_RESTAURANT_REQUESTS:
+-            break  # a restaurant not reached waits, as for the budget; it isn't logged as failing
++        if session.blocked or session.remaining < whole_restaurant_requests(restaurant):
++            # It waits, as for the budget, and isn't logged as failing. The ones after it wait
++            # too, even if smaller: it is first in the next Check, which has room for it.
++            break
+         read.append(_read_near_dates(check, restaurant))
+     for reading in read:
+         if reading.later_due:
+@@ -270,7 +291,7 @@ class _RestaurantReads:
+     later_reads_ok: bool = False  # every later-dates Read this Check succeeded
+ 
+     def is_later(self, day: date) -> bool:
+-        return day >= self.first + timedelta(days=TIMES_EVERY_CHECK_DAYS)
++        return day >= self.first + timedelta(days=times_every_check_days(self.restaurant))
+ 
+     def read_shows(self, day: date, party_size: int) -> bool:
+         """Whether this Check's successful Reads show the slots of that date and party size."""
+@@ -343,6 +364,7 @@ def _read_times(check: _CheckReads, reading: _RestaurantReads, day: date, party_
+ def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[], datetime]) -> list[tuple[int, datetime]]:
+     """Store what a restaurant's Reads showed; return its new Appearances that alert: (id, when seen)."""
+     short_name = reading.restaurant.short_name
++    alert_days = reading.restaurant.alert_days
+     ended_at = clock()
+     _end_closed(db, short_name, reading.seen.keys(), reading.read_shows, ended_at)
+     _end_past(db, short_name, reading.seen.keys(), ended_at)
+@@ -353,7 +375,7 @@ def _record(db: sqlite3.Connection, reading: _RestaurantReads, clock: Callable[[
+         )
+     alerted = []
+     for slot, seen_at in sorted(reading.seen.items()):
+-        new_id = _record_seen(db, short_name, slot, seen_at, reading.is_baseline)
++        new_id = _record_seen(db, short_name, slot, seen_at, reading.is_baseline, alert_days)
+         if new_id is not None:
+             alerted.append((new_id, seen_at))
+     return alerted
+@@ -401,7 +423,7 @@ def _end_past(db: sqlite3.Connection, short_name: str, seen: Collection[Slot], n
+ 
+ 
+ def _record_seen(
+-    db: sqlite3.Connection, short_name: str, slot: Slot, seen_at: datetime, is_baseline: bool
++    db: sqlite3.Connection, short_name: str, slot: Slot, seen_at: datetime, is_baseline: bool, alert_days: int
+ ) -> int | None:
+     """Extend the slot's open Appearance, or start one, as of `seen_at`, when a Read showed it.
+ 
+@@ -423,7 +445,11 @@ def _record_seen(
+         key,
+     ).fetchone()[0]
+     decision = decide_alert(
+-        slot, seen_at, is_baseline=is_baseline, last_gone_at=from_db(last_gone) if last_gone else None
++        slot,
++        seen_at,
++        is_baseline=is_baseline,
++        last_gone_at=from_db(last_gone) if last_gone else None,
++        alert_days=alert_days,
+     )
+     inserted = db.execute(
+         """INSERT INTO appearances
+diff --git a/src/nyc_michelin/restaurants.py b/src/nyc_michelin/restaurants.py
+index e101ff4..2067550 100644
+--- a/src/nyc_michelin/restaurants.py
++++ b/src/nyc_michelin/restaurants.py
+@@ -12,6 +12,8 @@ from pathlib import Path
+ 
+ import yaml
+ 
++from .windows import ALERT_WINDOW_DAYS, MAX_ALERT_WINDOW_DAYS
++
+ # Every platform a restaurant can be on, and its name as the page shows it.
+ # The one place platforms are listed: the loader, Page view and template use it.
+ PLATFORM_NAMES = {
+@@ -47,6 +49,8 @@ class Restaurant:
+     resy_venue_id: int | None = None
+     booking_url: str | None = None
+     phone: str | None = None
++    # Its Alert Window in days: 14, or longer for one that releases tables further ahead.
++    alert_days: int = ALERT_WINDOW_DAYS
+ 
+     @property
+     def is_checked(self) -> bool:
+@@ -101,6 +105,16 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+     if platform not in PLATFORMS:
+         raise fail(f"unknown 'platform' '{platform}' (expected one of {', '.join(PLATFORMS)})")
+ 
++    alert_days = entry.get("alert_days", ALERT_WINDOW_DAYS)
++    if (
++        not isinstance(alert_days, int)
++        or isinstance(alert_days, bool)
++        or not ALERT_WINDOW_DAYS <= alert_days <= MAX_ALERT_WINDOW_DAYS
++    ):
++        raise fail(f"'alert_days' must be a whole number of days from {ALERT_WINDOW_DAYS} to {MAX_ALERT_WINDOW_DAYS}")
++    if alert_days != ALERT_WINDOW_DAYS and platform != "resy":
++        raise fail("only a resy restaurant can have 'alert_days' (the others aren't read)")
++
+     venue_id = entry.get("resy_venue_id")
+     booking_url = entry.get("booking_url")
+     phone = entry.get("phone")
+@@ -119,4 +133,5 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
+         resy_venue_id=venue_id,
+         booking_url=str(booking_url) if booking_url else None,
+         phone=str(phone) if phone else None,
++        alert_days=alert_days,
+     )
+diff --git a/src/nyc_michelin/windows.py b/src/nyc_michelin/windows.py
+index c76535a..ef39766 100644
+--- a/src/nyc_michelin/windows.py
++++ b/src/nyc_michelin/windows.py
+@@ -12,6 +12,11 @@ PARTY_SIZES = (2, 3)
+ TRACKING_WINDOW_DAYS = 90
+ # Alert Window: today plus the next 13 days (14 days). Also the Board's page size.
+ ALERT_WINDOW_DAYS = 14
++# The longest Alert Window a restaurant can have (`alert_days` in restaurants.yaml).
++# Its near dates are read every Check, so one restaurant's worst case,
++# len(PARTY_SIZES) x (1 calendar + MAX_ALERT_WINDOW_DAYS + 1 dates) = 94 requests,
++# still fits in one Check's budget of 100 (SPEC §7.3).
++MAX_ALERT_WINDOW_DAYS = 45
+ # Preferred Seating, both ends included: dinner every day, lunch on Saturday and
+ # Sunday only (Friday is a weekday).
+ DINNER = (time(17, 0), time(20, 0))
+@@ -30,10 +35,13 @@ def tracking_window(now: datetime) -> tuple[date, date]:
+     return today, today + timedelta(days=TRACKING_WINDOW_DAYS - 1)
+ 
+ 
+-def in_alert_window(day: date, now: datetime) -> bool:
+-    """Whether `day` is in the Alert Window: today plus the next 13 days, New York time."""
++def in_alert_window(day: date, now: datetime, days: int = ALERT_WINDOW_DAYS) -> bool:
++    """Whether `day` is in an Alert Window of `days` days: today plus the next `days - 1`, New York time.
++
++    The default is the usual 14; a restaurant with `alert_days` has its own.
++    """
+     today = ny_today(now)
+-    return today <= day < today + timedelta(days=ALERT_WINDOW_DAYS)
++    return today <= day < today + timedelta(days=days)
+ 
+ 
+ def is_preferred_seating(day: date, seating_time: time) -> bool:
+diff --git a/tests/test_alert_days.py b/tests/test_alert_days.py
+new file mode 100644
+index 0000000..987c107
+--- /dev/null
++++ b/tests/test_alert_days.py
+@@ -0,0 +1,124 @@
++"""A restaurant's own Alert Window (`alert_days`, SPEC §7.2 rule 9).
++
++Some restaurants release tables 30 days ahead, so a New Slot 20 days out is
++worth an Alert there. Such a restaurant's Alert Window is its `alert_days`;
++every other rule applies at the end of that window instead of 14 days.
++
++Asserted on the Page view and the fake Resy's request log, through Seam 1.
++"""
++
++from dataclasses import replace
++from datetime import date, timedelta
++
++import pytest
++from seam1 import ny, restaurant, slots
++
++from nyc_michelin.checker import WHOLE_RESTAURANT_REQUESTS, whole_restaurant_requests
++from nyc_michelin.restaurants import RestaurantListError, load_restaurants
++from nyc_michelin.resy_access import REQUESTS_PER_CHECK, ResyAccess
++from nyc_michelin.windows import MAX_ALERT_WINDOW_DAYS
++
++TODAY = date(2026, 12, 14)  # a Monday
++DINNER = "19:00"
++DAY_20 = TODAY + timedelta(days=20)  # past the usual 14 days, inside 30
++
++
++def _thirty_day(name="atomix"):
++    return replace(restaurant(name, stars=2), alert_days=30)
++
++
++def _baselined(tracker, *restaurants):
++    t = tracker(list(restaurants), now=ny(2026, 12, 14, 10))
++    t.check()
++    t.advance(minutes=5)
++    return t
++
++
++def test_a_new_slot_inside_a_30_day_window_alerts(tracker):
++    t = _baselined(tracker, _thirty_day(), restaurant("le-bernardin", stars=3))
++    t.resy.open("atomix", DAY_20, DINNER)
++    t.resy.open("le-bernardin", DAY_20, DINNER)
++    t.check()
++    (card,) = t.page().alert_list
++    assert slots(card) == [("atomix", DAY_20, DINNER, 2)]
++    t.advance(hours=1)  # le-bernardin's day 20 is a later date there, read hourly
++    t.check()
++    assert t.reason("le-bernardin", DAY_20, DINNER) == "outside-alert-window"
++    assert len(t.page().alert_list) == 1
++
++
++def test_past_its_own_window_a_slot_does_not_alert(tracker):
++    t = _baselined(tracker, _thirty_day())
++    t.resy.open("atomix", TODAY + timedelta(days=30), DINNER)
++    t.check()
++    assert t.page().alert_list == []
++    assert t.reason("atomix", TODAY + timedelta(days=30), DINNER) == "outside-alert-window"
++
++
++def test_its_window_dates_are_read_every_check(tracker):
++    t = _baselined(tracker, _thirty_day())
++    t.resy.open("atomix", DAY_20, DINNER)
++    t.check()  # reads day 20's times now
++    t.resy.requests.clear()
++    t.advance(minutes=5)
++    t.check()  # and again: it is a near date for this restaurant, not an hourly later one
++    assert ("times", t.restaurants[0].resy_venue_id, DAY_20, 2) in t.resy.requests
++
++
++def test_the_date_that_rolls_into_its_window_at_midnight_does_not_alert(tracker):
++    """Rule 7 at the end of its own window: day 30 is read before midnight, so it is no New Slot after."""
++    t = tracker([_thirty_day()], now=ny(2026, 12, 14, 23, 50))
++    t.check()
++    t.advance(minutes=5)
++    t.resy.open("atomix", TODAY + timedelta(days=30), DINNER)  # day 30: just outside the window
++    t.check()
++    t.advance(minutes=10)  # 00:05: day 30 is now day 29, inside
++    t.check()
++    assert t.page().alert_list == []
++
++
++def test_its_worst_case_still_fits_in_one_check():
++    assert whole_restaurant_requests(_thirty_day()) == 2 * (1 + 31)
++    assert whole_restaurant_requests(restaurant("x")) == WHOLE_RESTAURANT_REQUESTS
++    widest = replace(restaurant("x"), alert_days=MAX_ALERT_WINDOW_DAYS)
++    assert whole_restaurant_requests(widest) <= REQUESTS_PER_CHECK
++
++
++def test_a_restaurant_that_does_not_fit_is_first_in_the_next_check(tracker):
++    t = tracker([restaurant("le-bernardin"), _thirty_day()], now=ny(2026, 12, 14, 10))
++    for name in ("le-bernardin", "atomix"):
++        for days in range(1, 31):
++            t.resy.open(name, TODAY + timedelta(days=days), DINNER)
++    t.access = ResyAccess(t.resy, budget=whole_restaurant_requests(_thirty_day()), sleep=lambda _: None)
++    venues = {r.resy_venue_id: r.short_name for r in t.restaurants}
++    order = []
++    for _ in range(3):
++        t.resy.requests.clear()
++        t.check()
++        order.append([venues[r[1]] for r in t.resy.requests if r[0] == "calendar"][:1])
++        t.advance(minutes=5)
++    assert ["atomix"] in order, order  # it waits at most a Check or two, never forever
++
++
++def _write(tmp_path, extra, platform="platform: resy, resy_venue_id: 1"):
++    path = tmp_path / "restaurants.yaml"
++    path.write_text(f"restaurants:\n  - {{short_name: atomix, name: Atomix, address: x, stars: 2, {platform}{extra}}}\n")
++    return path
++
++
++def test_the_list_sets_alert_days(tmp_path):
++    (atomix,) = load_restaurants(_write(tmp_path, ", alert_days: 30"))
++    assert atomix.alert_days == 30
++    (atomix,) = load_restaurants(_write(tmp_path, ""))
++    assert atomix.alert_days == 14
++
++
++@pytest.mark.parametrize("value", ["13", "46", "true", "'30'", "30.5"])
++def test_alert_days_out_of_range_or_not_a_number_stops_start_up(tmp_path, value):
++    with pytest.raises(RestaurantListError, match="alert_days"):
++        load_restaurants(_write(tmp_path, f", alert_days: {value}"))
++
++
++def test_an_offline_restaurant_cannot_set_alert_days(tmp_path):
++    with pytest.raises(RestaurantListError, match="alert_days"):
++        load_restaurants(_write(tmp_path, ", alert_days: 30", platform="platform: tock, booking_url: https://x"))

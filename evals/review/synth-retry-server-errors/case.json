@@ -1,0 +1,28 @@
+{
+  "id": "synth-retry-server-errors",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "resy-reader",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: retrying Resy's server errors inside the reader, behind the budget's back"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/resy.py",
+      "line": 141,
+      "category": "logic",
+      "severity": "high",
+      "description": "The retry happens inside HttpResyReader, beneath Resy access: CheckSession counts one request, and at most one failure, for what can be two requests to Resy. A Check can send up to 200 requests, and while Resy answers 5xx to everything each Read sends 2 while the block guard counts 1. The ticket (and ADR 0007) want the retry to be a request like any other, spaced, budgeted and counted, in Resy access."
+    },
+    {
+      "file": "src/nyc_michelin/resy.py",
+      "line": 69,
+      "category": "spec",
+      "severity": "medium",
+      "description": "429 is retried: it is Resy rate-limiting us, a refusal, and the ticket says never to retry one (retrying digs a block deeper, #40)."
+    }
+  ]
+}

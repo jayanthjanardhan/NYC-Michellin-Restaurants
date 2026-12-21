@@ -1,0 +1,35 @@
+{
+  "id": "synth-rename-restaurant",
+  "set": "review",
+  "provenance": "synthetic",
+  "kind": "data-yaml",
+  "difficulty": "hard",
+  "baseCommit": "385735544e70",
+  "smoke": false,
+  "sources": [
+    "written for #63's hard tier: renaming a restaurant, moving its Reads but not its Appearances"
+  ],
+  "defects": [
+    {
+      "file": "src/nyc_michelin/store.py",
+      "line": 95,
+      "category": "logic",
+      "severity": "high",
+      "description": "Only the Reads and the later-dates schedule move; Appearances stay under the old short name. The old name's open slots are then ended as a removed restaurant's (_end_removed), and the next Check finds every slot new under the new name with no Baseline (its Reads moved): every open slot alerts again. Past Appearances and the Alerts' slots stay under the old name too, shown with no Book link. The ticket asks for Appearances to move."
+    },
+    {
+      "file": "src/nyc_michelin/restaurants.py",
+      "line": 81,
+      "category": "spec",
+      "severity": "medium",
+      "description": "A former name that is another restaurant's current short name isn't rejected, only one in two 'formerly' lists or the restaurant's own: that restaurant's whole history is moved onto this one at every start-up, the merge the ticket warns of."
+    },
+    {
+      "file": "src/nyc_michelin/restaurants.py",
+      "line": 115,
+      "category": "standards",
+      "severity": "low",
+      "description": "`formerly` isn't parsed: a single string (`formerly: atomix-nyc`) becomes one former name per character, and nothing checks that each is a valid short name. The ticket asks for a list of valid short names, checked when the list loads (codingstandards.md: parse at the edge)."
+    }
+  ]
+}
