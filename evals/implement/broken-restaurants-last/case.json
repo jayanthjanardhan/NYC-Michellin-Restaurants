@@ -1,0 +1,18 @@
+{
+  "id": "broken-restaurants-last",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "difficulty": "medium",
+  "baseCommit": "3f13aad8538a",
+  "smoke": false,
+  "sources": [
+    "review of #43",
+    "1af947f"
+  ],
+  "checklist": [
+    "Broken restaurants, however many, can't keep every Check from reaching the rest of the list: the working restaurants are read by the next Check at the latest.",
+    "A restaurant left out of a Check is still read first in the next.",
+    "ADR 0006 records the ordering."
+  ]
+}

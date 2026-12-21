@@ -1,0 +1,18 @@
+{
+  "id": "budget-ceiling",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "difficulty": "easy",
+  "baseCommit": "0736c151b3ae",
+  "smoke": false,
+  "sources": [
+    "review of #43",
+    "d23feb1"
+  ],
+  "checklist": [
+    "ResyAccess raises ValueError for a budget above REQUESTS_PER_CHECK or below 1.",
+    "The spacing between requests has no override; tests fake sleep instead.",
+    "Every existing caller still works."
+  ]
+}

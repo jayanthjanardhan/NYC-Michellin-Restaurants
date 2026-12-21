@@ -1,0 +1,19 @@
+{
+  "id": "alert-rules",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "alert-logic",
+  "difficulty": "hard",
+  "baseCommit": "cff516253187",
+  "smoke": false,
+  "sources": [
+    "#29",
+    "17a5650"
+  ],
+  "checklist": [
+    "The Alert Window, Preferred Seating and too-soon rules are applied in New York time.",
+    "The alert decision is made once, when the Appearance starts, and is never revisited on later Checks.",
+    "Each suppressed Appearance stores which rule suppressed it.",
+    "Suppressed slots still show on the Board."
+  ]
+}

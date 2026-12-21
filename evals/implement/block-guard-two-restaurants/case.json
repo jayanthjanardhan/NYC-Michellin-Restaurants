@@ -1,0 +1,17 @@
+{
+  "id": "block-guard-two-restaurants",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "297b6d5ccce2",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "c21f40f"
+  ],
+  "checklist": [
+    "A run of failed Reads at a single restaurant does not stop the Check.",
+    "Failures spanning two or more restaurants still stop the Check after 6 in a row."
+  ]
+}

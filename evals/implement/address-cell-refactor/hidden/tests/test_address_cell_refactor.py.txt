@@ -1,0 +1,19 @@
+"""The Board's address cell is built in one place (refactor case)."""
+
+import dataclasses
+from pathlib import Path
+
+import nyc_michelin
+from nyc_michelin.page import BoardRow, OfflineRow
+
+
+def test_rows_carry_the_address_but_no_stored_maps_link():
+    for row in (BoardRow, OfflineRow):
+        fields = {f.name for f in dataclasses.fields(row)}
+        assert "address" in fields
+        assert not any("map" in name for name in fields), row
+
+
+def test_the_template_writes_the_address_cell_once():
+    template = (Path(nyc_michelin.__file__).parent / "templates" / "board.html").read_text()
+    assert template.count('<td class="address"') == 1

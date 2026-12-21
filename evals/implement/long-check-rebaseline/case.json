@@ -1,0 +1,19 @@
+{
+  "id": "long-check-rebaseline",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "e8814b9e0dd6",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "ae9adfd"
+  ],
+  "checklist": [
+    "A restaurant is re-baselined only when more than an hour has passed since its own last successful calendar Read, measured in real time.",
+    "Each Read in the Read log carries the time it actually happened.",
+    "The failure banner still counts failed Checks rather than failed Reads.",
+    "The scheduler passes its clock to the Check."
+  ]
+}

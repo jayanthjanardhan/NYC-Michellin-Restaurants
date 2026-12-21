@@ -1,0 +1,17 @@
+"""A restaurant's calendar Read is named, and reading times returns nothing (refactor case)."""
+
+import dataclasses
+import inspect
+
+from nyc_michelin import checker
+
+
+def test_a_calendar_read_is_a_named_dataclass():
+    assert dataclasses.is_dataclass(checker._Calendar)
+    assert {f.name for f in dataclasses.fields(checker._Calendar)} == {"available", "times_read"}
+    assert checker._Calendar({1}).times_read == set()
+
+
+def test_reading_times_returns_nothing():
+    returns = inspect.signature(checker._read_times).return_annotation
+    assert returns in (None, "None")

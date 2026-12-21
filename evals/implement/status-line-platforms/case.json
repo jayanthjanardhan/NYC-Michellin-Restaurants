@@ -1,0 +1,18 @@
+{
+  "id": "status-line-platforms",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "medium",
+  "baseCommit": "318c6bf10132",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "e6e37ce"
+  ],
+  "checklist": [
+    "The status line names each booking platform used by an Offline Restaurant on the list, once, by display name.",
+    "It names no platform that nothing on the list uses.",
+    "Platform display names are defined in one place, not repeated in the template and the code."
+  ]
+}

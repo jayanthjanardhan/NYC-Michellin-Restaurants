@@ -4,6 +4,8 @@ import * as path from "node:path";
 import { describe, test } from "node:test";
 import { baseTest, fixPatch, type ImplementFixture, makeImplementEvals, REPO } from "./fixture";
 import { proc } from "./proc";
+import * as os from "node:os";
+import { lintCheck } from "./grade";
 import { validateImplementSet } from "./validate";
 
 // The Implement case validator, on cases built from the Joo Ok fix (fixture.ts).
@@ -28,6 +30,12 @@ const reasonsOf = (checks: ReturnType<typeof check>) => checks.flatMap((c) => c.
 describe("eval validate implement", () => {
   test("a case whose hidden tests fail at the base and pass with the reference is valid", () => {
     assert.deepEqual(check({ good: {} }), [{ caseId: "good", status: "valid", reasons: [] }]);
+  });
+
+  test("a project that doesn't use ruff yet isn't held to it", () => {
+    const clone = fs.mkdtempSync(path.join(os.tmpdir(), "eval-noruff-"));
+    fs.writeFileSync(path.join(clone, "pyproject.toml"), '[project]\nname = "x"\n[dependency-groups]\ndev = ["pytest"]\n');
+    assert.deepEqual(lintCheck(clone, {}), { passed: true, output: "ruff isn't set up at this commit: not checked." });
   });
 
   test("a case whose hidden tests already pass at the base commit is rejected with that reason", () => {

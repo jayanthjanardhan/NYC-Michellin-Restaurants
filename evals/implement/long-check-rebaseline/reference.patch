@@ -1,0 +1,186 @@
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 73a1a1a..480decf 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -96,12 +96,17 @@ def run_check(
+     db: sqlite3.Connection,
+     restaurants: list[Restaurant],
+     reader: ResyReader,
+-    now: datetime,
++    clock: Callable[[], datetime],
+ ) -> None:
++    """Run one Check. `clock` gives the time as the Check goes: a Check can run
++    long, so each Read is logged, and each slot judged, at the time it happened.
++    """
++    check_at = clock()  # tells this Check's Reads apart in the Read log
+     alerted: list[int] = []  # ids of new Appearances that alert in this Check
+     for restaurant in restaurants:
+         if restaurant.is_checked:
+-            alerted += _check_restaurant(db, restaurant, reader, now)
++            alerted += _check_restaurant(db, restaurant, reader, clock, check_at)
++    now = clock()
+     if alerted:
+         _write_alert(db, now, alerted)
+     _end_removed(db, restaurants, now)
+@@ -115,7 +120,7 @@ def apply_retention(db: sqlite3.Connection, now: datetime) -> None:
+     (the last Read that showed it open), so one still being seen is never
+     deleted, and one left open on a past date (never ended, see `_end_closed`)
+     goes a year after it was last seen. An Alert is never older than its
+-    Appearances' last sighting, so a kept Alert keeps all its slots.
++    Appearances' last seen, so a kept Alert keeps all its slots.
+     """
+     history_cutoff = to_db(now - HISTORY_KEPT)
+     db.execute(
+@@ -157,9 +162,18 @@ def _write_alert(db: sqlite3.Connection, now: datetime, appearance_ids: list[int
+ 
+ 
+ def _check_restaurant(
+-    db: sqlite3.Connection, restaurant: Restaurant, reader: ResyReader, now: datetime
++    db: sqlite3.Connection,
++    restaurant: Restaurant,
++    reader: ResyReader,
++    clock: Callable[[], datetime],
++    check_at: datetime,
+ ) -> list[int]:
+     """Read one restaurant; return the ids of its new Appearances that alert."""
++    now = clock()  # when this restaurant's Reads start
++
++    def log_read(kind: str, party_size: int, day: date | None, error: Exception | None) -> None:
++        _log_read(db, restaurant, clock(), check_at, kind, party_size, day, error)
++
+     is_baseline = _needs_baseline(db, restaurant.short_name, now)
+     reads_later_times = is_baseline or _later_times_due(db, restaurant.short_name, now)
+     first, last = tracking_window(now)
+@@ -172,9 +186,9 @@ def _check_restaurant(
+         try:
+             available = reader.read_calendar(restaurant.resy_venue_id, party_size, first, last)
+         except ReadFailed as error:
+-            _log_read(db, restaurant, now, "calendar", party_size, None, error)
++            log_read("calendar", party_size, None, error)
+             continue
+-        _log_read(db, restaurant, now, "calendar", party_size, None, None)
++        log_read("calendar", party_size, None, None)
+         times_read: set[date] = set()
+         calendars[party_size] = (available, times_read)
+ 
+@@ -184,9 +198,9 @@ def _check_restaurant(
+             try:
+                 times = reader.read_times(restaurant.resy_venue_id, day, party_size)
+             except ReadFailed as error:
+-                _log_read(db, restaurant, now, "times", party_size, day, error)
++                log_read("times", party_size, day, error)
+                 continue
+-            _log_read(db, restaurant, now, "times", party_size, day, None)
++            log_read("times", party_size, day, None)
+             times_read.add(day)
+             seen.update((day, t, party_size) for t in times)
+ 
+@@ -269,9 +283,11 @@ def _record_seen(
+ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
+     """A silent Baseline: the restaurant's first good Read, or its first after an outage.
+ 
+-    The outage is measured from the last successful calendar Read. Calendar
+-    Reads run on every Check, so a gap there means Reads failed or the checker
+-    didn't run; times Reads on a slower schedule (#34) never cause a Baseline.
++    The outage is measured from the real time of the last successful calendar
++    Read to `now`, when this restaurant's Reads start, so a long Check (other
++    restaurants read in between) isn't an outage. Calendar Reads run on every
++    Check, so a gap there means Reads failed or the checker didn't run; times
++    Reads on a slower schedule (#34) never cause a Baseline.
+     """
+     last_good = _last_good_calendar_read(db, short_name)
+     return last_good is None or now - last_good > OUTAGE_REBASELINE
+@@ -294,17 +310,20 @@ def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetim
+ def _log_read(
+     db: sqlite3.Connection,
+     restaurant: Restaurant,
+-    now: datetime,
++    at: datetime,
++    check_at: datetime,
+     kind: str,
+     party_size: int,
+     day: date | None,
+     error: Exception | None,
+ ) -> None:
+     db.execute(
+-        "INSERT INTO reads (restaurant, at, kind, party_size, date, ok, error) VALUES (?, ?, ?, ?, ?, ?, ?)",
++        """INSERT INTO reads (restaurant, at, check_at, kind, party_size, date, ok, error)
++           VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+         (
+             restaurant.short_name,
+-            to_db(now),
++            to_db(at),
++            to_db(check_at),
+             kind,
+             party_size,
+             day.isoformat() if day else None,
+diff --git a/src/nyc_michelin/page.py b/src/nyc_michelin/page.py
+index 74193a6..b5918f4 100644
+--- a/src/nyc_michelin/page.py
++++ b/src/nyc_michelin/page.py
+@@ -241,12 +241,12 @@ FAILED_CHECKS_FOR_BANNER = 3
+ def _resy_failing(db: sqlite3.Connection) -> bool:
+     """Whether each of the last 3 Checks that read Resy had no successful Read.
+ 
+-    A Check is told apart in the Read log by its time (every Read of one Check
+-    is logged at the Check's time). One Check with any good Read clears it.
++    A Check is told apart in the Read log by its start time (`check_at`; each
++    Read's own `at` is when it happened). One Check with any good Read clears it.
+     """
+     recent = db.execute(
+         """SELECT MAX(ok) AS any_ok FROM reads
+-           GROUP BY at ORDER BY at DESC LIMIT ?""",
++           GROUP BY check_at ORDER BY check_at DESC LIMIT ?""",
+         (FAILED_CHECKS_FOR_BANNER,),
+     ).fetchall()
+     return len(recent) == FAILED_CHECKS_FOR_BANNER and not any(row["any_ok"] for row in recent)
+diff --git a/src/nyc_michelin/schedule.py b/src/nyc_michelin/schedule.py
+index eb86deb..1f7ad2d 100644
+--- a/src/nyc_michelin/schedule.py
++++ b/src/nyc_michelin/schedule.py
+@@ -110,7 +110,7 @@ def start_scheduler(
+         now = clock()
+         log.info("Check started at %s", now.isoformat(timespec="seconds"))
+         with store.connect(db_path) as db:
+-            run_check(db, restaurants, reader, now)
++            run_check(db, restaurants, reader, clock)
+         log.info("Check finished in %.0f s", (clock() - now).total_seconds())
+ 
+     thread = threading.Thread(
+diff --git a/src/nyc_michelin/store.py b/src/nyc_michelin/store.py
+index 76ca71e..9897ebb 100644
+--- a/src/nyc_michelin/store.py
++++ b/src/nyc_michelin/store.py
+@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS alert_appearances (
+ CREATE TABLE IF NOT EXISTS reads (
+     id          INTEGER PRIMARY KEY,
+     restaurant  TEXT    NOT NULL,
+-    at          TEXT    NOT NULL,
++    at          TEXT    NOT NULL,   -- when the Read happened
++    check_at    TEXT,               -- when its Check started: one value per Check
+     kind        TEXT    NOT NULL,   -- 'calendar' or 'times'
+     party_size  INTEGER NOT NULL,
+     date        TEXT,               -- the date read, for 'times'
+@@ -67,12 +68,22 @@ def connect(path: str | Path) -> Iterator[sqlite3.Connection]:
+     db.row_factory = sqlite3.Row
+     try:
+         db.executescript(SCHEMA)
++        _migrate(db)
+         yield db
+         db.commit()
+     finally:
+         db.close()
+ 
+ 
++def _migrate(db: sqlite3.Connection) -> None:
++    """Bring a database made by an earlier version up to SCHEMA."""
++    columns = {row["name"] for row in db.execute("PRAGMA table_info(reads)")}
++    if "check_at" not in columns:
++        db.execute("ALTER TABLE reads ADD COLUMN check_at TEXT")
++        db.execute("UPDATE reads SET check_at = at")
++        db.commit()
++
++
+ def to_db(moment: datetime) -> str:
+     return moment.astimezone(UTC).isoformat(timespec="seconds")
+ 

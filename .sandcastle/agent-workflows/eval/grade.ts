@@ -47,13 +47,22 @@ export const runHiddenTests = ({ clone, hiddenDir, env }: GradeInputs): { files:
   return { files, result: check(clone, env, "uv", [...PYTEST, ...files]) };
 };
 
+// ruff, when the project at the clone's commit uses it. Cases from before the
+// project adopted ruff aren't held to it: their code never was.
+export const lintCheck = (clone: string, env: Record<string, string>): Check => {
+  const pyproject = path.join(clone, "pyproject.toml");
+  const usesRuff = fs.existsSync(pyproject) && /\bruff\b/.test(fs.readFileSync(pyproject, "utf8"));
+  if (!usesRuff) return { passed: true, output: "ruff isn't set up at this commit: not checked." };
+  return check(clone, env, "uv", ["run", "--quiet", "ruff", "check", "."]);
+};
+
 // Grades the clone as the agent left it: the hidden tests, then the whole
 // suite and ruff.
 export const gradeImplement = (inputs: GradeInputs): ImplementGrade => {
   const { clone, env } = inputs;
   const { files: tests, result: hiddenTests } = runHiddenTests(inputs);
   const suite = check(clone, env, "uv", PYTEST);
-  const lint = check(clone, env, "uv", ["run", "--quiet", "ruff", "check", "."]);
+  const lint = lintCheck(clone, env);
   return {
     pass: hiddenTests.passed && suite.passed && lint.passed,
     hiddenTestFiles: tests,

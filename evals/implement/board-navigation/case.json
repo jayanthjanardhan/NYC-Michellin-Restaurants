@@ -1,0 +1,19 @@
+{
+  "id": "board-navigation",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "hard",
+  "baseCommit": "3c13be903aab",
+  "smoke": false,
+  "sources": [
+    "#33",
+    "7affca1"
+  ],
+  "checklist": [
+    "The arrows page 14 days at a time through the 90-day Tracking Window and stop at its end.",
+    "The party-size filter (2, 3 or both) changes the cell counts.",
+    "A cell's detail lists its times as Resy booking links with Preferred Seating times highlighted.",
+    "Offline Restaurants show as grey rows with a link or phone number and no counts."
+  ]
+}

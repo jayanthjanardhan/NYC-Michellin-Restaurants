@@ -1,0 +1,18 @@
+{
+  "id": "closing-slots",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "cff516253187",
+  "smoke": false,
+  "sources": [
+    "#30",
+    "238f29f"
+  ],
+  "checklist": [
+    "A failed Read, of a restaurant or of one date's times, changes nothing: no slot is ended and nothing alerts.",
+    "A slot back after being gone under 60 minutes starts a new Appearance that doesn't alert, with the reason \"back within 1 hour\".",
+    "Last seen advances on each successful Read that still shows the slot; gone at is set by the first that doesn't."
+  ]
+}

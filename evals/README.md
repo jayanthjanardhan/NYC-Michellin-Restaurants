@@ -103,7 +103,9 @@ Before a case enters the set, check it:
 npm run eval -- validate implement --case <id>
 ```
 
-In throwaway clones of its base commit, the hidden tests must fail without a fix, and with `reference.patch` applied the hidden tests, the whole suite and ruff must pass. Each case is reported as `VALID`, `INVALID` with why (including a malformed case folder), or `ERROR` when the check itself couldn't run (git, uv, no such base commit), which says nothing about the case. Without `--case`, every case is checked, one folder at a time. It exits 0 only if every checked case is valid, 2 on an unknown `--case`, and no agent runs.
+In throwaway clones of its base commit, the hidden tests must fail without a fix, and with `reference.patch` applied the hidden tests, the whole suite and ruff must pass. Ruff is checked only where the project used it at the base commit: a case from before then isn't held to it, by the validator or in a run. Each case is reported as `VALID`, `INVALID` with why (including a malformed case folder), or `ERROR` when the check itself couldn't run (git, uv, no such base commit), which says nothing about the case. Without `--case`, every case is checked, one folder at a time. It exits 0 only if every checked case is valid, 2 on an unknown `--case`, and no agent runs.
+
+How the history cases were built, and what history left out, is in [history-inventory.md](history-inventory.md). A case split from a fix commit with several bugs may sit on a small base commit tagged `eval-base/<case-id>`: fetch tags (`git fetch --tags`) before running or validating it.
 
 ## A Review case
 

@@ -1,0 +1,17 @@
+{
+  "id": "off-resy-no-book-link",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "board-ui",
+  "difficulty": "easy",
+  "baseCommit": "5b4aceb54d20",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "c21f40f"
+  ],
+  "checklist": [
+    "An Alert slot has a Book link only when its restaurant is on the list and checked on Resy.",
+    "A restaurant that moved off Resy keeps its Alert slots, without Book links."
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "too-soon-by-read-time",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "alert-logic",
+  "difficulty": "hard",
+  "baseCommit": "ae9adfdefc34",
+  "smoke": false,
+  "sources": [
+    "review of #38",
+    "1d59096"
+  ],
+  "checklist": [
+    "The too-soon rule is applied against the time of the Read that found the slot, not the Check's start.",
+    "An Appearance's first and last seen are the times of the Reads that showed it.",
+    "An Alert's time is that of the Read of its last New Slot."
+  ]
+}

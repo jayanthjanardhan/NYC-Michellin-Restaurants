@@ -1,0 +1,19 @@
+{
+  "id": "budget-wait-not-outage",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "difficulty": "hard",
+  "baseCommit": "a7bc431d2910",
+  "smoke": false,
+  "sources": [
+    "review of #43",
+    "#40",
+    "d23feb1"
+  ],
+  "checklist": [
+    "A restaurant that went unread for over an hour only because of the request budget compares normally and its New Slots alert.",
+    "The silent re-baseline applies only when the tracker wasn't running for over an hour, or the restaurant's own calendar Reads kept failing for over an hour.",
+    "SPEC, GLOSSARY and ADR 0007 state the worst-case latency of about an hour."
+  ]
+}

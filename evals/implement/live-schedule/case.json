@@ -1,0 +1,18 @@
+{
+  "id": "live-schedule",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "schedule",
+  "difficulty": "hard",
+  "baseCommit": "67a77a936ff5",
+  "smoke": false,
+  "sources": [
+    "#34",
+    "25b30c7"
+  ],
+  "checklist": [
+    "Running the app starts a scheduler that runs a Check every 5 minutes with the real Resy reader.",
+    "Times beyond the Alert Window are read only hourly, and those reads never cause a Baseline by themselves.",
+    "Requests to Resy are spaced 1–2 seconds apart."
+  ]
+}

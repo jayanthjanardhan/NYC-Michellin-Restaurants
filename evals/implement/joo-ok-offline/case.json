@@ -1,0 +1,18 @@
+{
+  "id": "joo-ok-offline",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "data-yaml",
+  "difficulty": "easy",
+  "baseCommit": "9bf8d1678b3e",
+  "smoke": false,
+  "sources": [
+    "review of #42",
+    "272bac8"
+  ],
+  "checklist": [
+    "Joo Ok is an Offline Restaurant in restaurants.yaml.",
+    "Its way to book leads somewhere a table can actually be booked, not to its MICHELIN Guide page.",
+    "No other restaurant entry is changed."
+  ]
+}

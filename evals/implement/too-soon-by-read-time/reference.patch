@@ -1,0 +1,138 @@
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 900f45e..f63916d 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -22,7 +22,7 @@ from __future__ import annotations
+ import sqlite3
+ import zlib
+ from dataclasses import dataclass
+-from typing import Callable
++from typing import Callable, Collection
+ from datetime import date, datetime, time, timedelta
+ 
+ from .resy import ReadFailed, ResyReader
+@@ -104,13 +104,14 @@ def run_check(
+     long, so each Read is logged, and each slot judged, at the time it happened.
+     """
+     check_at = clock()  # tells this Check's Reads apart in the Read log
+-    alerted: list[int] = []  # ids of new Appearances that alert in this Check
++    alerted: list[tuple[int, datetime]] = []  # new Appearances that alert in this Check, and when seen
+     for restaurant in restaurants:
+         if restaurant.is_checked:
+             alerted += _check_restaurant(db, restaurant, reader, clock, check_at)
+     now = clock()
+     if alerted:
+-        _write_alert(db, now, alerted)
++        # The Alert is as of its last New Slot's Read.
++        _write_alert(db, max(seen_at for _, seen_at in alerted), [id for id, _ in alerted])
+     _end_removed(db, restaurants, now)
+     apply_retention(db, now)
+ 
+@@ -169,17 +170,20 @@ def _check_restaurant(
+     reader: ResyReader,
+     clock: Callable[[], datetime],
+     check_at: datetime,
+-) -> list[int]:
+-    """Read one restaurant; return the ids of its new Appearances that alert."""
++) -> list[tuple[int, datetime]]:
++    """Read one restaurant; return its new Appearances that alert: (id, when seen)."""
+     now = clock()  # when this restaurant's Reads start
+ 
+-    def log_read(kind: str, party_size: int, day: date | None, error: Exception | None) -> None:
+-        _log_read(db, restaurant, clock(), check_at, kind, party_size, day, error)
++    def log_read(kind: str, party_size: int, day: date | None, error: Exception | None) -> datetime:
++        """Log a Read that just finished; return when it did."""
++        at = clock()
++        _log_read(db, restaurant, at, check_at, kind, party_size, day, error)
++        return at
+ 
+     is_baseline = _needs_baseline(db, restaurant.short_name, now)
+     reads_later_times = _later_times_due(db, restaurant.short_name, now)
+     first, last = tracking_window(now)
+-    seen: set[Slot] = set()
++    seen: dict[Slot, datetime] = {}  # slots this Check's Reads show, and when each was read
+     # Per party size, what this Check's successful Reads show: dates the
+     # calendar showed as available, and those of them whose times were read.
+     calendars: dict[int, tuple[set[date], set[date]]] = {}
+@@ -202,9 +206,9 @@ def _check_restaurant(
+             except ReadFailed as error:
+                 log_read("times", party_size, day, error)
+                 continue
+-            log_read("times", party_size, day, None)
++            read_at = log_read("times", party_size, day, None)
+             times_read.add(day)
+-            seen.update((day, t, party_size) for t in times)
++            seen.update({(day, t, party_size): read_at for t in times})
+ 
+     def read_shows(day: date, party_size: int) -> bool:
+         """Whether this Check's successful Reads show the slots of that date and party size."""
+@@ -213,7 +217,7 @@ def _check_restaurant(
+         available, times_read = calendars[party_size]
+         return day not in available or day in times_read
+ 
+-    _end_closed(db, restaurant.short_name, seen, read_shows, now)
++    _end_closed(db, restaurant.short_name, seen.keys(), read_shows, clock())
+     if reads_later_times:
+         db.execute(
+             "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
+@@ -221,17 +225,17 @@ def _check_restaurant(
+         )
+ 
+     alerted = []
+-    for slot in sorted(seen):
+-        new_id = _record_seen(db, restaurant.short_name, slot, now, is_baseline)
++    for slot, seen_at in sorted(seen.items()):
++        new_id = _record_seen(db, restaurant.short_name, slot, seen_at, is_baseline)
+         if new_id is not None:
+-            alerted.append(new_id)
++            alerted.append((new_id, seen_at))
+     return alerted
+ 
+ 
+ def _end_closed(
+     db: sqlite3.Connection,
+     short_name: str,
+-    seen: set[Slot],
++    seen: Collection[Slot],
+     read_shows: Callable[[date, int], bool],
+     now: datetime,
+ ) -> None:
+@@ -252,16 +256,19 @@ def _end_closed(
+ 
+ 
+ def _record_seen(
+-    db: sqlite3.Connection, short_name: str, slot: Slot, now: datetime, is_baseline: bool
++    db: sqlite3.Connection, short_name: str, slot: Slot, seen_at: datetime, is_baseline: bool
+ ) -> int | None:
+-    """Extend the slot's open Appearance, or start one. Returns the new Appearance's id if it alerts."""
++    """Extend the slot's open Appearance, or start one, as of `seen_at`, when a Read showed it.
++
++    Returns the new Appearance's id if it alerts.
++    """
+     day, seating_time, party_size = slot
+     key = (short_name, day.isoformat(), seating_time.strftime("%H:%M"), party_size)
+     updated = db.execute(
+         """UPDATE appearances SET last_seen = ?
+            WHERE restaurant = ? AND date = ? AND seating_time = ? AND party_size = ?
+              AND gone_at IS NULL""",
+-        (to_db(now), *key),
++        (to_db(seen_at), *key),
+     )
+     if updated.rowcount:
+         return None
+@@ -271,13 +278,13 @@ def _record_seen(
+         key,
+     ).fetchone()[0]
+     decision = decide_alert(
+-        slot, now, is_baseline=is_baseline, last_gone_at=from_db(last_gone) if last_gone else None
++        slot, seen_at, is_baseline=is_baseline, last_gone_at=from_db(last_gone) if last_gone else None
+     )
+     inserted = db.execute(
+         """INSERT INTO appearances
+            (restaurant, date, seating_time, party_size, first_seen, last_seen, alerted, reason)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+-        (*key, to_db(now), to_db(now), int(decision.alerted), decision.reason),
++        (*key, to_db(seen_at), to_db(seen_at), int(decision.alerted), decision.reason),
+     )
+     return inserted.lastrowid if decision.alerted else None
+ 

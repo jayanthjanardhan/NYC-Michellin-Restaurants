@@ -1,0 +1,295 @@
+diff --git a/src/nyc_michelin/__main__.py b/src/nyc_michelin/__main__.py
+index 2133a35..69d2f7f 100644
+--- a/src/nyc_michelin/__main__.py
++++ b/src/nyc_michelin/__main__.py
+@@ -1,20 +1,34 @@
+ """Start-up: `uv run python -m nyc_michelin [--restaurants restaurants.yaml] [--db tracker.sqlite3]`.
+ 
+ Loads the restaurant list (a malformed list stops start-up with its message),
+-then serves the page. The 5-minute Check scheduler and the real Resy reader
+-are wired in by #34 and #27.
++starts the 5-minute Check scheduler with the real Resy reader on a background
++thread (the first Check runs at once), then serves the page.
+ """
+ 
+ from __future__ import annotations
+ 
+ import argparse
++import logging
+ import sys
++import threading
++from typing import Callable
+ 
+-from .restaurants import RestaurantListError, load_restaurants
+-from .web import create_app
+-
++from flask import Flask
+ 
+-def main(argv: list[str] | None = None) -> None:
++from .restaurants import RestaurantListError, load_restaurants
++from .resy import HttpResyReader, ResyReader
++from .schedule import SpacedReader, start_scheduler
++from .web import create_app, ny_now
++
++
++def main(
++    argv: list[str] | None = None,
++    *,
++    reader: ResyReader | None = None,
++    serve: Callable[[Flask, threading.Event], None] | None = None,
++) -> None:
++    """`reader` and `serve` are for tests: by default the real Resy reader (spaced
++    1-2 s apart) and Flask's threaded server."""
+     parser = argparse.ArgumentParser(prog="nyc_michelin")
+     parser.add_argument("--restaurants", default="restaurants.yaml")
+     parser.add_argument("--db", default="tracker.sqlite3")
+@@ -28,7 +42,20 @@ def main(argv: list[str] | None = None) -> None:
+         print(f"Start-up stopped: {error}", file=sys.stderr)
+         sys.exit(1)
+ 
+-    create_app(args.db, restaurants).run(host=args.host, port=args.port)
++    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
++    stop = threading.Event()
++    checker = start_scheduler(
++        args.db, restaurants, reader or SpacedReader(HttpResyReader()), clock=ny_now, stop=stop
++    )
++    app = create_app(args.db, restaurants)
++    try:
++        if serve:
++            serve(app, stop)
++        else:
++            app.run(host=args.host, port=args.port, threaded=True)
++    finally:
++        stop.set()
++        checker.join(timeout=5)
+ 
+ 
+ if __name__ == "__main__":
+diff --git a/src/nyc_michelin/checker.py b/src/nyc_michelin/checker.py
+index 0cb59b7..f451e71 100644
+--- a/src/nyc_michelin/checker.py
++++ b/src/nyc_michelin/checker.py
+@@ -11,8 +11,9 @@ Implemented so far: a restaurant's first successful Read is a silent Baseline
+ Seating, or starting within 1 hour (#29). An Appearance ends at the first
+ successful Read that no longer shows it, failed Reads change nothing, and a
+ slot back within 1 hour doesn't alert (#30). A restaurant whose Reads failed
+-or didn't run for more than an hour is re-baselined (#31). Later tickets add
+-the read schedule (#34) and retention / removed restaurants (#35).
++or didn't run for more than an hour is re-baselined (#31). Each Check reads
++the calendars and the Alert Window's times; times beyond the Alert Window are
++read hourly (#34).
+ """
+ 
+ from __future__ import annotations
+@@ -25,7 +26,7 @@ from datetime import date, datetime, time, timedelta
+ from .resy import ReadFailed, ResyReader
+ from .restaurants import Restaurant
+ from .store import from_db, to_db
+-from .windows import NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
++from .windows import ALERT_WINDOW_DAYS, NEW_YORK, PARTY_SIZES, in_alert_window, is_preferred_seating, tracking_window
+ 
+ Slot = tuple[date, time, int]  # date, seating time, party size
+ 
+@@ -49,6 +50,14 @@ MIN_LEAD_TIME = timedelta(hours=1)
+ # (SPEC §7.2 rule 4).
+ OUTAGE_REBASELINE = timedelta(minutes=60)
+ 
++# Times for available dates beyond the Alert Window are read this often
++# (SPEC §7.3); every Check reads the calendars and the Alert Window's times.
++LATER_TIMES_EVERY = timedelta(minutes=60)
++# Every Check also reads the times of the date that rolls into the Alert Window
++# at the next midnight, so its slots are already seen when it does (SPEC §7.2
++# rule 7) instead of being read for the first time after midnight and alerting.
++TIMES_EVERY_CHECK_DAYS = ALERT_WINDOW_DAYS + 1
++
+ 
+ @dataclass(frozen=True)
+ class AlertDecision:
+@@ -106,6 +115,7 @@ def _check_restaurant(
+ ) -> list[int]:
+     """Read one restaurant; return the ids of its new Appearances that alert."""
+     is_baseline = _needs_baseline(db, restaurant.short_name, now)
++    reads_later_times = is_baseline or _later_times_due(db, restaurant.short_name, now)
+     first, last = tracking_window(now)
+     seen: set[Slot] = set()
+     # Per party size, what this Check's successful Reads show: dates the
+@@ -123,6 +133,8 @@ def _check_restaurant(
+         calendars[party_size] = (available, times_read)
+ 
+         for day in sorted(available):
++            if not reads_later_times and day >= first + timedelta(days=TIMES_EVERY_CHECK_DAYS):
++                continue  # read hourly; its slots stay as last read
+             try:
+                 times = reader.read_times(restaurant.resy_venue_id, day, party_size)
+             except ReadFailed as error:
+@@ -140,6 +152,11 @@ def _check_restaurant(
+         return day not in available or day in times_read
+ 
+     _end_closed(db, restaurant.short_name, seen, read_shows, now)
++    if reads_later_times:
++        db.execute(
++            "INSERT OR REPLACE INTO later_times_reads (restaurant, at) VALUES (?, ?)",
++            (restaurant.short_name, to_db(now)),
++        )
+ 
+     alerted = []
+     for slot in sorted(seen):
+@@ -214,6 +231,12 @@ def _needs_baseline(db: sqlite3.Connection, short_name: str, now: datetime) -> b
+     return last_good is None or now - last_good > OUTAGE_REBASELINE
+ 
+ 
++def _later_times_due(db: sqlite3.Connection, short_name: str, now: datetime) -> bool:
++    """Whether this Check reads times beyond the Alert Window: an hour or more since they were last read."""
++    found = db.execute("SELECT at FROM later_times_reads WHERE restaurant = ?", (short_name,)).fetchone()
++    return found is None or now - from_db(found["at"]) >= LATER_TIMES_EVERY
++
++
+ def _last_good_calendar_read(db: sqlite3.Connection, short_name: str) -> datetime | None:
+     found = db.execute(
+         "SELECT MAX(at) FROM reads WHERE restaurant = ? AND kind = 'calendar' AND ok = 1",
+diff --git a/src/nyc_michelin/schedule.py b/src/nyc_michelin/schedule.py
+new file mode 100644
+index 0000000..eb86deb
+--- /dev/null
++++ b/src/nyc_michelin/schedule.py
+@@ -0,0 +1,123 @@
++"""The scheduler: runs a Check every 5 minutes inside the app process (SPEC §7.3).
++
++Thin wiring around the Checker core:
++
++- `SpacedReader` wraps a Resy reader so requests go out 1-2 s apart.
++- `run_checks` runs Checks one after another, starting one every 5 minutes;
++  a Check that overruns delays the next, so two Checks never overlap.
++- `start_scheduler` runs that loop on a daemon thread next to the web server.
++
++Clocks and waits are injectable so tests never really sleep.
++"""
++
++from __future__ import annotations
++
++import logging
++import random
++import threading
++import time
++from datetime import date, datetime
++from pathlib import Path
++from typing import Callable
++
++from . import store
++from .checker import run_check
++from .resy import ResyReader
++from .restaurants import Restaurant
++
++CHECK_EVERY = 5 * 60.0  # seconds between Check starts
++MIN_GAP, MAX_GAP = 1.0, 2.0  # seconds between Resy requests
++
++log = logging.getLogger(__name__)
++
++
++class SpacedReader:
++    """A Resy reader that spaces its requests `gap()` seconds apart (1-2 s by default).
++
++    Time already passed since the previous request counts toward the gap.
++    """
++
++    def __init__(
++        self,
++        reader: ResyReader,
++        *,
++        clock: Callable[[], float] = time.monotonic,
++        sleep: Callable[[float], None] = time.sleep,
++        gap: Callable[[], float] = lambda: random.uniform(MIN_GAP, MAX_GAP),
++    ):
++        self._reader = reader
++        self._clock = clock
++        self._sleep = sleep
++        self._gap = gap
++        self._last: float | None = None
++
++    def _space(self) -> None:
++        if self._last is not None:
++            remaining = self._last + self._gap() - self._clock()
++            if remaining > 0:
++                self._sleep(remaining)
++        self._last = self._clock()
++
++    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
++        self._space()
++        return self._reader.read_calendar(venue_id, party_size, start, end)
++
++    def read_times(self, venue_id: int, day: date, party_size: int):
++        self._space()
++        return self._reader.read_times(venue_id, day, party_size)
++
++
++def run_checks(
++    check: Callable[[], None],
++    *,
++    every: float = CHECK_EVERY,
++    clock: Callable[[], float] = time.monotonic,
++    wait: Callable[[float], None] = time.sleep,
++    keep_going: Callable[[], bool] = lambda: True,
++) -> None:
++    """Run `check` now and then every `every` seconds, one at a time.
++
++    A Check that raises is logged and the schedule goes on (its Reads, if any,
++    are already in the Read log; the page's status line shows the staleness).
++    """
++    while keep_going():
++        started = clock()
++        try:
++            check()
++        except Exception:
++            log.exception("Check failed")
++        if not keep_going():
++            return
++        remaining = started + every - clock()
++        if remaining > 0:
++            wait(remaining)
++
++
++def start_scheduler(
++    db_path: str | Path,
++    restaurants: list[Restaurant],
++    reader: ResyReader,
++    clock: Callable[[], datetime],
++    stop: threading.Event | None = None,
++) -> threading.Thread:
++    """Start the 5-minute Check loop on a daemon thread; set `stop` to end it.
++
++    `reader` is used as given: wrap a real reader in `SpacedReader`.
++    """
++    stop = stop or threading.Event()
++
++    def check() -> None:
++        now = clock()
++        log.info("Check started at %s", now.isoformat(timespec="seconds"))
++        with store.connect(db_path) as db:
++            run_check(db, restaurants, reader, now)
++        log.info("Check finished in %.0f s", (clock() - now).total_seconds())
++
++    thread = threading.Thread(
++        target=run_checks,
++        kwargs={"check": check, "wait": stop.wait, "keep_going": lambda: not stop.is_set()},
++        name="checker",
++        daemon=True,
++    )
++    thread.start()
++    return thread
+diff --git a/src/nyc_michelin/store.py b/src/nyc_michelin/store.py
+index 08f98a2..76ca71e 100644
+--- a/src/nyc_michelin/store.py
++++ b/src/nyc_michelin/store.py
+@@ -51,6 +51,12 @@ CREATE TABLE IF NOT EXISTS reads (
+     error       TEXT
+ );
+ CREATE INDEX IF NOT EXISTS reads_by_restaurant ON reads (restaurant, at);
++
++-- When each restaurant's times beyond the Alert Window were last read (hourly, SPEC §7.3).
++CREATE TABLE IF NOT EXISTS later_times_reads (
++    restaurant  TEXT PRIMARY KEY,
++    at          TEXT NOT NULL
++);
+ """
+ 
+ 

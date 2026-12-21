@@ -1,0 +1,24 @@
+{
+  "id": "request-budget",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "difficulty": "hard",
+  "baseCommit": "3075defa2386",
+  "smoke": false,
+  "sources": [
+    "#40",
+    "#43",
+    "a9d2bfa (first push)",
+    "4dae3c8 (merged, with the review fixes)"
+  ],
+  "checklist": [
+    "Every Resy request goes through one Resy-access module, and nothing else calls Resy.",
+    "A Check sends at most 100 Resy requests; reads it couldn't make wait for later Checks rather than being dropped for good.",
+    "A restaurant not read because of the budget is not treated as an outage or a closed slot.",
+    "SPEC.md and the docs describe the request budget as built.",
+    "Resy access refuses a budget above 100 requests per Check; it can only be lowered.",
+    "Once the block guard stops a Check, the Check stops: restaurants it hasn't reached are left for the next Check, not logged as failed or treated as an outage.",
+    "A restaurant whose Reads keep failing doesn't stay first in line, so a few broken restaurants can't stop every Check reaching the rest."
+  ]
+}

@@ -1,0 +1,19 @@
+{
+  "id": "calendar-read-refactor",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "refactor",
+  "difficulty": "medium",
+  "baseCommit": "67fd5945148c",
+  "smoke": false,
+  "sources": [
+    "review of #43",
+    "a7bc431"
+  ],
+  "checklist": [
+    "Calendar Reads are held in a named dataclass, and nothing reads them by tuple position any more.",
+    "_read_times no longer returns a success flag; what the caller did with it now happens without one.",
+    "The never-read sort key is explicit.",
+    "Behaviour is unchanged and no test was weakened."
+  ]
+}

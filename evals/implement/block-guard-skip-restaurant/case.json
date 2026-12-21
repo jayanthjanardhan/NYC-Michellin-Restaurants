@@ -1,0 +1,19 @@
+{
+  "id": "block-guard-skip-restaurant",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "e825face3980",
+  "smoke": false,
+  "sources": [
+    "review of #39",
+    "31e5cd9"
+  ],
+  "checklist": [
+    "A block that starts inside a restaurant stops the Check after the same few requests as one that starts between restaurants.",
+    "A Check still stops after 6 failed Reads in a row across restaurants.",
+    "One broken restaurant plus one failed request elsewhere does not stop the Check.",
+    "SPEC §5 and ADR 0006 describe the behaviour."
+  ]
+}

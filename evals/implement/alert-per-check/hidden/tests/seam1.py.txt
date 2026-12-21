@@ -1,0 +1,143 @@
+"""Seam 1 test harness (#25): run Checks, then read the Page view.
+
+Only Resy and the clock are faked. The SQLite database is real (a throwaway
+file per test). Tests assert on the Page view only, never on tables.
+
+    def test_something(tracker):
+        t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10))
+        t.resy.open("le-bernardin", date(2026, 12, 20), "19:00", party_size=2)
+        t.check()
+        page = t.page()
+        assert counts(page, "le-bernardin")[6] == 1
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from nyc_michelin import store
+from nyc_michelin.checker import run_check
+from nyc_michelin.page import PageView, build_page
+from nyc_michelin.resy import ReadFailed
+from nyc_michelin.restaurants import Restaurant
+
+NY = ZoneInfo("America/New_York")
+
+
+def ny(year: int, month: int, day: int, hour: int = 0, minute: int = 0) -> datetime:
+    """A New York wall-clock moment."""
+    return datetime(year, month, day, hour, minute, tzinfo=NY)
+
+
+_next_venue_id = iter(range(1000, 10**6))
+
+
+def restaurant(
+    short_name: str,
+    stars: int = 1,
+    platform: str = "resy",
+    name: str | None = None,
+    booking_url: str | None = None,
+    phone: str | None = None,
+) -> Restaurant:
+    """A Tracked Restaurant for a test; Resy ones get a unique venue id."""
+    return Restaurant(
+        short_name=short_name,
+        name=name or short_name.replace("-", " ").title(),
+        stars=stars,
+        platform=platform,
+        resy_venue_id=next(_next_venue_id) if platform == "resy" else None,
+        booking_url=booking_url,
+        phone=phone,
+    )
+
+
+@dataclass
+class FakeResy:
+    """A Resy reader whose availability the test controls.
+
+    Implements the `nyc_michelin.resy.ResyReader` interface. Slots are set by
+    restaurant short name; `requests` logs every call (for schedule tests only).
+    """
+
+    restaurants: list[Restaurant]
+    slots: set[tuple[int, date, time, int]] = field(default_factory=set)
+    failing: set[int] = field(default_factory=set)
+    requests: list[tuple] = field(default_factory=list)
+
+    def _venue(self, short_name: str) -> int:
+        for r in self.restaurants:
+            if r.short_name == short_name:
+                return r.resy_venue_id
+        raise KeyError(short_name)
+
+    def open(self, short_name: str, day: date, at: str, party_size: int = 2) -> None:
+        self.slots.add((self._venue(short_name), day, time.fromisoformat(at), party_size))
+
+    def close(self, short_name: str, day: date, at: str, party_size: int = 2) -> None:
+        self.slots.discard((self._venue(short_name), day, time.fromisoformat(at), party_size))
+
+    def fail(self, short_name: str) -> None:
+        self.failing.add(self._venue(short_name))
+
+    def recover(self, short_name: str) -> None:
+        self.failing.discard(self._venue(short_name))
+
+    # --- ResyReader interface ---
+
+    def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
+        self.requests.append(("calendar", venue_id, party_size, start, end))
+        if venue_id in self.failing:
+            raise ReadFailed("fake Resy: restaurant failing")
+        return {
+            d for (v, d, _, p) in self.slots if v == venue_id and p == party_size and start <= d <= end
+        }
+
+    def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
+        self.requests.append(("times", venue_id, day, party_size))
+        if venue_id in self.failing:
+            raise ReadFailed("fake Resy: restaurant failing")
+        return sorted(t for (v, d, t, p) in self.slots if v == venue_id and d == day and p == party_size)
+
+
+class Tracker:
+    """The whole tracker under test: restaurant list, fake Resy, fixed clock, real SQLite."""
+
+    def __init__(self, db_path: Path, restaurants: list[Restaurant], now: datetime):
+        self.db_path = db_path
+        self.restaurants = list(restaurants)
+        self.now = now
+        self.resy = FakeResy(self.restaurants)
+
+    def check(self) -> None:
+        """Run one Check at the current fixed time."""
+        with store.connect(self.db_path) as db:
+            run_check(db, self.restaurants, self.resy, self.now)
+
+    def advance(self, minutes: int = 0, hours: int = 0, days: int = 0) -> None:
+        self.now += timedelta(minutes=minutes, hours=hours, days=days)
+
+    def page(self, **options) -> PageView:
+        """The Page view as the browser would get it now."""
+        with store.connect(self.db_path) as db:
+            return build_page(db, self.restaurants, self.now, **options)
+
+
+def counts(page: PageView, short_name: str) -> list[int]:
+    """The Board row's per-day Open Slot counts, in column order."""
+    return [cell.count for cell in row(page, short_name).cells]
+
+
+def row(page: PageView, short_name: str):
+    for board_row in page.rows:
+        if board_row.short_name == short_name:
+            return board_row
+    raise AssertionError(f"{short_name} has no Board row; rows: {[r.short_name for r in page.rows]}")
+
+
+def slots(card) -> list[tuple[str, date, str, int]]:
+    """An Alert card's New Slots as (short name, date, 'HH:MM', party size)."""
+    return [(s.short_name, s.day, s.seating_time.strftime("%H:%M"), s.party_size) for s in card.slots]

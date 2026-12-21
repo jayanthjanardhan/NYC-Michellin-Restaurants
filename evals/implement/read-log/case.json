@@ -1,0 +1,19 @@
+{
+  "id": "read-log",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "checker-logic",
+  "difficulty": "hard",
+  "baseCommit": "ebd3f16ae2f7",
+  "smoke": false,
+  "sources": [
+    "#31",
+    "2e5b363"
+  ],
+  "checklist": [
+    "Every Read is logged with its restaurant, time, success or failure, and error text.",
+    "The red banner appears after 3 failed Checks in a row and one success clears it.",
+    "The status line shows when Resy was last checked successfully and names the platforms that aren't checked.",
+    "A restaurant whose Reads failed or didn't run for more than an hour gets a silent Baseline next."
+  ]
+}

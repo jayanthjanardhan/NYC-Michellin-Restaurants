@@ -1,0 +1,18 @@
+{
+  "id": "blocked-check-stops",
+  "set": "implement",
+  "provenance": "history",
+  "kind": "request-budget",
+  "difficulty": "medium",
+  "baseCommit": "d23feb11d896",
+  "smoke": false,
+  "sources": [
+    "review of #43",
+    "1af947f"
+  ],
+  "checklist": [
+    "A Check stops once the block guard trips, as when its budget is spent.",
+    "Restaurants a stopped Check never reached are not logged as failed, and are read first next time.",
+    "ADR 0006 describes this."
+  ]
+}
