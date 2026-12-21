@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history+planted",
   "kind": "docs",
+  "difficulty": "easy",
   "baseCommit": "0c2607c079cd",
   "smoke": false,
   "sources": [

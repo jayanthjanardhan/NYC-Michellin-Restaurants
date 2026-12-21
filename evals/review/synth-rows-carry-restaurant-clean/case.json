@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "synthetic",
   "kind": "refactor",
+  "difficulty": "easy",
   "baseCommit": "385735544e70",
   "smoke": false,
   "sources": [

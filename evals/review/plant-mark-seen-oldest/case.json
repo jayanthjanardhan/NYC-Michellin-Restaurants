@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history+planted",
   "kind": "board-ui",
+  "difficulty": "medium",
   "baseCommit": "fabcf584d644",
   "smoke": false,
   "sources": [

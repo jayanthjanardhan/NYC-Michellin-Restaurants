@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history",
   "kind": "data-yaml",
+  "difficulty": "easy",
   "baseCommit": "9bf8d1678b3e",
   "smoke": false,
   "sources": [

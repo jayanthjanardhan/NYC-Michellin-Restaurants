@@ -1,6 +1,6 @@
 import * as fs from "node:fs";
 import * as path from "node:path";
-import type { EvalSet } from "./cases";
+import type { Difficulty, EvalSet } from "./cases";
 import type * as sandcastle from "@ai-hero/sandcastle";
 import { type CaseFilter, CONCURRENCY, type FactoryVersion, mapLimit } from "./controls";
 import { type CaseTrace, collectTrace } from "./trace";
@@ -15,6 +15,8 @@ export type RecordBase<S extends EvalSet> = {
   readonly set: S;
   readonly provenance: "history" | "history+planted" | "synthetic";
   readonly kind: string;
+  /** Absent on a Review case that has none, and on records from before it existed. */
+  readonly difficulty?: Difficulty;
   readonly baseCommit: string;
   /** The case's folder in the run: clone, io folder, logs, sessions. */
   readonly workspace: string;

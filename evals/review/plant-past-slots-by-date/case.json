@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history+planted",
   "kind": "checker-logic",
+  "difficulty": "medium",
   "baseCommit": "1d590962971f",
   "smoke": false,
   "sources": [

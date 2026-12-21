@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history+planted",
   "kind": "refactor",
+  "difficulty": "easy",
   "baseCommit": "67fd5945148c",
   "smoke": false,
   "sources": [

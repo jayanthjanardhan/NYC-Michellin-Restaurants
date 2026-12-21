@@ -2,7 +2,7 @@ import * as path from "node:path";
 import { parseArgs } from "node:util";
 import { z } from "zod/v4";
 import { claudeAgent, STAGE_MODEL } from "../shared/common";
-import { provenanceSchema } from "./cases";
+import { difficultySchema, provenanceSchema } from "./cases";
 import { JUDGE_MODEL, judgeAgent } from "./judge";
 import { must } from "./proc";
 import { runReviewSet } from "./review-run";
@@ -15,15 +15,15 @@ import { validateImplementSet } from "./validate";
 //   included), on the cases in that eval set, four at a time, with the real
 //   agent on CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token` makes one) and the
 //   Sonnet judge. Nothing is written to GitHub. Filters, each repeatable and
-//   all combined: --case <id>, --provenance <p>, --kind <k>, and --smoke for
-//   the cases flagged smoke.
+//   all combined: --case <id>, --provenance <p>, --kind <k>, --difficulty
+//   <easy|medium|hard>, and --smoke for the cases flagged smoke.
 //
 // npm run eval -- validate implement [--case <id>]... [--evals-dir <dir>]
 //   Checks Implement cases before they enter the set: the hidden tests fail
 //   at the base commit and pass, with the suite and ruff, with the reference
 //   solution. No agent runs. Exits 1 if any case is invalid.
 const USAGE = [
-  "Usage: npm run eval -- run implement|review [--case <id>]... [--provenance <p>]... [--kind <k>]... [--smoke]",
+  "Usage: npm run eval -- run implement|review [--case <id>]... [--provenance <p>]... [--kind <k>]... [--difficulty <d>]... [--smoke]",
   "                                            [--evals-dir <dir>] [--runs-dir <dir>]",
   "       npm run eval -- validate implement [--case <id>]... [--evals-dir <dir>]",
 ].join("\n");
@@ -36,6 +36,7 @@ const { positionals, values } = parseArgs({
     case: { type: "string", multiple: true },
     provenance: { type: "string", multiple: true },
     kind: { type: "string", multiple: true },
+    difficulty: { type: "string", multiple: true },
     smoke: { type: "boolean" },
   },
 });
@@ -75,10 +76,16 @@ if (validating) {
     console.error(`--provenance is one of ${provenanceSchema.options.join(", ")}\n${USAGE}`);
     process.exit(2);
   }
+  const difficulty = z.array(difficultySchema).optional().safeParse(values.difficulty);
+  if (!difficulty.success) {
+    console.error(`--difficulty is one of ${difficultySchema.options.join(", ")}\n${USAGE}`);
+    process.exit(2);
+  }
   const filter: CaseFilter = {
     cases: values.case,
     provenance: provenance.data,
     kind: values.kind,
+    difficulty: difficulty.data,
     smoke: values.smoke,
   };
   const options = {

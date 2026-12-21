@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history",
   "kind": "request-budget",
+  "difficulty": "hard",
   "baseCommit": "3075defa2386",
   "smoke": false,
   "sources": [

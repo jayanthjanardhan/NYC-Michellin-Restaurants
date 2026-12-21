@@ -3,6 +3,7 @@
   "set": "review",
   "provenance": "history",
   "kind": "checker-logic",
+  "difficulty": "hard",
   "baseCommit": "cc2b925affc5",
   "smoke": false,
   "sources": [
