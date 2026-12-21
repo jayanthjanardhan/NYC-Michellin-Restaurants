@@ -3,6 +3,7 @@
   "set": "implement",
   "provenance": "synthetic",
   "kind": "schedule",
+  "difficulty": "easy",
   "baseCommit": "385735544e70",
   "smoke": false,
   "sources": [

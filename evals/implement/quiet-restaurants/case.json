@@ -3,6 +3,7 @@
   "set": "implement",
   "provenance": "synthetic",
   "kind": "alert-logic",
+  "difficulty": "medium",
   "baseCommit": "385735544e70",
   "smoke": false,
   "sources": [

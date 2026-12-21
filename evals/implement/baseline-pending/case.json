@@ -3,6 +3,7 @@
   "set": "implement",
   "provenance": "synthetic",
   "kind": "request-budget",
+  "difficulty": "hard",
   "baseCommit": "385735544e70",
   "smoke": false,
   "sources": [
