@@ -40,8 +40,8 @@ const runSet = async (evalsDir: string, fixes: (caseId: string) => boolean, judg
 };
 
 const cases: Record<string, ImplementFixture> = {
-  fixed: { meta: { kind: "data-yaml", provenance: "history" } },
-  missed: { meta: { kind: "board-ui", provenance: "synthetic" } },
+  fixed: { meta: { kind: "data-yaml", provenance: "history", difficulty: "easy" } },
+  missed: { meta: { kind: "board-ui", provenance: "synthetic", difficulty: "hard" } },
 };
 
 // ---- A stand-in DOM, just big enough for the report's script, built from the
@@ -129,6 +129,7 @@ describe("eval report", () => {
     assert.ok(html.includes("fake-stage") && html.includes("fake-judge"), "the models");
     assert.match(html, /2 run, 2 graded/);
     assert.match(html, /<div class="label">strict pass<\/div><div class="value">50%<\/div><div class="change">\+50 pts<\/div>/);
+    assert.match(html, /<h3>By difficulty<\/h3>[\s\S]*?<th scope="row">easy<\/th><td>1<\/td><td>100%<\/td>[\s\S]*?<th scope="row">hard<\/th><td>1<\/td><td>0%<\/td>/);
     assert.match(html, /<h3>By provenance<\/h3>[\s\S]*?<th scope="row">history<\/th><td>1<\/td><td>100%<\/td>/);
     assert.match(html, /<h3>By kind<\/h3>[\s\S]*?<th scope="row">board-ui<\/th><td>1<\/td><td>0%<\/td>/);
     const fixed = /<article id="case-fixed">([\s\S]*?)<\/article>/.exec(html)?.[1] ?? "";

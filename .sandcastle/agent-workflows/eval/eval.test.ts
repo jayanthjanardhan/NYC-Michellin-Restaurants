@@ -403,6 +403,18 @@ describe("the case store", () => {
     assert.throws(() => loadImplementCases(evalsDir), /checklist/);
   });
 
+  test("an Implement case with no difficulty, or an unknown one, stops the load", () => {
+    const evalsDir = makeEvals();
+    const file = path.join(evalsDir, "implement", "joo-ok-offline", "case.json");
+    const meta: unknown = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (typeof meta !== "object" || meta === null) throw new Error("bad fixture");
+    const rest = Object.fromEntries(Object.entries(meta).filter(([key]) => key !== "difficulty"));
+    fs.writeFileSync(file, JSON.stringify(rest));
+    assert.throws(() => loadImplementCases(evalsDir), /difficulty/);
+    fs.writeFileSync(file, JSON.stringify({ ...rest, difficulty: "trivial" }));
+    assert.throws(() => loadImplementCases(evalsDir), /difficulty/);
+  });
+
   test("an evals folder with no Implement set stops the load", () => {
     const evalsDir = fs.mkdtempSync(path.join(os.tmpdir(), "eval-test-"));
     assert.throws(() => loadImplementCases(evalsDir), /No implement set/);

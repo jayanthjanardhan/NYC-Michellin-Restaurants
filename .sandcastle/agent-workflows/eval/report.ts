@@ -75,12 +75,18 @@ export const renderReport = <R extends AnyRecord>({ row, current, previous, reco
     )
     .join("");
 
-  const breakdown = (by: "provenance" | "kind") => {
-    const groups = [...new Set(records.map((r) => r[by]))].sort();
+  const breakdown = (by: "provenance" | "kind" | "difficulty") => {
+    // Easiest first for difficulty; a record without one (an older run, or a
+    // Review case with none) is grouped as "unrated".
+    const groupOf = (r: R) => r[by] ?? "unrated";
+    const order = ["easy", "medium", "hard", "unrated"];
+    const groups = [...new Set(records.map(groupOf))].sort((a, b) =>
+      by === "difficulty" ? order.indexOf(a) - order.indexOf(b) : a < b ? -1 : a > b ? 1 : 0
+    );
     const head = HEADLINES[set].map((h) => `<th>${esc(h.label)}</th>`).join("");
     const rows = groups
       .map((group) => {
-        const inGroup = records.filter((r) => r[by] === group);
+        const inGroup = records.filter((r) => groupOf(r) === group);
         const metrics = metricsOf(inGroup);
         const cells = HEADLINES[set].map((h) => `<td>${esc(showValue(h.kind, metrics[h.metric]))}</td>`).join("");
         return `<tr><th scope="row">${esc(group)}</th><td>${inGroup.length}</td>${cells}</tr>`;
@@ -150,7 +156,7 @@ export const renderReport = <R extends AnyRecord>({ row, current, previous, reco
 </header>
 <main>
 <section><h2>Headlines</h2><div class="tiles">${tiles}</div></section>
-<section><h2>Breakdowns</h2>${breakdown("provenance")}${breakdown("kind")}</section>
+<section><h2>Breakdowns</h2>${breakdown("difficulty")}${breakdown("provenance")}${breakdown("kind")}</section>
 <section>
   <h2>Cases</h2>
   <div class="filters">

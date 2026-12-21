@@ -124,6 +124,7 @@ export const describeFilter = (filter: CaseFilter = {}): string => {
     ...(filter.cases?.length ? [`case=${filter.cases.join("|")}`] : []),
     ...(filter.provenance?.length ? [`provenance=${filter.provenance.join("|")}`] : []),
     ...(filter.kind?.length ? [`kind=${filter.kind.join("|")}`] : []),
+    ...(filter.difficulty?.length ? [`difficulty=${filter.difficulty.join("|")}`] : []),
   ];
   return parts.length === 0 ? "all" : parts.join(" ");
 };
