@@ -7,6 +7,10 @@ from seam1 import ny, restaurant
 from nyc_michelin.web import create_app
 
 
+def _row(html: str, short_name: str) -> str:
+    return html.split(f'data-restaurant="{short_name}">')[1].split("</tr>")[0]
+
+
 def test_the_board_shows_a_cuisine_column_after_address_on_resy_and_offline_rows(tracker):
     t = tracker(
         [
@@ -19,7 +23,7 @@ def test_the_board_shows_a_cuisine_column_after_address_on_resy_and_offline_rows
 
     assert re.search(r'<th class="address">Address</th>\s*<th class="cuisine">Cuisine</th>', html)
     for short_name, cuisine in [("le-bernardin", "Seafood"), ("restaurant-yuu", "French Contemporary")]:
-        row = html.split(f'data-restaurant="{short_name}">')[1].split("</tr>")[0]
+        row = _row(html, short_name)
         assert re.search(rf'</a></td>\s*<td class="cuisine">{cuisine}</td>', row), row
-    offline = html.split('data-restaurant="restaurant-yuu">')[1].split("</tr>")[0]
+    offline = _row(html, "restaurant-yuu")
     assert re.search(r'<td class="cuisine">French Contemporary</td>\s*<td colspan=', offline), offline
