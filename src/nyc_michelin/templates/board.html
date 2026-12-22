@@ -23,6 +23,7 @@
     .board .address { text-align: left; font-size: 11px; line-height: 1.3; max-width: 240px; padding-right: 12px; }
     .board .address a { color: #6b7280; text-decoration: none; }
     .board .address a:hover { text-decoration: underline; }
+    .board .cuisine { text-align: left; font-size: 11px; color: #6b7280; white-space: nowrap; padding-right: 12px; }
     .board .cell { display: block; border-radius: 6px; padding: 6px 0; font-weight: 600; text-decoration: none; }
     .board .c1 { background: #dcfce7; } .board .c2 { background: #86efac; } .board .c3 { background: #22c55e; color: #fff; }
     .board .cell.selected { box-shadow: 0 0 0 2px #1a1a1a; }
@@ -93,6 +94,9 @@
   {% macro address_cell(r) -%}
     <td class="address"><a href="{{ maps_link(r.name, r.address) }}" target="_blank" rel="noopener">{{ r.address }}</a></td>
   {%- endmacro %}
+  {% macro cuisine_cell(r) -%}
+    <td class="cuisine">{{ r.cuisine }}</td>
+  {%- endmacro %}
   {% macro board_url(offset, cell=None) -%}
     {{ url_for("board", page=offset, party=party, cell=cell) }}
   {%- endmacro %}
@@ -128,6 +132,7 @@
       <tr>
         <th class="name">Restaurant</th>
         <th class="address">Address</th>
+        <th class="cuisine">Cuisine</th>
         {% for day in page.days %}
         <th class="{{ 'weekend' if day.weekday() >= 5 else '' }}">{{ day.strftime("%a") }}<br>{{ day.strftime("%b %-d") }}</th>
         {% endfor %}
@@ -138,6 +143,7 @@
       <tr data-restaurant="{{ row.short_name }}">
         <th class="name">{{ row.name }} <span class="stars">{{ "★" * row.stars }}</span></th>
         {{ address_cell(row) }}
+        {{ cuisine_cell(row) }}
         {% for cell in row.cells %}
         <td data-day="{{ cell.day.isoformat() }}" data-count="{{ cell.count }}">
           {%- if cell.count -%}
@@ -151,6 +157,7 @@
       <tr class="offline" data-restaurant="{{ o.short_name }}">
         <th class="name">{{ o.name }} <span class="stars">{{ "★" * o.stars }}</span></th>
         {{ address_cell(o) }}
+        {{ cuisine_cell(o) }}
         <td colspan="{{ page.days | length }}">Not checked ({{ platform_names.get(o.platform, o.platform) }})
           {%- if o.booking_url %} &middot; <a class="book" href="{{ o.booking_url }}" target="_blank" rel="noopener">Book{% if o.platform in unchecked_booking_platforms %} on {{ platform_names[o.platform] }}{% endif %} &rarr;</a>{% endif %}
           {%- if o.phone %} &middot; &#9742; <a href="tel:{{ o.phone }}">{{ o.phone }}</a>{% endif %}
