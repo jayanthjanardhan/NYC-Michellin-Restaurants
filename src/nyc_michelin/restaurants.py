@@ -42,6 +42,7 @@ class Restaurant:
     short_name: str
     name: str
     address: str  # street address; the Board links it to Google Maps
+    cuisine: str  # as the MICHELIN Guide labels it, e.g. Contemporary or Japanese
     stars: int
     platform: str
     resy_venue_id: int | None = None
@@ -88,7 +89,7 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
     def fail(problem: str) -> RestaurantListError:
         return RestaurantListError(f"{path}: restaurant #{number} ({label}): {problem}")
 
-    for field in ("short_name", "name", "address", "stars", "platform"):
+    for field in ("short_name", "name", "address", "cuisine", "stars", "platform"):
         if entry.get(field) in (None, ""):
             raise fail(f"missing '{field}'")
     short_name = str(entry["short_name"])
@@ -114,6 +115,7 @@ def _parse_entry(path: Path, number: int, entry: object) -> Restaurant:
         short_name=short_name,
         name=str(entry["name"]),
         address=str(entry["address"]),
+        cuisine=str(entry["cuisine"]),
         stars=stars,
         platform=platform,
         resy_venue_id=venue_id,

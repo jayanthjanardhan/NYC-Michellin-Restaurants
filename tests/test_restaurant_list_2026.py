@@ -60,3 +60,15 @@ def test_every_restaurant_has_its_address(shipped_restaurants):
     assert addresses["jean-georges"] == "1 Central Park West, New York, NY 10023"
     assert addresses["restaurant-yuu"] == "55 Nassau Ave., #1A, Brooklyn, NY 11222"
     assert addresses["meju"] == "5-28 49th Ave., Queens, NY 11101"
+
+
+def test_every_restaurant_has_its_michelin_cuisine(shipped_restaurants):
+    # As the owner recorded them from the MICHELIN Guide on 22 Dec 2026 (#85).
+    cuisines = {r.short_name: r.cuisine for r in shipped_restaurants}
+
+    assert all(cuisines.values())
+    assert cuisines["le-bernardin"] == "Seafood"
+    assert cuisines["dirt-candy"] == "Vegetarian"
+    assert cuisines["restaurant-yuu"] == "French Contemporary"
+    assert cuisines["oresh"] == "Mediterranean"
+    assert cuisines["family-meal-at-blue-hill"] == "American"
