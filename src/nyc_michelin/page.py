@@ -106,7 +106,7 @@ class AlertCard:
 
 @dataclass(frozen=True)
 class StatusLine:
-    resy_checked_at: datetime | None  # last successful Resy Read; None if never
+    resy_checked_at: datetime | None  # last successful Resy Read of a good Check; None if never
     unchecked_platforms: list[str]  # booking sites of Offline Restaurants on the list, e.g. ["Tock"]
     text: str  # e.g. "Resy checked 2 min ago · Tock, SevenRooms not checked"
 
@@ -236,8 +236,15 @@ def _cell(
     )
 
 
+# Checks that asked for times and got none. Resy can refuse every times request and
+# still answer calendars, and then the Open Slots on the page are not up to date.
+CHECKS_REFUSED_TIMES = "SELECT check_at FROM reads WHERE kind = 'times' GROUP BY check_at HAVING MAX(ok) = 0"
+
+
 def _status_line(db: sqlite3.Connection, restaurants: list[Restaurant], now: datetime) -> StatusLine:
-    found = db.execute("SELECT MAX(at) FROM reads WHERE ok = 1").fetchone()[0]
+    found = db.execute(
+        f"SELECT MAX(at) FROM reads WHERE ok = 1 AND check_at NOT IN ({CHECKS_REFUSED_TIMES})"
+    ).fetchone()[0]
     checked_at = from_db(found) if found else None
     text = f"Resy checked {_ago(now - checked_at)}" if checked_at else "Resy not checked yet"
     on_list = {r.platform for r in restaurants}
@@ -262,17 +269,18 @@ FAILED_CHECKS_FOR_BANNER = 3
 
 
 def _resy_failing(db: sqlite3.Connection) -> bool:
-    """Whether each of the last 3 Checks that read Resy had no successful Read.
+    """Whether each of the last 3 Checks that read Resy failed: no successful
+    Read, or none of the times it asked for.
 
     A Check is told apart in the Read log by its start time (`check_at`; each
-    Read's own `at` is when it happened). One Check with any good Read clears it.
+    Read's own `at` is when it happened). One good Check clears it.
     """
     recent = db.execute(
-        """SELECT MAX(ok) AS any_ok FROM reads
+        f"""SELECT MAX(ok) AND check_at NOT IN ({CHECKS_REFUSED_TIMES}) AS good FROM reads
            GROUP BY check_at ORDER BY check_at DESC LIMIT ?""",
         (FAILED_CHECKS_FOR_BANNER,),
     ).fetchall()
-    return len(recent) == FAILED_CHECKS_FOR_BANNER and not any(row["any_ok"] for row in recent)
+    return len(recent) == FAILED_CHECKS_FOR_BANNER and not any(row["good"] for row in recent)
 
 
 def _alert_list(

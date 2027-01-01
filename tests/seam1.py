@@ -73,6 +73,7 @@ class FakeResy:
     slots: set[tuple[int, date, time, int]] = field(default_factory=set)
     failing: set[int] = field(default_factory=set)
     failing_times: set[tuple[int, date]] = field(default_factory=set)
+    failing_all_times: bool = False
     failing_once: set[tuple[int, int]] = field(default_factory=set)  # (venue, party size): next calendar Read
     requests: list[tuple] = field(default_factory=list)
     on_request: Callable[[], None] = lambda: None  # called after each request: lets it take time
@@ -101,6 +102,13 @@ class FakeResy:
         """Make only that date's times Reads fail (both party sizes); the calendar still works."""
         self.failing_times.add((self._venue(short_name), day))
 
+    def block_times(self) -> None:
+        """Refuse every times Read, at every restaurant, while calendars still work."""
+        self.failing_all_times = True
+
+    def unblock_times(self) -> None:
+        self.failing_all_times = False
+
     def fail_calendar_once(self, short_name: str, party_size: int = 2) -> None:
         """Make only the next calendar Read for that party size fail, like a single timeout."""
         self.failing_once.add((self._venue(short_name), party_size))
@@ -122,7 +130,7 @@ class FakeResy:
     def read_times(self, venue_id: int, day: date, party_size: int) -> list[time]:
         self.requests.append(("times", venue_id, day, party_size))
         self.on_request()
-        if venue_id in self.failing or (venue_id, day) in self.failing_times:
+        if self.failing_all_times or venue_id in self.failing or (venue_id, day) in self.failing_times:
             raise ReadFailed("fake Resy: restaurant failing")
         return sorted(t for (v, d, t, p) in self.slots if v == venue_id and d == day and p == party_size)
 

@@ -87,4 +87,4 @@ Run only one copy against the database: two would double the requests to Resy.
 
 ## If Resy blocks this Mac
 
-The page's red banner shows after 3 failed Checks in a row, and the log says `Resy refused 6 requests in a row`. A Check stops making requests at that point, so the block isn't made worse. Resy blocked a DigitalOcean server this way on 2026-12-15; the home connection has not been blocked so far. If it happens, stop the service for a while before trying again.
+The page's red banner shows after 3 failed Checks in a row (a Check that gets no times counts as failed, even if calendars still work), and the log says `Resy refused 6 requests in a row`. A Check stops making requests at that point, but the next one tries again 5 minutes later. Resy blocked a DigitalOcean server this way on 2026-12-15, and the home connection on 2026-12-15 and 2026-12-28 (times only; calendars kept working). If it happens, stop the service for a while before trying again.

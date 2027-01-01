@@ -220,3 +220,36 @@ def test_a_check_longer_than_an_hour_is_not_an_outage(tracker):
     t.check()
     [card, _] = t.page(last_visit=last_visit).alert_cards
     assert {short_name for short_name, *_ in slots(card)} == set(names)
+
+
+def test_a_block_on_times_alone_shows_the_banner_and_keeps_the_last_good_check_time(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    t.resy.open("le-bernardin", NEW_SLOT_DAY, DINNER)
+    t.check()
+    last_good = t.now
+
+    t.resy.block_times()  # calendars still work
+    for _ in range(2):
+        t.advance(minutes=5)
+        t.check()
+    assert not t.page().resy_failing
+
+    t.advance(minutes=5)
+    t.check()
+    assert t.page().resy_failing
+    assert t.page().status.resy_checked_at == last_good
+
+    t.resy.unblock_times()
+    t.advance(minutes=5)
+    t.check()
+    assert not t.page().resy_failing
+    assert t.page().status.resy_checked_at == t.now
+
+
+def test_fully_booked_restaurants_are_not_a_failure(tracker):
+    t = tracker([restaurant("le-bernardin", stars=3)], now=ny(2026, 12, 14, 10, 0))
+    for _ in range(3):  # calendars work and show no date, so there are no times to read
+        t.advance(minutes=5)
+        t.check()
+    assert not t.page().resy_failing
+    assert t.page().status.resy_checked_at == t.now

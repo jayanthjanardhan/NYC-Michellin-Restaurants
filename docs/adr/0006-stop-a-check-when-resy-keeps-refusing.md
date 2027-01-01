@@ -2,6 +2,8 @@
 
 A Check skips the rest of a restaurant's Reads after 3 of them fail in a row, and makes no more requests at all after 6 failed Reads in a row. Each request made into a block makes the block worse, and the tracker runs from the owner's home IP (ADR 0005), which the owner also uses to book. Losing the rest of one Check costs much less than getting that address blocked: its restaurants are read again 5 minutes later, and a block that lasts over an hour ends in a silent Baseline. The per-restaurant cap has two jobs. When a block starts partway through a restaurant with many available dates, it stops the Check from sending a times request for every one of them into the block. And because one restaurant can then give at most 3 of the 6 failures, a single broken restaurant (even with a stray timeout after it) can never stop the restaurants after it from being read.
 
+A good calendar Read takes back only failed calendar Reads, not failed times Reads; a good times Read restarts both counts. On 2026-12-28 Resy refused every times request from the home IP but kept answering calendars. Each good calendar restarted the count, so Checks kept sending about 70 requests each into the block.
+
 ## Considered Options
 
 - **Stop after 6 failures in a row from any restaurant.** This was the first version, dropped in review of #38: one restaurant with many available dates could trip it on every Check, and every restaurant after it then went unread.

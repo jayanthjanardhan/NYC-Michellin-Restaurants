@@ -20,7 +20,7 @@ import time
 from collections.abc import Callable
 from datetime import date
 from datetime import time as clock_time
-from typing import Protocol, TypeVar
+from typing import Literal, Protocol, TypeVar
 
 from .resy import ReadFailed, ResyReader
 
@@ -46,6 +46,8 @@ BLOCK_AFTER_FAILED_READS = 6
 log = logging.getLogger(__name__)
 
 T = TypeVar("T")
+
+ReadKind = Literal["calendar", "times"]
 
 
 class ResyAccess:
@@ -90,6 +92,34 @@ class _Spacer(Protocol):
     def __call__(self, read: Callable[[], T]) -> T: ...
 
 
+class _FailedRun:
+    """Failed Reads in a row, where a working calendar doesn't hide refused times.
+
+    Resy can refuse every times request and still answer calendars (seen live on
+    2026-12-28). So a good times Read ends the run, but a good calendar Read
+    only takes back the failed calendar Reads.
+    """
+
+    def __init__(self) -> None:
+        self._calendar = 0
+        self._times = 0
+
+    @property
+    def length(self) -> int:
+        return self._calendar + self._times
+
+    def failed(self, kind: ReadKind) -> None:
+        if kind == "calendar":
+            self._calendar += 1
+        else:
+            self._times += 1
+
+    def succeeded(self, kind: ReadKind) -> None:
+        self._calendar = 0
+        if kind == "times":
+            self._times = 0
+
+
 class CheckSession:
     """One Check's reads from Resy. Same methods as `ResyReader`, plus what is left to spend.
 
@@ -104,9 +134,9 @@ class CheckSession:
         self._spaced = spaced
         self._budget = budget
         self._sent = 0
-        self._failed_in_a_row = 0
+        self._failed = _FailedRun()
         self._venue: int | None = None  # the restaurant being read
-        self._venue_failed_in_a_row = 0
+        self._venue_failed = _FailedRun()
 
     @property
     def sent(self) -> int:
@@ -121,20 +151,20 @@ class CheckSession:
     @property
     def blocked(self) -> bool:
         """Whether this Check has stopped calling Resy because Resy keeps refusing."""
-        return self._failed_in_a_row >= BLOCK_AFTER_FAILED_READS
+        return self._failed.length >= BLOCK_AFTER_FAILED_READS
 
     def read_calendar(self, venue_id: int, party_size: int, start: date, end: date) -> set[date]:
-        return self._read(venue_id, lambda: self._reader.read_calendar(venue_id, party_size, start, end))
+        return self._read("calendar", venue_id, lambda: self._reader.read_calendar(venue_id, party_size, start, end))
 
     def read_times(self, venue_id: int, day: date, party_size: int) -> list[clock_time]:
-        return self._read(venue_id, lambda: self._reader.read_times(venue_id, day, party_size))
+        return self._read("times", venue_id, lambda: self._reader.read_times(venue_id, day, party_size))
 
-    def _read(self, venue_id: int, read: Callable[[], T]) -> T:
+    def _read(self, kind: ReadKind, venue_id: int, read: Callable[[], T]) -> T:
         if self.blocked:
             raise ReadFailed(f"not read: Resy refused {BLOCK_AFTER_FAILED_READS} requests in a row")
         if venue_id != self._venue:
-            self._venue, self._venue_failed_in_a_row = venue_id, 0
-        if self._venue_failed_in_a_row >= SKIP_RESTAURANT_AFTER_FAILED_READS:
+            self._venue, self._venue_failed = venue_id, _FailedRun()
+        if self._venue_failed.length >= SKIP_RESTAURANT_AFTER_FAILED_READS:
             raise ReadFailed(f"not read: this restaurant's last {SKIP_RESTAURANT_AFTER_FAILED_READS} Reads failed")
         if self.remaining <= 0:
             raise ReadFailed("not read: this Check's request budget is spent")
@@ -142,11 +172,11 @@ class CheckSession:
         try:
             result = self._spaced(read)
         except ReadFailed:
-            self._failed_in_a_row += 1
-            self._venue_failed_in_a_row += 1
+            self._failed.failed(kind)
+            self._venue_failed.failed(kind)
             if self.blocked:
                 log.warning("Resy refused %d requests in a row: no more requests this Check", BLOCK_AFTER_FAILED_READS)
             raise
-        self._failed_in_a_row = 0
-        self._venue_failed_in_a_row = 0
+        self._failed.succeeded(kind)
+        self._venue_failed.succeeded(kind)
         return result

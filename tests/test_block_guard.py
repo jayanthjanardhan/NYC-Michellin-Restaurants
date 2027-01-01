@@ -12,7 +12,7 @@ from datetime import date
 
 from seam1 import counts, ny, restaurant
 
-from nyc_michelin.resy_access import BLOCK_AFTER_FAILED_READS
+from nyc_michelin.resy_access import BLOCK_AFTER_FAILED_READS, SKIP_RESTAURANT_AFTER_FAILED_READS
 
 DAY = date(2026, 12, 20)
 COL = 6  # DAY's Board column: today is 2026-12-14
@@ -129,3 +129,37 @@ def test_broken_restaurants_read_first_cannot_stop_every_check_reaching_the_rest
     t.check()
 
     assert all(counts(t.page(), name)[COL] == 1 for name in NAMES)
+
+
+def test_a_block_on_times_alone_stops_the_check_though_calendars_still_work(tracker):
+    # Seen live on 2026-12-28: every times request got an empty HTTP 500, every calendar an answer.
+    t = _tracker(tracker)
+    for name in NAMES:
+        for day in [date(2026, 12, 15 + i) for i in range(5)]:
+            t.resy.open(name, day, "19:00")
+    t.resy.block_times()
+    t.advance(minutes=5)
+    t.resy.requests.clear()
+
+    t.check()
+
+    times = [request for request in t.resy.requests if request[0] == "times"]
+    assert len(times) == BLOCK_AFTER_FAILED_READS
+    assert all(counts(t.page(), name)[COL] == 1 for name in NAMES)  # nothing looks gone
+
+
+def test_a_working_calendar_does_not_let_one_restaurant_give_more_failures(tracker):
+    t = _tracker(tracker)
+    for party_size, days in ((2, (15, 16)), (3, (15, 16, 17))):  # 2 failures, a good calendar, then more
+        for day in days:
+            t.resy.open("le-bernardin", date(2026, 12, day), "19:00", party_size=party_size)
+            t.resy.fail_times("le-bernardin", date(2026, 12, day))
+    t.resy.close("le-bernardin", DAY, "19:00")
+    t.advance(minutes=5)
+    t.resy.requests.clear()
+
+    t.check()
+
+    venue = t.restaurants[0].resy_venue_id
+    times = [request for request in t.resy.requests if request[:2] == ("times", venue)]
+    assert len(times) == SKIP_RESTAURANT_AFTER_FAILED_READS
